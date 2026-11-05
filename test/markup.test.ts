@@ -1,0 +1,84 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createMarkup } from "../src/core/markup.ts";
+import type { Snapshot } from "../src/core/types.ts";
+
+const snapshot: Snapshot = {
+  sessionId: "s1",
+  project: "/p",
+  terms: [
+    { id: 1, status: "settled", idea: "card", rec: "hover card", term: "hover card", words: ["pop-up", "hover card"] },
+    { id: 4, status: "open", idea: "panel", rec: "conversation panel", term: "", words: ["conversation page"] },
+    { id: 5, status: "settled", idea: "sets", rec: "feature set", term: "feature set", words: ["набор* фич*"] },
+  ],
+  decisions: [{ id: 3, status: "open", text: "Track terms in git", rec: "Yes", answer: "" }],
+};
+
+const markup = createMarkup({ ticketUrl: "https://jira/browse/{key}", ticketPrefixes: [] });
+const render = (text: string) => markup.render(text, snapshot);
+
+test("wiki references to terms and decisions", () => {
+  const html = render("See [[T1]] and [[D3]] and [[#3]].");
+  assert.match(html, /class="ref ref-term" data-kind="term" data-key="T1"/);
+  assert.equal(html.match(/data-key="D3"/g)?.length, 2);
+});
+
+test("wiki references to messages", () => {
+  assert.match(render("As you said in [[M12]]."), /class="ref ref-message" data-kind="message" data-key="M12"[^>]*>M12</);
+});
+
+test("a wiki reference by term name resolves to its entry", () => {
+  assert.match(render("[[Hover Card]]"), /data-kind="term" data-key="T1"/);
+  assert.match(render("[[conversation panel]]"), /data-key="T4"/);
+  assert.match(render("[[nothing]]"), /data-kind="unknown"/);
+});
+
+test("ticket keys, with a link when a URL is set", () => {
+  const html = render("Fix PLT-123 now, not UTF-8 or abc-12.");
+  assert.match(html, /data-key="PLT-123" data-url="https:\/\/jira\/browse\/PLT-123"/);
+  assert.doesNotMatch(html, /UTF-8<\/span>/);
+  assert.doesNotMatch(html, /abc-12<\/span>/);
+});
+
+test("path:line in prose and in inline code", () => {
+  const html = render("At src/core/markup.ts:12 and `test/a.test.ts:3` and `src/x.ts`, not `npm test`.");
+  assert.match(html, /data-key="src\/core\/markup.ts" data-line="12"/);
+  assert.match(html, /data-key="test\/a.test.ts" data-line="3"[^>]*><code>/);
+  assert.match(html, /class="maybe-file" data-key="src\/x.ts"><code>/);
+  assert.match(html, /<code>npm test<\/code>/);
+});
+
+test("bare file names become candidates for the extension to check", () => {
+  const html = render("Created scratch.txt and `notes.md`; see README.md.");
+  assert.match(html, /class="maybe-file" data-key="scratch.txt">scratch.txt</);
+  assert.match(html, /class="maybe-file" data-key="notes.md"><code>notes.md<\/code>/);
+  assert.match(html, /data-key="README.md">README.md<\/span>\./);
+  assert.doesNotMatch(html, /data-key="Created/);
+});
+
+test("dotfiles are file candidates, without a trailing full stop", () => {
+  const html = render("Add it to `.gitignore` or .env.local, and see ./.claude/terms.json and .gitignore.");
+  assert.match(html, /class="maybe-file" data-key=".gitignore"><code>.gitignore<\/code>/);
+  assert.match(html, /data-key=".env.local">.env.local</);
+  assert.match(html, /data-key=".\/.claude\/terms.json">/);
+  assert.match(html, /data-key=".gitignore">.gitignore<\/span>\./);
+});
+
+test("settled terms and retired words in plain text", () => {
+  const html = render("A Hover  card replaces the pop-up; наборы фич too.");
+  assert.match(html, /data-kind="term" data-key="T1"[^>]*>Hover  card</);
+  assert.match(html, /data-kind="retired" data-key="T1"[^>]*>pop-up</);
+  assert.match(html, /data-kind="retired" data-key="T5"[^>]*>наборы фич</);
+});
+
+test("words mentioned in inline code, links and fences stay as they are", () => {
+  const html = render("Say `pop-up` or [pop-up](https://x.y), and\n\n```text\npop-up [[T1]]\n```");
+  assert.doesNotMatch(html, /ref-retired/);
+  assert.doesNotMatch(html, /ref-term/);
+});
+
+test("mermaid fences become diagram placeholders, and HTML is escaped", () => {
+  const html = render("```mermaid\ngraph LR; A-->B\n```\n\n<script>x</script>");
+  assert.match(html, /<div class="mermaid" data-src="graph LR; A--&#62;B\n">/);
+  assert.doesNotMatch(html, /<script>/);
+});
