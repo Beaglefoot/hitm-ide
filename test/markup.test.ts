@@ -23,8 +23,9 @@ test("wiki references to terms and decisions", () => {
   assert.equal(html.match(/data-key="D3"/g)?.length, 2);
 });
 
-test("wiki references to messages", () => {
+test("wiki references to messages and side discussions", () => {
   assert.match(render("As you said in [[M12]]."), /class="ref ref-message" data-kind="message" data-key="M12"[^>]*>M12</);
+  assert.match(render("See [[S2]]."), /class="ref ref-side" data-kind="side" data-key="S2"[^>]*>S2</);
 });
 
 test("a wiki reference by term name resolves to its entry", () => {

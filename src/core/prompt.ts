@@ -14,6 +14,8 @@ link. Use these instead of restating what a card shows:
   starting with its number, such as [M7]. Cite one as [[M7]]; the panel links it
   and scrolls to it. Your replies have no numbers: cite one as "the answer to
   [[M7]]". Do not start your reply with a number.
+- [[S2]] for side discussion S2: a talk about one passage, which the user may
+  bring back to you as a summary or merge in full.
 - Ticket keys such as PLT-123, and files as \`path:line\` or \`dir/file.ext\`,
   are linked on their own.
 - A \`\`\`mermaid fence is drawn as a diagram. Draw one when a mechanism, flow or

@@ -1,24 +1,27 @@
-// The conversation panel: a webview that shows the conversation, a Claude
+// The conversation panel: a webview that shows the main conversation, a Claude
 // session behind it, and the snapshot of terms and decisions its hover cards use.
+// It also owns the side discussions' saved state; each one shows in a SidePanel.
 
 import * as vscode from "vscode";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
-import { ClaudeSession, toolSummary } from "./core/session.ts";
+import { ClaudeSession, forkSession, toolSummary, type ContextUsage } from "./core/session.ts";
+import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
 import { numbered, numberMessages, type Saved } from "./core/history.ts";
-import { locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
-import type { Entry, FromWebview, MarkupSettings, Snapshot, ToWebview } from "./core/types.ts";
+import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
+import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
+import type { Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
+import { SidePanel } from "./sidePanel.ts";
+import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const VIEW_TYPE = "hitm.conversation";
 /** History is kept per project folder in global state, so it survives windows without a folder. */
 const stateKey = (project: string) => `hitm.conversation:${project}`;
 const MAX_ENTRIES = 400;
-
-
 
 /**
  * The folder Claude works in: the window's first folder, else HITM_PROJECT. The
@@ -30,12 +33,12 @@ function workspaceDir(): string | undefined {
 }
 
 let output: vscode.OutputChannel | undefined;
-function log(line: string): void {
+export function log(line: string): void {
   output ??= vscode.window.createOutputChannel("HITM");
   output.appendLine(`${new Date().toISOString()} ${line}`);
 }
 
-function settings(): MarkupSettings {
+export function settings(): MarkupSettings {
   const c = vscode.workspace.getConfiguration("hitm");
   return { ticketUrl: c.get("ticketUrl", ""), ticketPrefixes: c.get<string[]>("ticketPrefixes", []) };
 }
@@ -44,36 +47,33 @@ export class ConversationPanel {
   static current: ConversationPanel | undefined;
 
   private readonly panel: vscode.WebviewPanel;
-  private readonly context: vscode.ExtensionContext;
+  readonly context: vscode.ExtensionContext;
   private readonly folder = workspaceDir();
-  private readonly cwd = this.folder ?? homedir();
+  readonly cwd = this.folder ?? homedir();
   private readonly files = new FileResolver(this.cwd);
   private saved: Saved;
   private session!: ClaudeSession;
-  private snapshot: Snapshot;
+  private snapshotNow: Snapshot;
   private stopWatching?: () => void;
   private busy = false;
+  private usage?: ContextUsage;
+  private readonly sidePanels = new Map<number, SidePanel>();
+  /** Commands run in the panel since Claude last heard from the user; they go with the next message. */
+  private notes: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
 
-  static show(context: vscode.ExtensionContext): void {
+  static show(context: vscode.ExtensionContext): ConversationPanel {
     if (ConversationPanel.current) {
       ConversationPanel.current.panel.reveal();
-      return;
+      return ConversationPanel.current;
     }
-    const panel = vscode.window.createWebviewPanel(VIEW_TYPE, "Conversation", vscode.ViewColumn.Beside, {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-      localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "dist")],
-    });
-    ConversationPanel.current = new ConversationPanel(panel, context);
+    const panel = vscode.window.createWebviewPanel(VIEW_TYPE, "Conversation", vscode.ViewColumn.Beside, webviewOptions(context.extensionUri));
+    return (ConversationPanel.current = new ConversationPanel(panel, context));
   }
 
   /** Brings back a panel VS Code kept open across a restart. */
   static revive(panel: vscode.WebviewPanel, context: vscode.ExtensionContext): void {
-    panel.webview.options = {
-      enableScripts: true,
-      localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "dist")],
-    };
+    panel.webview.options = webviewOptions(context.extensionUri);
     ConversationPanel.current = new ConversationPanel(panel, context);
   }
 
@@ -82,14 +82,17 @@ export class ConversationPanel {
     this.context = context;
     this.saved = context.globalState.get<Saved>(stateKey(this.cwd)) ?? { sessionId: randomUUID(), started: false, entries: [] };
     numberMessages(this.saved);
-    this.snapshot = this.emptySnapshot();
+    this.snapshotNow = this.emptySnapshot();
     this.session = this.newSession();
-    panel.webview.html = this.html();
+    panel.webview.html = webviewHtml(panel.webview, context.extensionUri, "Conversation");
     panel.onDidDispose(() => this.dispose(), null, this.disposables);
     panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     vscode.workspace.onDidChangeConfiguration(
       (e) => {
-        if (e.affectsConfiguration("hitm")) this.sendInit();
+        if (e.affectsConfiguration("hitm")) {
+          this.sendInit();
+          for (const p of this.sidePanels.values()) p.sendInit();
+        }
       },
       null,
       this.disposables,
@@ -97,14 +100,89 @@ export class ConversationPanel {
     void this.watch();
   }
 
+  // --- what side panels read --------------------------------------------------------
+
+  get snapshot(): Snapshot {
+    return this.snapshotNow;
+  }
+
+  get mainSessionId(): string {
+    return this.session.id;
+  }
+
+  get contextUsage(): ContextUsage | undefined {
+    return this.usage;
+  }
+
+  side(id: number): Side | undefined {
+    return this.saved.sides?.find((s) => s.id === id);
+  }
+
+  /** Called by a side panel after it changed its side discussion. */
+  sideChanged(): void {
+    void this.save();
+    this.postSides();
+  }
+
+  /** Puts side-discussion text on the next main message, replacing that side's earlier one. */
+  attach(attachment: Attachment): void {
+    const list = (this.saved.attachments ?? []).filter((a) => a.sideId !== attachment.sideId);
+    this.saved.attachments = [...list, attachment];
+    void this.save();
+    this.post({ type: "attachments", attachments: this.saved.attachments });
+    this.panel.reveal(undefined, true);
+  }
+
+  forgetSidePanel(id: number): void {
+    this.sidePanels.delete(id);
+  }
+
+  async openFile(path: string, line?: number): Promise<void> {
+    const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(this.cwd, path);
+    if (!existsSync(full)) {
+      void vscode.window.showWarningMessage(`No such file: ${path}`);
+      return;
+    }
+    const at = line ? new vscode.Position(Math.max(0, line - 1), 0) : undefined;
+    await vscode.window.showTextDocument(vscode.Uri.file(full), {
+      viewColumn: vscode.ViewColumn.One,
+      selection: at ? new vscode.Range(at, at) : undefined,
+    });
+  }
+
+  resolveFiles(names: string[]): Promise<Record<string, string | null>> {
+    return this.files.resolveAll(names.slice(0, 200));
+  }
+
+  /** Opens a side panel for a saved side discussion, or brings its panel forward. */
+  openSide(id: number, panel?: vscode.WebviewPanel): void {
+    const side = this.side(id);
+    if (!side) {
+      panel?.dispose();
+      return;
+    }
+    const open = this.sidePanels.get(id);
+    if (open) {
+      open.reveal();
+      panel?.dispose();
+      return;
+    }
+    this.sidePanels.set(id, new SidePanel(this, side, panel));
+  }
+
+  // --- the main conversation ----------------------------------------------------------
+
   /** Starts a fresh conversation with a new session and an empty ledger. */
   async reset(): Promise<void> {
     this.session.close();
+    for (const p of [...this.sidePanels.values()]) p.close();
     this.saved = { sessionId: randomUUID(), started: false, entries: [] };
     await this.save();
     this.session = this.newSession();
     this.busy = false;
+    this.usage = undefined;
     this.post({ type: "clear" });
+    this.sendInit();
     await this.watch();
     this.panel.reveal();
   }
@@ -125,6 +203,7 @@ export class ConversationPanel {
         busy: (busy) => {
           this.busy = busy;
           this.post({ type: "busy", busy });
+          if (!busy) void this.refreshUsage();
         },
         session: (id) => {
           const changed = id !== this.saved.sessionId;
@@ -144,8 +223,9 @@ export class ConversationPanel {
     const where = await locate(this.cwd, id);
     let last = "";
     const apply = (s: Snapshot) => {
-      this.snapshot = { ...s, noFolder: !this.folder };
-      this.post({ type: "snapshot", snapshot: this.snapshot });
+      this.snapshotNow = { ...s, noFolder: !this.folder };
+      this.post({ type: "snapshot", snapshot: this.snapshotNow });
+      for (const p of this.sidePanels.values()) p.postSnapshot(this.snapshotNow);
       const line = `read ${s.terms.length} terms from ${where.terms}; ${s.decisions.length} decisions from ${where.decisions}`;
       if (line !== last) log((last = line));
     };
@@ -178,26 +258,131 @@ export class ConversationPanel {
     void this.panel.webview.postMessage(message);
   }
 
-  private sendInit(): void {
-    this.post({ type: "init", entries: this.saved.entries, snapshot: this.snapshot, settings: settings(), busy: this.busy });
+  private postSides(): void {
+    this.post({ type: "sides", sides: (this.saved.sides ?? []).map((s) => sideInfo(s)), view: { kind: "main" } });
   }
+
+  private sendInit(): void {
+    this.post({
+      type: "init",
+      view: { kind: "main" },
+      entries: this.saved.entries,
+      snapshot: this.snapshotNow,
+      settings: settings(),
+      busy: this.busy,
+      sides: (this.saved.sides ?? []).map((s) => sideInfo(s)),
+      attachments: this.saved.attachments ?? [],
+      costs: this.costs(),
+    });
+  }
+
+  // --- side discussions ---------------------------------------------------------------
+
+  private sideMode(): SideMode {
+    return vscode.workspace.getConfiguration("hitm").get<SideMode>("sideDiscussion.context", "fork");
+  }
+
+  private async refreshUsage(): Promise<void> {
+    this.usage = (await this.session.contextUsage()) ?? this.usage;
+    this.post({ type: "costs", costs: this.costs() });
+    for (const p of this.sidePanels.values()) p.postCosts();
+  }
+
+  /** The Discuss hint: what starting a side discussion reads. */
+  private costs(): Costs {
+    if (this.sideMode() === "fork" && this.session.hasTranscript) {
+      const total = this.usage?.total ?? tokens(this.saved.entries.map((e) => e.text).join("\n"));
+      return { discuss: `reads ${formatTokens(total)}${this.usage ? "" : "+"} tokens, mostly cached` };
+    }
+    return { discuss: `sends ${formatTokens(tokens(digest(this.saved.entries, "")))} tokens of digest` };
+  }
+
+  private async discuss(entryId: string, quote: string): Promise<void> {
+    const sides = (this.saved.sides ??= []);
+    const id = sides.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+    let mode = this.sideMode();
+    let sessionId: string = randomUUID();
+    let started = false;
+    if (mode === "fork") {
+      if (!this.session.hasTranscript) mode = "handoff";
+      else {
+        try {
+          sessionId = await forkSession(this.session.id, this.cwd, this.session.forkPoint);
+          started = true;
+        } catch (err) {
+          log(`fork failed, using a handoff: ${(err as Error).message}`);
+          mode = "handoff";
+        }
+      }
+    }
+    // The side discussion records decisions with `dec -s <main>`, which needs the file.
+    try {
+      ensureLedger((await locate(this.cwd, this.session.id)).decisions, this.session.id);
+    } catch (err) {
+      log(`could not create the main ledger: ${(err as Error).message}`);
+    }
+    const side: Side = { id, anchorId: entryId, quote: quote.slice(0, 2000), mode, status: "open", sessionId, started, entries: [] };
+    sides.push(side);
+    log(`side discussion S${id}: ${mode}${started ? ` from session ${this.session.id}` : ""}, session ${sessionId}`);
+    this.sideChanged();
+    this.openSide(id);
+  }
+
+  /** The digest a handoff side discussion starts from. */
+  handoffContext(anchorId: string): string {
+    return digest(this.saved.entries, anchorId);
+  }
+
+  /**
+   * A slash command. `/dec` and `/terms` run here, and Claude hears about them with
+   * the next message. Other commands go to Claude as typed, without a message
+   * number, which would stop Claude Code from reading them as commands.
+   */
+  private async command(text: string): Promise<void> {
+    const c = parseCommand(text);
+    if (!c) {
+      this.addEntry({ id: randomUUID(), kind: "command", text });
+      return this.sendToClaude(text);
+    }
+    const done = await handleCommand(c, this.cwd, this.session.id);
+    this.addEntry({ id: randomUUID(), kind: "command", text, output: done.output });
+    if (done.note) this.notes.push(done.note);
+    if (done.prompt) await this.sendToClaude([...this.notes.splice(0), done.prompt].join("\n\n"));
+  }
+
+  private async sendToClaude(text: string): Promise<void> {
+    try {
+      await this.session.send(text);
+    } catch (err) {
+      this.addEntry({ id: randomUUID(), kind: "error", text: `Could not start Claude: ${(err as Error).message}` });
+      this.post({ type: "busy", busy: false });
+    }
+  }
+
+  // --- messages from the page ---------------------------------------------------------
 
   private async receive(m: FromWebview): Promise<void> {
     switch (m.type) {
       case "ready":
         this.sendInit();
         return;
-      case "send":
+      case "send": {
         if (!m.text.trim()) return;
-        const { n } = this.addEntry({ id: randomUUID(), kind: "user", text: m.text });
-        try {
-          // Claude sees the number, so it can cite this message as [[M<n>]].
-          await this.session.send(`[M${n}] ${m.text}`);
-        } catch (err) {
-          this.addEntry({ id: randomUUID(), kind: "error", text: `Could not start Claude: ${(err as Error).message}` });
-          this.post({ type: "busy", busy: false });
+        if (m.text.trim().startsWith("/")) return this.command(m.text.trim());
+        const attached = this.saved.attachments?.length ? this.saved.attachments : undefined;
+        const { n } = this.addEntry({ id: randomUUID(), kind: "user", text: m.text, ...(attached ? { attached } : {}) });
+        // Claude sees the number, so it can cite this message as [[M<n>]].
+        let text = `[M${n}] ${m.text}`;
+        if (attached) {
+          text += "\n\n" + attached.map((a) => attachmentText(a, this.side(a.sideId))).join("\n\n");
+          this.saved.attachments = [];
+          void this.save();
+          this.post({ type: "attachments", attachments: [] });
         }
+        if (this.notes.length) text += "\n\n" + this.notes.splice(0).join("\n\n");
+        await this.sendToClaude(text);
         return;
+      }
       case "interrupt":
         await this.session.interrupt();
         return;
@@ -208,22 +393,28 @@ export class ConversationPanel {
         await this.openFile(m.path, m.line);
         return;
       case "resolveFiles":
-        this.post({ type: "files", found: await this.files.resolveAll(m.names.slice(0, 200)) });
+        this.post({ type: "files", found: await this.resolveFiles(m.names) });
+        return;
+      case "discuss":
+        await this.discuss(m.entryId, m.quote);
+        return;
+      case "openSide":
+        this.openSide(m.id);
+        return;
+      case "editAttachment": {
+        const a = this.saved.attachments?.find((x) => x.sideId === m.sideId && x.kind === "summary");
+        if (a) {
+          a.text = m.text;
+          void this.save();
+        }
+        return;
+      }
+      case "dropAttachment":
+        this.saved.attachments = (this.saved.attachments ?? []).filter((a) => !(a.sideId === m.sideId && a.kind === "summary"));
+        void this.save();
+        this.post({ type: "attachments", attachments: this.saved.attachments });
         return;
     }
-  }
-
-  private async openFile(path: string, line?: number): Promise<void> {
-    const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(this.cwd, path);
-    if (!existsSync(full)) {
-      void vscode.window.showWarningMessage(`No such file: ${path}`);
-      return;
-    }
-    const at = line ? new vscode.Position(Math.max(0, line - 1), 0) : undefined;
-    await vscode.window.showTextDocument(vscode.Uri.file(full), {
-      viewColumn: vscode.ViewColumn.One,
-      selection: at ? new vscode.Range(at, at) : undefined,
-    });
   }
 
   private readonly canUseTool: CanUseTool = async (toolName, input, { suggestions }) => {
@@ -239,45 +430,10 @@ export class ConversationPanel {
     return { behavior: "deny", message: "The user denied this in the conversation panel." };
   };
 
-  private html(): string {
-    const webview = this.panel.webview;
-    const dist = vscode.Uri.joinPath(this.context.extensionUri, "dist");
-    const script = webview.asWebviewUri(vscode.Uri.joinPath(dist, "webview.js"));
-    const style = webview.asWebviewUri(vscode.Uri.joinPath(dist, "webview.css"));
-    const nonce = randomBytes(16).toString("base64");
-    const csp = [
-      "default-src 'none'",
-      `img-src ${webview.cspSource} data:`,
-      `font-src ${webview.cspSource}`,
-      // Mermaid writes its styles inline.
-      `style-src ${webview.cspSource} 'unsafe-inline'`,
-      `script-src 'nonce-${nonce}'`,
-    ].join("; ");
-    return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="${style}">
-<title>Conversation</title>
-</head>
-<body>
-<header id="bar"></header>
-<main id="log" aria-live="polite"></main>
-<form id="composer">
-  <textarea id="input" rows="3" placeholder="Message Claude. Enter sends, Shift+Enter adds a line."></textarea>
-  <div class="actions"><button type="submit" id="send">Send</button><button type="button" id="stop" hidden>Stop</button></div>
-</form>
-<div id="card" role="tooltip" hidden></div>
-<script nonce="${nonce}" src="${script}"></script>
-</body>
-</html>`;
-  }
-
   private dispose(): void {
     ConversationPanel.current = undefined;
     this.session.close();
+    for (const p of [...this.sidePanels.values()]) p.close();
     this.stopWatching?.();
     for (const d of this.disposables) d.dispose();
   }
@@ -291,7 +447,7 @@ interface Question {
 }
 
 /** Answers Claude's AskUserQuestion tool with VS Code quick picks. */
-async function askQuestions(input: Record<string, unknown>): Promise<PermissionResult> {
+export async function askQuestions(input: Record<string, unknown>): Promise<PermissionResult> {
   const questions = (input.questions as Question[] | undefined) ?? [];
   const answers: Record<string, string> = {};
   for (const q of questions) {

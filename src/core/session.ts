@@ -15,6 +15,18 @@ export interface SessionOptions {
   model?: string;
   permissionMode?: Options["permissionMode"];
   canUseTool?: CanUseTool;
+  /** More system prompt after the markup instructions, such as a side discussion's rules. */
+  appendPrompt?: string;
+  /** Tools the model never sees, such as the editing tools in a side discussion. */
+  disallowedTools?: string[];
+  /** SDK hooks, such as one that rewrites commands before they run. */
+  hooks?: Options["hooks"];
+}
+
+export interface ContextUsage {
+  total: number;
+  max: number;
+  percentage: number;
 }
 
 export interface SessionEvents {
@@ -61,6 +73,34 @@ let sdk: Promise<Sdk> | undefined;
 // The SDK is an ES module; the extension bundle is CommonJS, so load it lazily.
 const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
 
+/**
+ * Copies a session's transcript into a new session and returns its id. With
+ * upTo, the copy stops at that message (inclusive), such as the last finished
+ * reply of a session that is still working.
+ */
+export async function forkSession(sessionId: string, cwd: string, upTo?: string): Promise<string> {
+  const { forkSession: fork } = await loadSdk();
+  const { sessionId: id } = await fork(sessionId, { dir: cwd, ...(upTo ? { upToMessageId: upTo } : {}) });
+  return id;
+}
+
+/** One answer to one prompt, with no tools, hooks or saved transcript. */
+export async function ask(prompt: string, cwd: string, model?: string): Promise<string> {
+  const { query } = await loadSdk();
+  const q = query({
+    prompt,
+    options: { cwd, tools: [], settingSources: [], persistSession: false, maxTurns: 1, ...(model ? { model } : {}) },
+  });
+  const parts: string[] = [];
+  for await (const m of q) {
+    if (m.type === "assistant" && !m.parent_tool_use_id) {
+      for (const b of m.message.content) if (b.type === "text") parts.push(b.text);
+    }
+    if (m.type === "result" && m.subtype !== "success") throw new Error(m.subtype);
+  }
+  return parts.join("\n").trim();
+}
+
 /** A one-line summary of a tool call, such as the command or the file. */
 export function toolSummary(name: string, input: Record<string, unknown>): string {
   const pick = (key: string) => (typeof input[key] === "string" ? (input[key] as string) : undefined);
@@ -76,6 +116,10 @@ export class ClaudeSession {
   private inbox?: Inbox;
   private sessionId: string;
   private started: boolean;
+  /** The last reply of the last finished turn: where a fork of a working session stops. */
+  private lastDone?: string;
+  private lastReply?: string;
+  private busyNow = false;
   private readonly options: SessionOptions;
   private readonly on: SessionEvents;
 
@@ -90,8 +134,28 @@ export class ClaudeSession {
     return this.sessionId;
   }
 
+  get hasTranscript() {
+    return this.started;
+  }
+
+  /** Where to fork from: undefined means the whole transcript. */
+  get forkPoint(): string | undefined {
+    return this.busyNow ? this.lastDone : undefined;
+  }
+
+  /** The context size, while the session's process is running. */
+  async contextUsage(): Promise<ContextUsage | undefined> {
+    try {
+      const u = await this.query?.getContextUsage();
+      return u ? { total: u.totalTokens, max: u.maxTokens, percentage: u.percentage } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async send(text: string): Promise<void> {
     if (!this.inbox) await this.start();
+    this.busyNow = true;
     this.on.busy(true);
     this.inbox!.push({
       type: "user",
@@ -119,8 +183,14 @@ export class ClaudeSession {
     const inbox = new Inbox();
     const options: Options = {
       cwd: o.cwd,
-      systemPrompt: { type: "preset", preset: "claude_code", append: MARKUP_PROMPT },
+      systemPrompt: {
+        type: "preset",
+        preset: "claude_code",
+        append: o.appendPrompt ? `${MARKUP_PROMPT}\n\n${o.appendPrompt}` : MARKUP_PROMPT,
+      },
       canUseTool: o.canUseTool,
+      ...(o.disallowedTools ? { disallowedTools: o.disallowedTools } : {}),
+      ...(o.hooks ? { hooks: o.hooks } : {}),
       ...(this.started ? { resume: this.sessionId } : { sessionId: this.sessionId }),
       ...(o.model ? { model: o.model } : {}),
       ...(o.permissionMode ? { permissionMode: o.permissionMode } : {}),
@@ -141,6 +211,7 @@ export class ClaudeSession {
         this.inbox = undefined;
         this.query = undefined;
       }
+      this.busyNow = false;
       this.on.busy(false);
     }
   }
@@ -157,6 +228,7 @@ export class ClaudeSession {
     if (m.type === "assistant") {
       // Subagents' own messages stay out of the conversation.
       if (m.parent_tool_use_id) return;
+      this.lastReply = m.uuid;
       for (const block of m.message.content) {
         if (block.type === "text" && block.text.trim()) {
           this.on.entry({ id: randomUUID(), kind: "assistant", text: block.text });
@@ -169,6 +241,8 @@ export class ClaudeSession {
       return;
     }
     if (m.type === "result") {
+      this.lastDone = this.lastReply;
+      this.busyNow = false;
       if (m.subtype !== "success") {
         const errors = "errors" in m && Array.isArray(m.errors) ? m.errors.join("; ") : "";
         this.on.entry({ id: randomUUID(), kind: "error", text: `${m.subtype}${errors ? `: ${errors}` : ""}` });

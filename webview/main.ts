@@ -1,31 +1,55 @@
-// The conversation panel's page: renders entries, hover cards and diagrams,
-// and sends what the user types to the extension.
+// The page both panels load. In the main conversation it renders entries, hover
+// cards and diagrams, and lets the user start side discussions from a selection.
+// In a side discussion it shows the passage and the Bring back and Merge buttons.
 
 import mermaid from "mermaid";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
-import type { Entry, FromWebview, MarkupSettings, Snapshot, TermEntry, ToWebview } from "../src/core/types.ts";
+import type {
+  Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
+} from "../src/core/types.ts";
+
+interface PageState {
+  draft?: string;
+  /** Set in a side panel, so VS Code can restore it after a restart. */
+  sideId?: number;
+}
 
 declare function acquireVsCodeApi(): {
   postMessage(message: FromWebview): void;
-  getState(): { draft?: string } | undefined;
-  setState(state: { draft?: string }): void;
+  getState(): PageState | undefined;
+  setState(state: PageState): void;
 };
 
 const vscode = acquireVsCodeApi();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = $<HTMLElement>("log");
 const bar = $<HTMLElement>("bar");
+const sidebar = $<HTMLElement>("sidebar");
+const attachmentsEl = $<HTMLElement>("attachments");
 const card = $<HTMLDivElement>("card");
 const input = $<HTMLTextAreaElement>("input");
 const composer = $<HTMLFormElement>("composer");
 const stop = $<HTMLButtonElement>("stop");
+const discussButton = $<HTMLButtonElement>("discuss");
 
+let view: View = { kind: "main" };
 let entries: Entry[] = [];
 let snapshot: Snapshot = { sessionId: "", project: "", terms: [], decisions: [] };
 let settings: MarkupSettings = { ticketUrl: "", ticketPrefixes: [] };
 let markup: Markup = createMarkup(settings);
+let sides: SideInfo[] = [];
+let attachments: Attachment[] = [];
+let costs: Costs = {};
+let working: string | null = null;
 let busy = false;
 let pinned: HTMLElement | undefined;
+
+const isSide = () => view.kind === "side";
+const thisSide = () => (view.kind === "side" ? view.side : undefined);
+
+function saveState(): void {
+  vscode.setState({ draft: input.value, ...(thisSide() ? { sideId: thisSide()!.id } : {}) });
+}
 
 /** Names the extension has checked: the path to open, or null when there is no such file. */
 const files = new Map<string, string | null>();
@@ -71,7 +95,42 @@ function escapeHtml(text: string): string {
 /** Card text: [[T1]] reads as T1, since a card cannot nest cards. */
 const plain = (text: string) => escapeHtml(text.replace(/\[\[([^\[\]\n]+)\]\]/g, "$1"));
 
+/** A message as one line of plain text, cut to length. */
+function excerpt(text: string, length: number): string {
+  const line = text
+    .replace(/```[\s\S]*?```/g, " [code] ")
+    .replace(/\[\[([^\[\]\n]+)\]\]/g, "$1")
+    .replace(/`|\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return line.length > length ? line.slice(0, length - 1) + "…" : line;
+}
+
 // --- entries -------------------------------------------------------------------
+
+function sideRef(s: SideInfo): string {
+  return `<span class="ref ref-side" data-kind="side" data-key="S${s.id}" tabindex="0">S${s.id}</span>`;
+}
+
+/** Marks the passage a side discussion is about, when it sits in one text node. */
+function highlight(el: HTMLElement, quote: string, id: number): boolean {
+  const wanted = quote.split("\n")[0].trim();
+  if (!wanted) return false;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.textContent?.indexOf(wanted) ?? -1;
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + wanted.length);
+    const mark = document.createElement("mark");
+    mark.className = "side-anchor";
+    mark.dataset.side = String(id);
+    range.surroundContents(mark);
+    return true;
+  }
+  return false;
+}
 
 function entryElement(entry: Entry): HTMLElement {
   const el = document.createElement("article");
@@ -80,6 +139,13 @@ function entryElement(entry: Entry): HTMLElement {
   if (entry.n !== undefined) el.id = `m${entry.n}`;
   if (entry.kind === "tool") {
     el.innerHTML = `<span class="tool-name">${escapeHtml(entry.tool ?? "tool")}</span> <code>${escapeHtml(entry.text)}</code>`;
+  } else if (entry.kind === "command") {
+    el.innerHTML = `<code class="command-line">${escapeHtml(entry.text)}</code>`;
+    if (entry.output) {
+      const pre = document.createElement("pre");
+      pre.textContent = entry.output;
+      el.append(pre);
+    }
   } else if (entry.kind === "error" || entry.kind === "status") {
     el.textContent = entry.text;
   } else {
@@ -93,6 +159,31 @@ function entryElement(entry: Entry): HTMLElement {
     badge.title = `Cite M${entry.n} in your message`;
     badge.textContent = `M${entry.n}`;
     el.prepend(badge);
+  }
+  for (const a of entry.attached ?? []) {
+    const d = document.createElement("details");
+    d.className = "attached";
+    d.innerHTML = `<summary>with ${sideRef({ id: a.sideId } as SideInfo)} ${a.kind === "summary" ? "summary" : "merged in full"}</summary>`;
+    const body = document.createElement("div");
+    body.innerHTML = markup.render(a.text, snapshot);
+    d.append(body);
+    el.append(d);
+  }
+  if (!isSide()) {
+    for (const s of sides.filter((x) => x.anchorId === entry.id)) {
+      highlight(el, s.quote, s.id);
+      const chip = document.createElement("div");
+      chip.className = "side-chip";
+      chip.innerHTML = `${sideRef(s)} side discussion about «${escapeHtml(excerpt(s.quote, 60))}» · ${s.status === "merged" ? "merged" : `${s.messages} messages`}`;
+      el.append(chip);
+      if (s.status === "merged" && s.entries?.length) {
+        const d = document.createElement("details");
+        d.className = "side-merged";
+        d.innerHTML = `<summary>S${s.id}, merged: ${s.entries.filter((e) => e.kind !== "tool").length} messages</summary>`;
+        for (const e of s.entries) d.append(entryElement(e));
+        el.append(d);
+      }
+    }
   }
   return el;
 }
@@ -118,7 +209,9 @@ function renderAll(): void {
   void drawDiagrams(log);
   log.scrollTop = stick ? log.scrollHeight : top;
   if (!entries.length) {
-    log.innerHTML = `<p class="empty">Ask Claude something. References like [[T1]] and [[D3]] in replies get hover cards.</p>`;
+    log.innerHTML = isSide()
+      ? `<p class="empty">Ask about the passage above. The main discussion does not see this one unless you bring it back.</p>`
+      : `<p class="empty">Ask Claude something. References like [[T1]] and [[D3]] in replies get hover cards. Select text in a reply to discuss it on the side.</p>`;
   }
 }
 
@@ -150,14 +243,68 @@ function renderBar(): void {
   const settled = snapshot.terms.filter((t) => t.status === "settled").length;
   const session = snapshot.sessionId ? snapshot.sessionId.slice(0, 8) : "new";
   const folder = (snapshot.project ?? "").split("/").filter(Boolean).pop() ?? "";
+  const side = thisSide();
   bar.innerHTML =
-    (snapshot.noFolder
-      ? `<span class="project warn" title="${escapeHtml(snapshot.project)}">no folder open: using ~</span>`
-      : `<span class="project" title="${escapeHtml(snapshot.project)}">${escapeHtml(folder)}</span>`) +
-    `<span class="session" title="Session ${escapeHtml(snapshot.sessionId)}">session ${escapeHtml(session)}</span>` +
+    (side
+      ? `<span class="project">S${side.id} · side discussion · read-only · ${side.mode}</span>`
+      : snapshot.noFolder
+        ? `<span class="project warn" title="${escapeHtml(snapshot.project)}">no folder open: using ~</span>`
+        : `<span class="project" title="${escapeHtml(snapshot.project)}">${escapeHtml(folder)}</span>` +
+          `<span class="session" title="Session ${escapeHtml(snapshot.sessionId)}">session ${escapeHtml(session)}</span>`) +
     `<span class="count${openDecisions ? " open" : ""}">dec: ${openDecisions} open · ${decided} decided</span>` +
     `<span class="count${openTerms ? " open" : ""}">terms: ${openTerms} open · ${settled} settled</span>` +
-    `<span class="busy"${busy ? "" : " hidden"}>Claude is working…</span>`;
+    `<span class="busy"${busy || working ? "" : " hidden"}>${escapeHtml(working ?? "Claude is working…")}</span>`;
+}
+
+/** The side panel's strip: the passage, and Bring back and Merge with their costs. */
+function renderSidebar(): void {
+  const side = thisSide();
+  sidebar.hidden = !side;
+  if (!side) return;
+  const merged = side.status === "merged";
+  const has = entries.some((e) => e.kind === "assistant");
+  sidebar.innerHTML =
+    `<blockquote class="side-quote">${escapeHtml(side.quote)}</blockquote>` +
+    (merged
+      ? `<p class="muted">Merged into the main discussion. This side discussion is closed.</p>`
+      : `<div class="side-actions">` +
+        `<button type="button" id="bring-back" ${has && !working ? "" : "disabled"} title="Claude writes a short summary, which you can edit before it goes out with your next main message. One extra request.">Bring back${costs.bringBack ? ` · ${escapeHtml(costs.bringBack)}` : ""}</button>` +
+        `<button type="button" id="merge" class="secondary" ${has && !working ? "" : "disabled"} title="The whole side discussion goes out with your next main message, stays in the main context, and this side discussion closes.">Merge${costs.merge ? ` · ${escapeHtml(costs.merge)}` : ""}</button>` +
+        `</div>`);
+  composer.hidden = merged;
+}
+
+function renderAttachments(): void {
+  attachmentsEl.hidden = isSide() || !attachments.length;
+  attachmentsEl.replaceChildren();
+  for (const a of attachments) {
+    const box = document.createElement("div");
+    box.className = "attachment";
+    const head = document.createElement("div");
+    head.className = "attachment-head";
+    head.innerHTML =
+      a.kind === "summary"
+        ? `Goes with your next message: ${sideRef({ id: a.sideId } as SideInfo)} summary <span class="muted">(edit below)</span>`
+        : `Goes with your next message: ${sideRef({ id: a.sideId } as SideInfo)} merged in full <span class="muted">(~${Math.ceil(a.text.length / 4 / 100) / 10}k tokens)</span>`;
+    box.append(head);
+    if (a.kind === "summary") {
+      const drop = document.createElement("button");
+      drop.type = "button";
+      drop.className = "link";
+      drop.textContent = "Remove";
+      drop.addEventListener("click", () => vscode.postMessage({ type: "dropAttachment", sideId: a.sideId }));
+      head.append(drop);
+      const text = document.createElement("textarea");
+      text.rows = Math.min(6, a.text.split("\n").length + 1);
+      text.value = a.text;
+      text.addEventListener("input", () => {
+        a.text = text.value;
+        vscode.postMessage({ type: "editAttachment", sideId: a.sideId, text: text.value });
+      });
+      box.append(text);
+    }
+    attachmentsEl.append(box);
+  }
 }
 
 function setBusy(value: boolean): void {
@@ -185,17 +332,6 @@ function termCard(t: TermEntry): string {
       ? `<p class="muted">${t.status === "settled" ? "Retired" : "Other words"}: ${retired.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>`
       : "")
   );
-}
-
-/** A message as one line of plain text, cut to length. */
-function excerpt(text: string, length: number): string {
-  const line = text
-    .replace(/```[\s\S]*?```/g, " [code] ")
-    .replace(/\[\[([^\[\]\n]+)\]\]/g, "$1")
-    .replace(/`|\*\*/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return line.length > length ? line.slice(0, length - 1) + "…" : line;
 }
 
 function cardHtml(el: HTMLElement): string {
@@ -227,7 +363,7 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "message") {
     const n = Number(key.slice(1));
     const at = entries.findIndex((e) => e.n === n);
-    if (at < 0) return `<p>${escapeHtml(key)} is not in the panel's history.</p>`;
+    if (at < 0) return `<p>${escapeHtml(key)} is not in ${isSide() ? "this side discussion" : "the panel's history"}.</p>`;
     // The answer: Claude's first reply after the message, before the next one.
     let answer: Entry | undefined;
     for (const e of entries.slice(at + 1)) {
@@ -242,6 +378,15 @@ function cardHtml(el: HTMLElement): string {
       `<p>${escapeHtml(excerpt(entries[at].text, 200))}</p>` +
       (answer ? `<p><span class="muted">Answer:</span> ${escapeHtml(excerpt(answer.text, 200))}</p>` : "") +
       `<p class="muted">Click to scroll to it.</p>`
+    );
+  }
+  if (kind === "side") {
+    const s = sides.find((x) => `S${x.id}` === key) ?? (thisSide() && `S${thisSide()!.id}` === key ? thisSide() : undefined);
+    if (!s) return `<p>${escapeHtml(key)}: a side discussion. Click to open it.</p>`;
+    return (
+      `<div class="card-head"><span class="card-key">${key}</span><span class="badge ${s.status === "merged" ? "decided" : "open"}">${s.status}</span><span class="badge">${s.mode}</span></div>` +
+      `<p>«${escapeHtml(excerpt(s.quote, 200))}»</p>` +
+      `<p class="muted">${s.messages} messages. Click to open it.</p>`
     );
   }
   if (kind === "ticket") {
@@ -279,13 +424,15 @@ function hideCard(): void {
 
 const refOf = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.<HTMLElement>(".ref") ?? undefined;
 
-log.addEventListener("mouseover", (e) => {
-  const ref = refOf(e.target);
-  if (ref && !pinned) showCard(ref);
-});
-log.addEventListener("mouseout", (e) => {
-  if (refOf(e.target) && !refOf(e.relatedTarget)) hideCard();
-});
+for (const area of [log, attachmentsEl]) {
+  area.addEventListener("mouseover", (e) => {
+    const ref = refOf(e.target);
+    if (ref && !pinned) showCard(ref);
+  });
+  area.addEventListener("mouseout", (e) => {
+    if (refOf(e.target) && !refOf(e.relatedTarget)) hideCard();
+  });
+}
 log.addEventListener("focusin", (e) => {
   const ref = refOf(e.target);
   if (ref) showCard(ref);
@@ -296,7 +443,11 @@ function activate(ref: HTMLElement): void {
   const { kind, key = "", line, url } = ref.dataset;
   if (kind === "path") vscode.postMessage({ type: "openFile", path: key, line: line ? Number(line) : undefined });
   else if (kind === "message") scrollToMessage(Number(key.slice(1)));
-  else if (kind === "ticket" && url) vscode.postMessage({ type: "openUrl", url });
+  else if (kind === "side") {
+    pinned = undefined;
+    card.hidden = true;
+    vscode.postMessage({ type: "openSide", id: Number(key.slice(1)) });
+  } else if (kind === "ticket" && url) vscode.postMessage({ type: "openUrl", url });
   else {
     // Terms and decisions: pin the card so it can be read and copied.
     pinned = pinned === ref ? undefined : ref;
@@ -326,26 +477,31 @@ function cite(n: number): void {
   const caret = at + pad.length + ref.length;
   input.focus();
   input.setSelectionRange(caret, caret);
-  vscode.setState({ draft: input.value });
+  saveState();
 }
 
 document.addEventListener("click", (e) => {
-  const ref = refOf(e.target);
+  const target = e.target as HTMLElement;
+  const ref = refOf(target);
   if (ref) return activate(ref);
-  const badge = (e.target as HTMLElement).closest?.(".msg-n") as HTMLElement | null;
+  const badge = target.closest?.(".msg-n") as HTMLElement | null;
   if (badge) return cite(Number(badge.dataset.n));
-  const diagram = (e.target as HTMLElement).closest?.(".mermaid:not(.broken)") as HTMLElement | null;
+  const anchor = target.closest?.("mark.side-anchor") as HTMLElement | null;
+  if (anchor && window.getSelection()?.isCollapsed) return vscode.postMessage({ type: "openSide", id: Number(anchor.dataset.side) });
+  if (target.id === "bring-back") return vscode.postMessage({ type: "bringBack" });
+  if (target.id === "merge") return vscode.postMessage({ type: "merge" });
+  const diagram = target.closest?.(".mermaid:not(.broken)") as HTMLElement | null;
   if (diagram) {
     diagram.classList.toggle("fit");
     return;
   }
-  const link = (e.target as HTMLElement).closest?.("a[href]") as HTMLAnchorElement | null;
+  const link = target.closest?.("a[href]") as HTMLAnchorElement | null;
   if (link) {
     e.preventDefault();
     vscode.postMessage({ type: "openUrl", url: link.href });
     return;
   }
-  if (pinned && !card.contains(e.target as Node)) {
+  if (pinned && !card.contains(target)) {
     pinned = undefined;
     hideCard();
   }
@@ -364,12 +520,55 @@ log.addEventListener("keydown", (e) => {
 log.addEventListener("scroll", () => {
   pinned = undefined;
   card.hidden = true;
+  discussButton.hidden = true;
+});
+
+// --- side discussions from a selection -------------------------------------------
+
+let selected: { entryId: string; quote: string } | undefined;
+
+function onSelection(): void {
+  discussButton.hidden = true;
+  selected = undefined;
+  if (isSide()) return;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  const node = range.commonAncestorContainer;
+  const entry = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(".entry.assistant, .entry.user");
+  const quote = sel.toString().trim();
+  if (!entry?.dataset.id || quote.length < 2 || !log.contains(entry)) return;
+  selected = { entryId: entry.dataset.id, quote };
+  const r = range.getBoundingClientRect();
+  discussButton.textContent = `Discuss${costs.discuss ? ` · ${costs.discuss}` : ""}`;
+  discussButton.title = "Open a read-only side discussion about the selected text. The main discussion stays where it is.";
+  discussButton.hidden = false;
+  const width = discussButton.offsetWidth;
+  discussButton.style.left = `${Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))}px`;
+  discussButton.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 40)}px`;
+}
+
+log.addEventListener("mouseup", () => setTimeout(onSelection, 0));
+log.addEventListener("keyup", (e) => {
+  if (e.shiftKey) onSelection();
+});
+document.addEventListener("selectionchange", () => {
+  if (window.getSelection()?.isCollapsed) discussButton.hidden = true;
+});
+// Keep the selection when the button is pressed.
+discussButton.addEventListener("mousedown", (e) => e.preventDefault());
+discussButton.addEventListener("click", () => {
+  if (!selected) return;
+  vscode.postMessage({ type: "discuss", ...selected });
+  window.getSelection()?.removeAllRanges();
+  discussButton.hidden = true;
+  selected = undefined;
 });
 
 // --- composer ------------------------------------------------------------------
 
 input.value = vscode.getState()?.draft ?? "";
-input.addEventListener("input", () => vscode.setState({ draft: input.value }));
+input.addEventListener("input", saveState);
 input.addEventListener("keydown", (e) => {
   // isComposing: Enter that confirms an IME word must not send.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -383,22 +582,36 @@ composer.addEventListener("submit", (e) => {
   if (!text.trim()) return;
   vscode.postMessage({ type: "send", text });
   input.value = "";
-  vscode.setState({ draft: "" });
+  saveState();
   log.scrollTop = log.scrollHeight;
 });
 stop.addEventListener("click", () => vscode.postMessage({ type: "interrupt" }));
 
 // --- messages from the extension ------------------------------------------------
 
+function setView(next: View): void {
+  view = next;
+  saveState();
+  input.placeholder = isSide()
+    ? "Ask about the passage. Enter sends, Shift+Enter adds a line."
+    : "Message Claude. Enter sends, Shift+Enter adds a line.";
+}
+
 window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
   const m = event.data;
   switch (m.type) {
     case "init":
+      setView(m.view);
       entries = m.entries;
       snapshot = m.snapshot;
       settings = m.settings;
+      sides = m.sides;
+      attachments = m.attachments;
+      costs = m.costs;
       markup = createMarkup(settings);
       setBusy(m.busy);
+      renderSidebar();
+      renderAttachments();
       renderAll();
       log.scrollTop = log.scrollHeight;
       break;
@@ -406,6 +619,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       if (!entries.length) log.replaceChildren();
       entries.push(m.entry);
       append(m.entry);
+      if (isSide()) renderSidebar();
       break;
     case "snapshot":
       snapshot = m.snapshot;
@@ -418,9 +632,33 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "files":
       for (const [name, path] of Object.entries(m.found)) files.set(name, path);
       linkFiles(log);
+      linkFiles(attachmentsEl);
+      break;
+    case "sides":
+      sides = m.sides;
+      setView(m.view);
+      renderBar();
+      renderSidebar();
+      renderAll();
+      break;
+    case "attachments":
+      attachments = m.attachments;
+      renderAttachments();
+      break;
+    case "costs":
+      costs = m.costs;
+      renderSidebar();
+      break;
+    case "working":
+      working = m.label;
+      renderBar();
+      renderSidebar();
       break;
     case "clear":
       entries = [];
+      sides = [];
+      attachments = [];
+      renderAttachments();
       renderAll();
       break;
   }

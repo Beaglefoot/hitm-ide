@@ -1,6 +1,7 @@
 // The conversation as the panel saves it, and how its messages are numbered.
 
-import type { Entry } from "./types.ts";
+import type { Side } from "./side.ts";
+import type { Attachment, Entry } from "./types.ts";
 
 export interface Saved {
   sessionId: string;
@@ -8,6 +9,9 @@ export interface Saved {
   entries: Entry[];
   /** The number the next message gets. */
   next?: number;
+  sides?: Side[];
+  /** Side-discussion text waiting to go out with the next main message. */
+  attachments?: Attachment[];
 }
 
 /** Only the user's messages are numbered; Claude cites a reply as "the answer to M2". */

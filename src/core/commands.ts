@@ -1,0 +1,87 @@
+// `/dec` and `/terms` typed in a panel. The panel runs them itself, the way their
+// skills would, but against the main session's ledger: a skill's own shell step
+// runs under the side session's id, and fails outright in permission mode
+// "default" (its heredoc cannot be checked). Only `sync` and `scan` need Claude.
+// Free of VS Code, so tests run in Node.
+
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export type Tool = "dec" | "terms";
+
+export interface Command {
+  tool: Tool;
+  args: string;
+}
+
+/** `/dec 15 agree`, `/terms`, `/dec:dec n`; anything else is not ours. */
+export function parseCommand(text: string): Command | undefined {
+  const m = /^\/(dec|terms)(?::\1)?(?:\s+([\s\S]*))?$/.exec(text.trim());
+  return m ? { tool: m[1] as Tool, args: (m[2] ?? "").trim() } : undefined;
+}
+
+/** `sync` and `scan` ask Claude to go through the conversation or documents. */
+export function needsClaude(c: Command): boolean {
+  const first = c.args.split(/\s+/)[0];
+  return first === "sync" || (c.tool === "terms" && first === "scan");
+}
+
+function binary(tool: Tool): string {
+  const linked = join(homedir(), ".local", "bin", tool);
+  return existsSync(linked) ? linked : tool;
+}
+
+/** Runs the tool as its skill does: arguments on stdin, output and errors together. */
+export function runCommand(c: Command, cwd: string, sessionId: string): Promise<string> {
+  return new Promise((resolve) => {
+    const env = { ...process.env, CLAUDE_CODE_SESSION_ID: sessionId };
+    const child = execFile(binary(c.tool), ["--stdin"], { cwd, env, timeout: 15_000 }, (err, stdout, stderr) => {
+      const out = (stdout + stderr).trimEnd();
+      if (err && !out) resolve(`${c.tool} failed: ${err.message}`);
+      else resolve(out);
+    });
+    child.stdin?.end(c.args + "\n");
+  });
+}
+
+/** The skill's text with its shell step replaced by the output, as Claude Code would expand it. */
+export function expandSkill(skill: string, c: Command, output: string): string {
+  const body = skill.replace(/^---\n[\s\S]*?\n---\n/, "");
+  return body
+    .replace(/```!\n[\s\S]*?\n```/, () => "```text\n" + output + "\n```")
+    .replaceAll("$ARGUMENTS", c.args)
+    .trim();
+}
+
+export function readSkill(tool: Tool): string | undefined {
+  const path = join(homedir(), ".claude", "skills", tool, "SKILL.md");
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** What Claude is told, with its next message, about a command it did not see run. */
+export function commandNote(c: Command, output: string): string {
+  const shown = output.length > 2000 ? output.slice(0, 2000) + "\n…" : output;
+  return `(In the panel, the user ran \`/${c.tool}${c.args ? " " + c.args : ""}\`. Output:)\n\`\`\`text\n${shown}\n\`\`\``;
+}
+
+export interface Handled {
+  output: string;
+  /** What to send Claude now: the expanded skill, for `sync` and `scan`. */
+  prompt?: string;
+  /** What to tell Claude with the next message, when nothing goes now. */
+  note?: string;
+}
+
+/** Runs a command for the session whose ledger it should touch, and says what Claude gets. */
+export async function handleCommand(c: Command, cwd: string, sessionId: string): Promise<Handled> {
+  const output = await runCommand(c, cwd, sessionId);
+  if (!needsClaude(c)) return { output, note: commandNote(c, output) };
+  const skill = readSkill(c.tool);
+  return { output, prompt: skill ? expandSkill(skill, c, output) : `/${c.tool} ${c.args}` };
+}

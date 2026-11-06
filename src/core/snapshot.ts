@@ -3,8 +3,8 @@
 // tools themselves, so this follows whatever project rules they use.
 
 import { execFile } from "node:child_process";
-import { readFile, unwatchFile, watchFile } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFile, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { Decision, Snapshot, TermEntry } from "./types.ts";
 
@@ -35,6 +35,19 @@ export async function locate(cwd: string, sessionId: string): Promise<Locations>
     terms: terms ?? join(cwd, ".claude", "terms.json"),
     decisions: decisions ?? join(cwd, ".claude", "decisions", `${sessionId}.json`),
   };
+}
+
+/**
+ * Creates an empty ledger for a session that has none, in the shape `dec` starts
+ * from. `dec -s SESSION` only accepts sessions with a ledger file, and a side
+ * discussion records into the main session's ledger with it.
+ */
+export function ensureLedger(path: string, sessionId: string): void {
+  if (existsSync(path)) return;
+  // The ledger lives at <project>/.claude/decisions/<session>.json.
+  const project = dirname(dirname(dirname(path)));
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({ project, session: sessionId, next_id: 1, decisions: [] }, null, 2) + "\n", { flag: "wx" });
 }
 
 function readJson(path: string): Promise<unknown> {

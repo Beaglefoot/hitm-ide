@@ -82,6 +82,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.entry.command .command-line { font-weight: 600; }
+.entry.command pre { margin: 6px 0 0; overflow-x: auto; }
 .entry.tool .tool-name { font-weight: 600; }
 .entry.tool code { background: none; padding: 0; }
 .entry.error {
@@ -190,3 +192,61 @@ button {
 button:hover { background: var(--vscode-button-hoverBackground, #1177bb); }
 #stop { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); }
 #stop[hidden] { display: none; }
+
+/* side discussions */
+.ref-side { padding: 0 5px; border: 1px solid var(--link); color: var(--link); font-size: 0.92em; font-weight: 600; }
+mark.side-anchor {
+  color: inherit;
+  background: color-mix(in srgb, var(--link) 18%, transparent);
+  border-bottom: 1px solid var(--link);
+  cursor: pointer;
+}
+.side-chip { margin-top: 6px; color: var(--muted); font-size: 12px; }
+details.side-merged, details.attached {
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-left: 3px solid var(--link);
+  background: var(--code-bg);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+details.side-merged > summary, details.attached > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+details.side-merged .entry { margin: 8px 0; max-width: none; }
+#discuss {
+  position: fixed;
+  z-index: 11;
+  padding: 3px 10px;
+  font-size: 12px;
+  /* Theme button colors can be translucent; lay them over the editor background. */
+  background:
+    linear-gradient(var(--vscode-button-background, #0e639c), var(--vscode-button-background, #0e639c)),
+    var(--vscode-editor-background, #1e1e1e);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+#discuss:hover {
+  background:
+    linear-gradient(var(--vscode-button-hoverBackground, #1177bb), var(--vscode-button-hoverBackground, #1177bb)),
+    var(--vscode-editor-background, #1e1e1e);
+}
+#discuss[hidden] { display: none; }
+#sidebar { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+#sidebar[hidden] { display: none; }
+.side-quote { margin: 0 0 8px; max-height: 8em; overflow-y: auto; white-space: pre-wrap; }
+.side-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+button.secondary { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.link { margin-left: 8px; padding: 0; background: none; color: var(--link); font-size: 12px; }
+#attachments { padding: 8px 16px 0; border-top: 1px solid var(--border); }
+#attachments[hidden] { display: none; }
+.attachment { margin-bottom: 8px; }
+.attachment-head { font-size: 12px; margin-bottom: 4px; }
+.attachment textarea {
+  width: 100%;
+  padding: 6px 8px;
+  color: var(--vscode-input-foreground, inherit);
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, var(--border));
+  border-radius: var(--radius);
+  font: inherit;
+  resize: vertical;
+}
+#composer[hidden] { display: none; }

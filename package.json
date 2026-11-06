@@ -12,7 +12,8 @@
   },
   "main": "./dist/extension.cjs",
   "activationEvents": [
-    "onWebviewPanel:hitm.conversation"
+    "onWebviewPanel:hitm.conversation",
+    "onWebviewPanel:hitm.side"
   ],
   "contributes": {
     "commands": [
@@ -60,6 +61,24 @@
           },
           "default": [],
           "description": "Project keys to treat as tickets, such as PLT. Empty accepts any key that looks like ABC-123."
+        },
+        "hitm.sideDiscussion.context": {
+          "type": "string",
+          "enum": [
+            "fork",
+            "handoff"
+          ],
+          "default": "fork",
+          "enumDescriptions": [
+            "The side discussion gets a copy of the main session, so it knows everything the main one does. Each turn reads the whole context, mostly from the prompt cache.",
+            "The side discussion starts fresh with the passage, the reply it came from and a digest of the main discussion. Cheaper per turn, but it knows only what the digest says."
+          ],
+          "description": "What a side discussion knows of the main one."
+        },
+        "hitm.summaryModel": {
+          "type": "string",
+          "default": "claude-haiku-5-5",
+          "description": "Model that writes the Bring back summary of a side discussion. Empty uses your Claude Code default."
         }
       }
     }

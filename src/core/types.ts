@@ -37,7 +37,7 @@ export interface MarkupSettings {
   ticketPrefixes: string[];
 }
 
-export type EntryKind = "user" | "assistant" | "tool" | "status" | "error";
+export type EntryKind = "user" | "assistant" | "tool" | "status" | "error" | "command";
 
 /** One item in the conversation as the panel shows it. */
 export interface Entry {
@@ -46,18 +46,69 @@ export interface Entry {
   text: string;
   /** Tool name, for kind "tool". */
   tool?: string;
-  /** Message number (M1, M2, ...), for kinds "user" and "assistant". */
+  /** What a slash command printed, for kind "command" run by the panel. */
+  output?: string;
+  /** Message number (M1, M2, ...), for the user's messages. */
   n?: number;
+  /** What a user message carried from side discussions. */
+  attached?: Attachment[];
 }
 
+export type SideMode = "fork" | "handoff";
+
+/** A side discussion about a passage of the main one. Numbered S1, S2, ... */
+export interface SideInfo {
+  id: number;
+  /** The main-discussion entry the passage was selected in. */
+  anchorId: string;
+  quote: string;
+  mode: SideMode;
+  status: "open" | "merged";
+  /** Messages so far, the user's and Claude's. */
+  messages: number;
+  /** The side discussion's entries, sent only for merged ones (shown folded in the main). */
+  entries?: Entry[];
+}
+
+/** Text from a side discussion waiting to go out with the next main message. */
+export interface Attachment {
+  sideId: number;
+  kind: "summary" | "merge";
+  text: string;
+}
+
+/** Cost hints shown on buttons, already worded, such as "~12k tokens". */
+export interface Costs {
+  discuss?: string;
+  bringBack?: string;
+  merge?: string;
+}
+
+export type View = { kind: "main" } | { kind: "side"; side: SideInfo };
+
 export type ToWebview =
-  | { type: "init"; entries: Entry[]; snapshot: Snapshot; settings: MarkupSettings; busy: boolean }
+  | {
+      type: "init";
+      view: View;
+      entries: Entry[];
+      snapshot: Snapshot;
+      settings: MarkupSettings;
+      busy: boolean;
+      sides: SideInfo[];
+      attachments: Attachment[];
+      costs: Costs;
+    }
   | { type: "entry"; entry: Entry }
   | { type: "snapshot"; snapshot: Snapshot }
   | { type: "busy"; busy: boolean }
   | { type: "clear" }
   /** For each name the webview asked about: the path to open, or null when no such file. */
-  | { type: "files"; found: Record<string, string | null> };
+  | { type: "files"; found: Record<string, string | null> }
+  | { type: "sides"; sides: SideInfo[]; view: View }
+  | { type: "attachments"; attachments: Attachment[] }
+  | { type: "costs"; costs: Costs }
+  /** Bring back is writing its summary. */
+  | { type: "working"; label: string | null };
 
 export type FromWebview =
   | { type: "ready" }
@@ -65,4 +116,11 @@ export type FromWebview =
   | { type: "interrupt" }
   | { type: "openFile"; path: string; line?: number }
   | { type: "openUrl"; url: string }
-  | { type: "resolveFiles"; names: string[] };
+  | { type: "resolveFiles"; names: string[] }
+  /** Start a side discussion about text selected in an entry of the main one. */
+  | { type: "discuss"; entryId: string; quote: string }
+  | { type: "openSide"; id: number }
+  | { type: "bringBack" }
+  | { type: "merge" }
+  | { type: "editAttachment"; sideId: number; text: string }
+  | { type: "dropAttachment"; sideId: number };

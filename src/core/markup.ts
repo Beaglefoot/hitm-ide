@@ -8,7 +8,7 @@ import type { MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
 // "file" is a name that may be a file (scratch.txt, src/x.ts). The webview asks the
 // extension which exist and turns only those into "path" links.
-export type RefKind = "term" | "decision" | "message" | "ticket" | "path" | "file" | "retired" | "unknown";
+export type RefKind = "term" | "decision" | "message" | "side" | "ticket" | "path" | "file" | "retired" | "unknown";
 
 export interface RefMeta {
   kind: RefKind;
@@ -80,6 +80,8 @@ function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
   if (term) return { kind: "term", key: `T${term[1]}`, label: `T${term[1]}` };
   const message = /^M(\d+)$/i.exec(label);
   if (message) return { kind: "message", key: `M${message[1]}`, label: `M${message[1]}` };
+  const side = /^S(\d+)$/i.exec(label);
+  if (side) return { kind: "side", key: `S${side[1]}`, label: `S${side[1]}` };
   const decision = /^(?:D|#)(\d+)$/i.exec(label);
   if (decision) return { kind: "decision", key: `D${decision[1]}`, label: `D${decision[1]}` };
   const named = findTerm(snapshot, label);

@@ -1,0 +1,271 @@
+// A side discussion's panel: a read-only Claude session about one passage of the
+// main discussion. Its state lives in the main panel's saved conversation.
+
+import * as vscode from "vscode";
+import { randomUUID } from "node:crypto";
+import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
+import { handleCommand, parseCommand } from "./core/commands.ts";
+import { ask, ClaudeSession, toolSummary } from "./core/session.ts";
+import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
+import type { Costs, Entry, FromWebview, Snapshot, ToWebview, View } from "./core/types.ts";
+import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
+import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
+
+export const SIDE_VIEW_TYPE = "hitm.side";
+const MAX_ENTRIES = 300;
+
+/** Tools a side discussion never gets: everything that edits, and subagents that could. */
+const NO_EDITS = ["Edit", "Write", "NotebookEdit", "MultiEdit", "Agent", "Task"];
+/** Tools that only read, allowed without asking. */
+const READ_ONLY = new Set(["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "TodoWrite", "Skill", "ToolSearch"]);
+/** `dec` and `terms` keep the ledger and term list; nothing else may run unasked. */
+const BOOKKEEPING = /^\s*(dec|terms)\s[^;&|`$<>]*$/;
+
+const title = (side: Side) => `S${side.id}: ${side.quote.replace(/\s+/g, " ").slice(0, 30)}${side.quote.length > 30 ? "…" : ""}`;
+
+export class SidePanel {
+  private readonly main: ConversationPanel;
+  private readonly side: Side;
+  private readonly panel: vscode.WebviewPanel;
+  private readonly session: ClaudeSession;
+  private busy = false;
+  /** Commands run in the panel since Claude last heard from the user. */
+  private notes: string[] = [];
+  private readonly disposables: vscode.Disposable[] = [];
+
+  constructor(main: ConversationPanel, side: Side, revived?: vscode.WebviewPanel) {
+    this.main = main;
+    this.side = side;
+    const uri = main.context.extensionUri;
+    this.panel = revived ?? vscode.window.createWebviewPanel(SIDE_VIEW_TYPE, title(side), vscode.ViewColumn.Beside, webviewOptions(uri));
+    if (revived) this.panel.webview.options = webviewOptions(uri);
+    this.panel.title = title(side);
+    this.panel.webview.html = webviewHtml(this.panel.webview, uri, title(side));
+    this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
+    this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
+    const c = vscode.workspace.getConfiguration("hitm");
+    this.session = new ClaudeSession(
+      {
+        cwd: main.cwd,
+        sessionId: side.sessionId,
+        started: side.started,
+        model: c.get("model") || undefined,
+        // Always ask, whatever the settings say: bypass mode would let edits through.
+        permissionMode: "default",
+        canUseTool: this.canUseTool,
+        appendPrompt: sidePrompt(side, main.mainSessionId),
+        disallowedTools: NO_EDITS,
+        hooks: {
+          // Runs before permission checks, so it also covers commands your settings pre-approve.
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [
+                async (hook) => {
+                  const toolInput = "tool_input" in hook ? (hook.tool_input as Record<string, unknown>) : undefined;
+                  const command = typeof toolInput?.command === "string" ? toolInput.command : undefined;
+                  const rewritten = command && pointDecAt(command, main.mainSessionId);
+                  if (!toolInput || !rewritten || rewritten === command) return {};
+                  return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...toolInput, command: rewritten } } };
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        entry: (entry) => this.addEntry(entry),
+        busy: (busy) => {
+          this.busy = busy;
+          this.post({ type: "busy", busy });
+        },
+        session: (id) => {
+          side.sessionId = id;
+          side.started = true;
+          main.sideChanged();
+        },
+      },
+    );
+  }
+
+  reveal(): void {
+    this.panel.reveal();
+  }
+
+  close(): void {
+    this.panel.dispose();
+  }
+
+  postSnapshot(snapshot: Snapshot): void {
+    this.post({ type: "snapshot", snapshot });
+  }
+
+  postCosts(): void {
+    this.post({ type: "costs", costs: this.costs() });
+  }
+
+  private view(): View {
+    return { kind: "side", side: sideInfo(this.side, false) };
+  }
+
+  sendInit(): void {
+    this.post({
+      type: "init",
+      view: this.view(),
+      entries: this.side.entries,
+      snapshot: this.main.snapshot,
+      settings: settings(),
+      busy: this.busy,
+      sides: [],
+      attachments: [],
+      costs: this.costs(),
+    });
+  }
+
+  /** Bring back: writing the summary reads the side discussion once. Merge: its length joins the main context. */
+  private costs(): Costs {
+    const text = transcript(this.side.entries);
+    if (!text) return {};
+    const n = tokens(text);
+    const usage = this.main.contextUsage;
+    const share = usage?.max ? `, +${Math.max(1, Math.round((n / usage.max) * 100))}% of context` : "";
+    return {
+      bringBack: `${formatTokens(n + tokens(SUMMARY_PROMPT))} tokens to summarize`,
+      merge: `${formatTokens(n)} tokens${share}`,
+    };
+  }
+
+  private post(message: ToWebview): void {
+    void this.panel.webview.postMessage(message);
+  }
+
+  private addEntry(entry: Entry): void {
+    this.side.entries.push(entry);
+    if (this.side.entries.length > MAX_ENTRIES) this.side.entries.splice(0, this.side.entries.length - MAX_ENTRIES);
+    this.main.sideChanged();
+    this.post({ type: "entry", entry });
+    this.postCosts();
+  }
+
+  private async receive(m: FromWebview): Promise<void> {
+    switch (m.type) {
+      case "ready":
+        this.sendInit();
+        return;
+      case "send": {
+        if (!m.text.trim() || this.side.status === "merged") return;
+        if (m.text.trim().startsWith("/")) return this.command(m.text.trim());
+        const first = !this.side.entries.some((e) => e.kind === "user");
+        this.addEntry({ id: randomUUID(), kind: "user", text: m.text });
+        const context = this.side.mode === "handoff" ? this.main.handoffContext(this.side.anchorId) : undefined;
+        let text = first ? firstMessage(this.side, m.text, context) : m.text;
+        if (this.notes.length) text += "\n\n" + this.notes.splice(0).join("\n\n");
+        await this.sendToClaude(text);
+        return;
+      }
+      case "interrupt":
+        await this.session.interrupt();
+        return;
+      case "openUrl":
+        if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "openFile":
+        await this.main.openFile(m.path, m.line);
+        return;
+      case "resolveFiles":
+        this.post({ type: "files", found: await this.main.resolveFiles(m.names) });
+        return;
+      case "openSide":
+        this.main.openSide(m.id);
+        return;
+      case "bringBack":
+        await this.bringBack();
+        return;
+      case "merge":
+        await this.merge();
+        return;
+    }
+  }
+
+  /**
+   * A slash command. `/dec` and `/terms` run here against the main session's
+   * ledger; their skills would use this side session's own. Other commands go to
+   * Claude as typed.
+   */
+  private async command(text: string): Promise<void> {
+    const c = parseCommand(text);
+    if (!c) {
+      this.addEntry({ id: randomUUID(), kind: "command", text });
+      return this.sendToClaude(text);
+    }
+    const done = await handleCommand(c, this.main.cwd, this.main.mainSessionId);
+    this.addEntry({ id: randomUUID(), kind: "command", text, output: done.output });
+    if (done.note) this.notes.push(done.note);
+    if (done.prompt) await this.sendToClaude([...this.notes.splice(0), done.prompt].join("\n\n"));
+  }
+
+  private async sendToClaude(text: string): Promise<void> {
+    try {
+      await this.session.send(text);
+    } catch (err) {
+      this.addEntry({ id: randomUUID(), kind: "error", text: `Could not start Claude: ${(err as Error).message}` });
+      this.post({ type: "busy", busy: false });
+    }
+  }
+
+  private async bringBack(): Promise<void> {
+    const text = transcript(this.side.entries);
+    if (!text) return;
+    this.post({ type: "working", label: "Writing the summary…" });
+    try {
+      const model = vscode.workspace.getConfiguration("hitm").get<string>("summaryModel") || undefined;
+      const summary = await ask(SUMMARY_PROMPT + text, this.main.cwd, model);
+      this.main.attach({ sideId: this.side.id, kind: "summary", text: summary });
+    } catch (err) {
+      log(`S${this.side.id} summary failed: ${(err as Error).message}`);
+      void vscode.window.showErrorMessage(`Could not summarize S${this.side.id}: ${(err as Error).message}`);
+    } finally {
+      this.post({ type: "working", label: null });
+    }
+  }
+
+  private async merge(): Promise<void> {
+    const text = transcript(this.side.entries);
+    if (!text) return;
+    const cost = this.costs().merge;
+    const choice = await vscode.window.showWarningMessage(
+      `Merge S${this.side.id} into the main discussion?`,
+      { modal: true, detail: `Its whole text (${cost}) goes out with your next main message and stays in the main context. S${this.side.id} then closes.` },
+      "Merge",
+    );
+    if (choice !== "Merge") return;
+    this.side.status = "merged";
+    this.session.close();
+    this.main.attach({ sideId: this.side.id, kind: "merge", text });
+    this.main.sideChanged();
+    this.post({ type: "sides", sides: [], view: this.view() });
+  }
+
+  private readonly canUseTool: CanUseTool = async (toolName, input) => {
+    if (toolName === "AskUserQuestion") return askQuestions(input);
+    if (NO_EDITS.includes(toolName)) return { behavior: "deny", message: "This side discussion is read-only." };
+    if (READ_ONLY.has(toolName)) return { behavior: "allow", updatedInput: input };
+    if (toolName === "Bash" && typeof input.command === "string" && BOOKKEEPING.test(input.command)) {
+      return { behavior: "allow", updatedInput: input };
+    }
+    const choice = await vscode.window.showWarningMessage(
+      `Side discussion S${this.side.id} is read-only. Allow ${toolName}?`,
+      { modal: true, detail: `Allow it only if it changes nothing.\n\n${toolSummary(toolName, input)}` },
+      "Allow",
+    );
+    return choice === "Allow"
+      ? { behavior: "allow", updatedInput: input }
+      : { behavior: "deny", message: "The user denied this: the side discussion is read-only." };
+  };
+
+  private dispose(): void {
+    this.session.close();
+    this.main.forgetSidePanel(this.side.id);
+    for (const d of this.disposables) d.dispose();
+  }
+}
