@@ -1,0 +1,321 @@
+# Design
+
+How HITM should work and why. [PLAN.md](PLAN.md) lists what is built and what is next;
+this file is the lasting record of the decisions behind it. Decisions are first
+settled in a session's ledger (`dec`), then written here; the originals for
+everything below are in session `cdf890cd` (`dec -s cdf890cd`).
+
+Each section ends with **Decided** (settled, build on it) and, where there is one,
+**Open** (ask the user before building it).
+
+## Goal
+
+Ease the load on the person in the middle of work with Claude. Today the user holds
+everything in their head: what each word means, what was decided, which ticket and
+file a reply is about, how the parts connect. HITM treats these as an editor treats
+code symbols:
+
+| Code | HITM |
+|---|---|
+| Symbol | Term (T1), decision (D3), ticket (PLT-123), message (M2), side discussion (S1), file |
+| Definition, references | A term's entry and every place its words were seen (`terms` keeps both) |
+| Hover card | Short meaning, status, retired words; the decision and its answer |
+| Rename | Settle or rename a term across docs, comments and diagrams in one step |
+| Diagnostics, quick fixes | Retired words in text you wrote, with "replace" |
+| Outline | The conversation's topics, terms and decisions |
+
+Principles:
+
+- **Attention is the scarce resource.** A false match costs the user more than a
+  miss, so checks are layered by confidence and only exact matches interrupt.
+- **Rich where the user reads, cheap where Claude writes.** Claude writes markdown
+  with short references; the panel turns them into links, hover cards and diagrams.
+  No HTML per reply. The same text still reads fine in a terminal.
+- **One index, two front ends.** The term list and ledgers are read by the editor
+  (hover, rename) and by Claude through the `terms` and `dec` tools; a rename is one
+  call to the index, not Claude grepping and patching.
+- **Plain files first.** Anything the team shares is a readable file in git that
+  works without HITM or the `dec` and `terms` tools, and can be written by hand.
+  HITM is a better view of those files, never the only way in.
+
+## Architecture
+
+```text
+            index: .claude/terms.json · .claude/decisions/<session>.json
+               ▲ read/write (dec, terms)              ▲ read, watched
+Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview: panel page
+                     src/panel.ts, src/sidePanel.ts      webview/main.ts
+                     src/core/* (no VS Code; tested in Node)
+```
+
+- The extension hosts Claude through the Agent SDK, loading the user's, project's
+  and local settings, so CLAUDE.md, hooks, skills, `dec` and `terms` work as in the
+  CLI. Claude Code's own panel cannot be extended, so we build the chat UI.
+- The session id is chosen up front, so the ledger's location is known before the
+  first reply.
+- `src/core/` holds everything free of VS Code; the panel page is plain web code.
+
+**Decided**
+- VS Code first, giving up Zed's speed for more established ground. Terms stay a
+  separate language server and the panel page stays plain web, so Zed can follow.
+- The panel talks to Claude through the Agent SDK with the user's settings.
+- Session ledgers stay JSON, one per session in `.claude/decisions/`, untracked:
+  they are personal scratch.
+- What the team shares is markdown in git: the term list as `GLOSSARY.md` (see
+  [Terms](#terms)) and lasting decisions as `docs/decisions/` (see
+  [Decisions](#decisions)). Today the term list is still `.claude/terms.json`,
+  untracked; sightings move out of it into a local file.
+
+## References in text
+
+| Form | Means |
+|---|---|
+| `[[T3]]` or `[[hover card]]` | Term |
+| `[[D5]]`, `[[#5]]` | Decision in the current session's ledger |
+| `[[M7]]` | The user's message 7; Claude cites its own reply as "the answer to [[M7]]" |
+| `[[S2]]` | Side discussion 2 |
+| `PLT-123` | Ticket, from `hitm.ticketPrefixes`, opened with `hitm.ticketUrl` |
+| `path:line`, `dir/file.ext`, bare `name.ext` | File, linked only when it exists |
+| ```` ```mermaid ```` | Diagram |
+
+Claude learns the markup from `src/core/prompt.ts`, appended to the system prompt.
+
+**Decided**
+- Claude writes markdown plus these references; the panel resolves them. No raw HTML.
+- In Claude's replies, terms are marked only where Claude cites them (`[[T1]]`),
+  since Claude knows the meaning. Marking by spelling is for the user's messages and
+  documents, where nobody tags the meaning. (Not built yet: the panel still marks
+  settled terms by spelling in replies.)
+
+## Conversation panel
+
+- Only the user's messages are numbered (M1, M2, ...); Claude sees the number as a
+  `[M7]` prefix. The badge cites the message; `[[M7]]` scrolls to it.
+- History is kept per project folder in VS Code's global state, so it survives
+  restarts and windows with no folder.
+- Permission prompts are VS Code dialogs; Claude's AskUserQuestion becomes quick picks.
+- `/dec` and `/terms` run in the panel: output shows at once and costs no tokens, and
+  Claude reads it with the next message. `sync` and `scan` go to Claude with the
+  skill's text, its shell step already run. Other slash commands go as typed, with no
+  message number (Claude Code would not read them as commands otherwise).
+- Later: answer a decision from its hover card; sidebar lists of open decisions,
+  terms and tickets; replies shown as Claude writes them; an outline of the
+  conversation; opening an existing session, CLI ones included, at a message (see
+  [Index and navigation](#index-and-navigation)).
+
+## Side discussions
+
+Select text in the main discussion, press **Discuss**, and talk about it in a second
+panel. The main discussion does not move and does not see the side one.
+
+**Decided**
+- It opens in a second panel beside the main one, with a marker in the main
+  discussion linking to it.
+- A setting (`hitm.sideDiscussion.context`) chooses `fork`, all of the main context at
+  its last finished reply, read from the prompt cache, or `handoff`: the passage, its
+  reply and a digest. Default `fork`. The passage is quoted first.
+- Read-only: it can read and search but not edit or run commands that change things.
+  Editing tools are off, the permission mode is always `default`, and commands other
+  than `dec` and `terms` need approval.
+- Its decisions go to the main session's ledger, so there is one list. A hook
+  rewrites Claude's `dec` calls to `dec -s <main>`; `/dec` in the side panel runs
+  against the main ledger.
+- **Bring back**: a small model summarizes, the user edits, and the summary rides
+  with the next main message. **Merge**: the whole side discussion goes with the next
+  main message and the side discussion closes. Both are offered.
+- Cost hints in approximate tokens, not money, on Discuss, Bring back and Merge;
+  Merge also shows how much it grows the main context.
+
+**Known gap:** skills whose first step is a shell command fail in side discussions,
+because permission mode `default` cannot check them. `/dec` and `/terms` are handled
+by the panel; others are not.
+
+## Terms
+
+A term entry is an idea with one chosen word (the term) and retired words.
+
+Checks, by confidence:
+
+| Match | Example | Shown |
+|---|---|---|
+| Exact retired word | `pop-up` | Diagnostic in documents; underline in the user's messages; Stop hook makes Claude restate |
+| Inflection | `hover summaries`, "наборы фич" | Hint in the user's messages and documents |
+| Typo | `diagarm` | Hint in the user's messages and documents |
+| Same meaning, other words | `tooltip` | Not flagged; at most a `terms propose` |
+
+Quick fixes on a diagnostic: **replace** with the term; **add as a word** of the
+entry (`terms alias`), so the next match is exact; **not this idea here**, shared in git
+next to `GLOSSARY.md` so it does not come back for anyone. The last two make the checker more exact
+over time, each a click, not a chat turn.
+
+Code: split identifiers (`hoverCard`, `hover_card`) into words before matching;
+check only comments and docstrings; renaming identifiers is the language's own
+server's job.
+
+**Decided**
+- Near matches are hints in the user's sent messages and in documents only, not in
+  Claude's replies. The Stop hook keeps exact matches.
+- Near matches are found with a stemmer for English and Russian (Snowball), then edit
+  distance for typos (words of 5+ letters only). This serves the panel's check of the
+  user's messages and, later, our own terms server.
+- Vale comes first for documents: `terms export vale` writes a substitution style
+  (`.vale/styles/Terms/`), with regexes for inflections, and reruns when a term is
+  settled. It covers existing and hand-written documents, files Claude writes, and
+  code comments; it can also run over the repo or in CI. Vale cannot do typos, hover
+  cards, or quick fixes beyond replace; our terms language server comes later for those.
+- The panel's check of the user's messages uses the same exported patterns, so both
+  checks agree.
+- The shared term list is `GLOSSARY.md` in git: the source that `terms` reads and
+  writes, editable by hand. One section per settled term, keyed by the term; open
+  proposals under **Proposed**, keyed by their recommended term. Sightings are not
+  stored by hand any more: the [index](#index-and-navigation) builds them.
+- A term is identified by itself, since it is the one name for its idea. T numbers
+  are local shortcuts for conversation and never go into shared files; `terms` and CI
+  flag a duplicate term.
+- Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
+  which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. The Vale style
+  generated from the glossary is committed, so anyone with Vale, and CI, gets
+  diagnostics.
+
+## Decisions
+
+Two levels. A session's ledger holds decisions while it runs; its numbers (#12,
+`[[D12]]`) mean something only in that session. Decisions that outlast the session
+are promoted to the project's record, shared in git:
+
+```text
+docs/decisions/
+  INDEX.md                                   generated from the files
+  20261105-155012-build-on-vscode.md
+  20261106-163402-side-discussions-fork.md
+```
+
+```markdown
+---
+id: 20261106-163402
+status: active          # or: replaced by 20261201-090000
+date: 2026-11-06
+topic: side-discussions
+origin: session cdf890cd #12
+---
+# Side discussions fork the main session
+
+What was decided, standing on its own.
+
+## Why
+The reasons and the options weighed.
+```
+
+- Cited as `ADR 20261106-163402` in plain text, or `[[adr:20261106-163402]]` for a
+  hover card in HITM. A GitHub autolink rule can make the plain form a link.
+- A decision is never edited into a different one: a new file replaces it, and the
+  old one's status says so. Hover cards show replaced decisions as such, and Claude
+  says when a new decision conflicts with an active one.
+- Until the record exists, settled decisions are written into this file by hand.
+
+**Decided**
+- Lasting decisions are markdown files in git, one per decision, named by timestamp
+  and slug, plus an index generated from them. Readable without any tool;
+  hand-written files count, and HITM never requires a field only it writes.
+- The id is the creation time in UTC with seconds (`20261106-214612`): anyone can
+  write it without tools, and files sort in order. The slug is for people browsing
+  and is not part of the id. `dec` and CI flag a repeated id.
+- When a decision is settled, Claude proposes keeping it for the project and the user
+  confirms with one click (`dec promote N` in the CLI). `/dec sync` lists settled
+  decisions not yet promoted. Teammates without the tools write the file by hand, and
+  new decisions are reviewed in PRs like code.
+- The project `CLAUDE.md` (or `AGENTS.md` for other agents) imports the generated
+  index, so any agent session sees the titles, with or without HITM or the `dec`
+  plugin; full text is read from the files on demand.
+- `dec promote` belongs in the `dec` tool, so it works from the CLI; HITM adds the
+  button, hover cards and the sweep.
+
+Later: hover cards for decisions in code and commits, and CodeLens above the code
+that cites one ("why is this line like that?" leads to a decision); decisions as
+comment threads on lines (open, resolved), like review threads.
+
+**Open**
+- Whether a promotion can also go to the user level (the user's `CLAUDE.md` or
+  Claude's memory) for decisions about how the user works, not about the project.
+
+## Index and navigation
+
+A newcomer to a big project gets `GLOSSARY.md` but no idea where each term is used.
+As language extensions do, HITM indexes in the background.
+
+| Data | Example | Where it lives |
+|---|---|---|
+| Where a word appears in the repo | `pop-up` at `docs/ui.md:40` | Local index, rebuilt from the files |
+| Where a word came up in a conversation | `warning` in session cdf890cd | Local index, rebuilt from the user's transcripts |
+| A person's judgment | "not this idea here" at `api.md:12` | Shared in git next to `GLOSSARY.md` |
+| Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in `GLOSSARY.md` or its decision file |
+
+Navigation, as for code symbols:
+
+| Command | For a term | For a decision |
+|---|---|---|
+| Go to definition (F12), peek | Its `GLOSSARY.md` section; on a retired word, the term that replaced it | Its file in `docs/decisions/` |
+| Go to origin (also in the hover card) | The message it was coined in, opened in the panel | The message it was settled in |
+| Find references (Shift+F12) | **Files** from the repo index, **Conversations** from the transcript index | The same |
+
+Conversation results are not files: the language server returns a read-only text view
+of the transcript, and opening it shows the panel at that message. In Zed, definition
+and file references work through the same server; Go to origin needs HITM's panel.
+Without the transcript (a teammate's, or a deleted one), Go to origin shows the gist.
+
+**Decided**
+- A background indexer builds sightings in the repo from the tracked files
+  (`git ls-files`): the terms language server indexes on open, with a status bar item,
+  and updates incrementally; `terms index` in the CLI uses the same code, and Claude
+  can ask it (`terms where "hover card"`) instead of grepping. The cache is local,
+  keyed by file hash and glossary version, never committed. It replaces
+  `terms check` and `terms seen … @ file:line` for files.
+- "Not this idea here" dismissals are shared in git next to `GLOSSARY.md`: they are
+  judgments, not data, so a match dismissed once stays dismissed for the team.
+- The indexer also reads the project's local transcripts
+  (`~/.claude/projects/<project>/*.jsonl`): the user's messages and Claude's replies,
+  not tool output. Results stay local; transcripts are never shared automatically.
+- A term or decision records its origin as session id + message id, filled in by
+  `terms propose`, `dec add` and HITM, plus a short gist quoted from the conversation
+  so it stands alone for teammates without the transcript.
+- `vscode://local.hitm-ide/session/<id>?message=<uuid>` opens that transcript
+  read-only in the panel at the message, CLI sessions included; it works from any
+  file, the terminal or a browser. The panel offers Continue this session, and
+  Discuss to fork a side discussion from that point. M numbers stay per session; a
+  message in another session shows as "M7 in cdf890cd".
+- Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so HITM
+  copies a transcript into a local archive once a term or decision names it as its
+  origin. Other transcripts are cleaned up as usual.
+
+## Tickets
+
+Keys matching `hitm.ticketPrefixes` are links to `hitm.ticketUrl`. Later: fetch title
+and status for hover cards (Jira, GitHub), and keep a ticket index so cards work
+offline.
+
+## Diagrams
+
+Mermaid fences are drawn at natural size; wide diagrams scroll sideways, and a click
+fits them to the panel.
+
+**Decided**
+- Diagrams are Mermaid text with boxes bound to terms: a bound box gets the term's
+  hover card, and renaming the term updates the diagram. Text, because Claude edits it
+  cheaply; Mermaid, because it is built in and GitHub shows it. D2 can be added later
+  if large architecture diagrams become common.
+
+**Open**
+- How a box names its term (its id, a class, or `[[T1]]` in the label).
+- Opening `.mmd` files as rendered, editable diagrams.
+
+## Knowledge state
+
+- Assumptions as tracked items: the `/brief` skill already splits facts into known,
+  assumed and unknown. Stored assumptions would show what breaks when one is false.
+- Bring `/brief` pages into the panel; `/brief` stays the heavier mode for big topics.
+
+## Portability
+
+Keep the terms server and the panel page editor-neutral. Zed extensions cannot draw
+panels or webviews today; they can use language servers, so the terms server works
+there as is.
