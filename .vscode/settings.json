@@ -1,0 +1,5 @@
+{
+  // The debugger's network view sometimes makes the dev host abort while it
+  // starts, so the F5 window vanishes. Nothing here uses the view.
+  "debug.javascript.enableNetworkView": false
+}
