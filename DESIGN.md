@@ -109,6 +109,26 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   conversation; opening an existing session, CLI ones included, at a message (see
   [Index and navigation](#index-and-navigation)).
 
+Gaps against Claude Code's own panel and CLI:
+
+- **Thinking.** The only sign of work is "Claude is working…" in the top bar;
+  thinking blocks are dropped (`ClaudeSession` handles only text and tool calls).
+  The conversation should show that Claude is thinking, where the reply will appear.
+- **`@` and `/` in the composer.** The composer is a plain text box. `@` should
+  complete files (and, likely, terms, decisions, tickets and messages); `/` should
+  complete skills and slash commands, including the panel's own `/dec` and `/terms`.
+- **Reviewing commands.** A tool call shows as one line: `toolSummary()` keeps the
+  first line of the command, cut at 160 characters, and never the output. A command
+  should expand to its full text, Claude's description of it, and its output, so the
+  user can review what ran.
+
+**Open**
+- Thinking: an indicator only, or the thinking text too (collapsed, like a command)?
+- `@`: which references it completes beyond files, and what it inserts (a path, or a
+  `[[…]]` reference).
+- Commands: only Bash, or every tool call (edits as diffs, reads, searches)? Output
+  kept in history, or only for the current session?
+
 ## Side discussions
 
 Select text in the main discussion, press **Discuss**, and talk about it in a second
