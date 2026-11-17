@@ -104,8 +104,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   Claude reads it with the next message. `sync` and `scan` go to Claude with the
   skill's text, its shell step already run. Other slash commands go as typed, with no
   message number (Claude Code would not read them as commands otherwise).
-- Later: answer a decision from its hover card; sidebar lists of open decisions,
-  terms and tickets; replies shown as Claude writes them; an outline of the
+- A decision is answered from its hover card as well as with `/dec N` (see
+  **Decided** below).
+- Later: sidebar lists of open decisions, terms and tickets; replies shown as Claude writes them; an outline of the
   conversation; opening an existing session, CLI ones included, at a message (see
   [Index and navigation](#index-and-navigation)).
 
@@ -121,6 +122,17 @@ Gaps against Claude Code's own panel and CLI:
   first line of the command, cut at 160 characters, and never the output. A command
   should expand to its full text, Claude's description of it, and its output, so the
   user can review what ran.
+
+**Decided**
+- An open decision's hover card has **Agree**, which records the recommendation as
+  the answer, written out so the ledger reads on its own, and a text box for another
+  answer (Enter records it).
+- A decided decision's card offers **Change answer**: the same box, filled with the
+  current answer, which it overwrites. Reopening stays `/dec reopen N`.
+- Answering from a card is the same as typing `/dec N <answer>`: the command and
+  `dec`'s output show in the conversation, and Claude reads them with the next
+  message, so no turn is spent. In a side discussion it goes to the main ledger.
+- A hover card stays open while the pointer is over it, and typing in it pins it.
 
 **Open**
 - Thinking: an indicator only, or the thinking text too (collapsed, like a command)?

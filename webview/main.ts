@@ -3,9 +3,10 @@
 // In a side discussion it shows the passage and the Bring back and Merge buttons.
 
 import mermaid from "mermaid";
+import { answerCommand } from "../src/core/answer.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
 import type {
-  Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
+  Attachment, Costs, Decision, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
 } from "../src/core/types.ts";
 
 interface PageState {
@@ -334,6 +335,22 @@ function termCard(t: TermEntry): string {
   );
 }
 
+/**
+ * An open decision: Agree (records the recommendation) and a box for another answer.
+ * A decided one: Change answer, which shows the box filled with the current answer.
+ */
+function answerControls(d: Decision): string {
+  const open = d.status === "open";
+  const box =
+    `<textarea class="answer" rows="2" data-id="${d.id}"${open ? "" : " hidden"} ` +
+    `placeholder="${open && d.rec ? "Or your own answer" : "Your answer"}. Enter records it, Shift+Enter adds a line.">` +
+    `${open ? "" : escapeHtml(d.answer)}</textarea>`;
+  const buttons = open
+    ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
+    : `<button type="button" class="secondary" data-action="change">Change answer</button>`;
+  return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
+}
+
 function cardHtml(el: HTMLElement): string {
   const { kind = "", key = "", line, url } = el.dataset;
   if (kind === "term") {
@@ -357,7 +374,7 @@ function cardHtml(el: HTMLElement): string {
       `<div class="card-title">${plain(d.text)}</div>` +
       (d.rec ? `<p><span class="muted">Recommended:</span> ${plain(d.rec)}</p>` : "") +
       (d.answer ? `<p><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
-      (d.status === "open" ? `<p class="muted">Answer with <code>/dec ${d.id} …</code></p>` : "")
+      answerControls(d)
     );
   }
   if (kind === "message") {
@@ -404,11 +421,11 @@ function cardHtml(el: HTMLElement): string {
   return `<p>No term or decision named <strong>${escapeHtml(key)}</strong>.</p>`;
 }
 
-function showCard(el: HTMLElement): void {
-  const html = cardHtml(el);
-  if (!html) return;
-  card.innerHTML = html;
-  card.hidden = false;
+/** The reference the card is showing, so the card can be placed again when it grows. */
+let shown: HTMLElement | undefined;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+function placeCard(el: HTMLElement): void {
   const r = el.getBoundingClientRect();
   const width = Math.min(360, window.innerWidth - 16);
   card.style.width = `${width}px`;
@@ -418,8 +435,30 @@ function showCard(el: HTMLElement): void {
   card.style.top = `${below + height < window.innerHeight ? below : Math.max(8, r.top - height - 6)}px`;
 }
 
+function showCard(el: HTMLElement): void {
+  clearTimeout(hideTimer);
+  const html = cardHtml(el);
+  if (!html) return;
+  shown = el;
+  card.innerHTML = html;
+  card.hidden = false;
+  placeCard(el);
+}
+
 function hideCard(): void {
+  clearTimeout(hideTimer);
   if (!pinned) card.hidden = true;
+}
+
+function closeCard(): void {
+  pinned = undefined;
+  hideCard();
+}
+
+/** Hides the card after a moment, so the pointer can cross the gap from a reference to it. */
+function hideSoon(): void {
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(hideCard, 250);
 }
 
 const refOf = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.<HTMLElement>(".ref") ?? undefined;
@@ -430,14 +469,61 @@ for (const area of [log, attachmentsEl]) {
     if (ref && !pinned) showCard(ref);
   });
   area.addEventListener("mouseout", (e) => {
-    if (refOf(e.target) && !refOf(e.relatedTarget)) hideCard();
+    if (refOf(e.target) && !refOf(e.relatedTarget)) hideSoon();
   });
 }
 log.addEventListener("focusin", (e) => {
   const ref = refOf(e.target);
   if (ref) showCard(ref);
 });
-log.addEventListener("focusout", () => hideCard());
+log.addEventListener("focusout", (e) => {
+  if (!card.contains(e.relatedTarget as Node | null)) hideCard();
+});
+
+// The pointer over the card keeps it open, so its buttons can be reached.
+card.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+card.addEventListener("mouseleave", (e) => {
+  if (!refOf(e.relatedTarget)) hideSoon();
+});
+// Typing in the card pins it, so it stays until the answer is sent or dismissed.
+card.addEventListener("focusin", () => {
+  if (shown) pinned = shown;
+});
+
+/** Records an answer the way `/dec N …` typed in the composer would. */
+function answer(id: number, text: string): void {
+  const line = answerCommand(id, text);
+  if (!line) return;
+  vscode.postMessage({ type: "send", text: line });
+  closeCard();
+}
+
+card.addEventListener("click", (e) => {
+  const button = (e.target as HTMLElement).closest?.<HTMLElement>("button[data-action]");
+  if (!button) return;
+  if (button.dataset.action === "agree") {
+    const d = snapshot.decisions.find((x) => x.id === Number(button.dataset.id));
+    if (d?.rec) answer(d.id, d.rec);
+  } else if (button.dataset.action === "change") {
+    const box = card.querySelector<HTMLTextAreaElement>("textarea.answer");
+    if (!box) return;
+    button.hidden = true;
+    box.hidden = false;
+    if (shown) placeCard(shown);
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }
+});
+card.addEventListener("keydown", (e) => {
+  const box = (e.target as HTMLElement).closest?.<HTMLTextAreaElement>("textarea.answer");
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeCard();
+  } else if (box && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    answer(Number(box.dataset.id), box.value);
+  }
+});
 
 function activate(ref: HTMLElement): void {
   const { kind, key = "", line, url } = ref.dataset;
@@ -518,8 +604,11 @@ log.addEventListener("keydown", (e) => {
   }
 });
 log.addEventListener("scroll", () => {
-  pinned = undefined;
-  card.hidden = true;
+  // A reply arriving scrolls the log; an answer being typed in the card stays.
+  if (!card.contains(document.activeElement)) {
+    pinned = undefined;
+    card.hidden = true;
+  }
   discussButton.hidden = true;
 });
 

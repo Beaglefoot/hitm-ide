@@ -19,7 +19,7 @@ never reused, even when its item is dropped.
 - [x] P6: History kept per project folder
 - [x] P7: `/dec` and `/terms` run in the panel, against the main ledger in side discussions
 - [x] P8: In replies, mark terms only where Claude cites them; spelling matches only in your messages ([references](DESIGN.md#references-in-text))
-- [ ] P9: Answer a decision from its hover card, not with `/dec N`
+- [x] P9: Answer a decision from its hover card, not with `/dec N` ([panel](DESIGN.md#conversation-panel))
 - [ ] P10: Sidebar lists: open decisions, terms, tickets
 - [ ] P11: Replies appear as Claude writes them, not block by block
 - [ ] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`)

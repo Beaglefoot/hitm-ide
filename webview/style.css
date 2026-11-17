@@ -148,6 +148,23 @@ a { color: var(--link); }
 .badge.open { color: var(--warn); border-color: var(--warn); }
 .badge.settled, .badge.decided { color: var(--ok); border-color: var(--ok); }
 .badge.retired { color: var(--warn); border-color: var(--warn); }
+/* answering a decision from its card */
+.card-actions { margin-top: 8px; display: flex; gap: 6px; }
+.card-actions button[hidden], #card textarea[hidden] { display: none; }
+#card textarea.answer {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 8px;
+  padding: 4px 6px;
+  resize: vertical;
+  font: inherit;
+  color: var(--vscode-input-foreground, inherit);
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, var(--border));
+  border-radius: var(--radius);
+}
+#card textarea.answer:focus { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
 
 /* diagrams */
 .mermaid { margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; text-align: center; cursor: zoom-out; }

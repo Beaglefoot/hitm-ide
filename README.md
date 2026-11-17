@@ -9,10 +9,12 @@ size (click one to fit it to the panel).
 |---|---|---|---|
 | Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the settled term in plain text | Term, idea, retired words | Pins the card |
 | Retired word | The word in inline code; in your messages, also in plain text | Which term replaces it | Pins the card |
-| Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer | Pins the card |
+| Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
 | Ticket | `PLT-123` | Key | Opens `hitm.ticketUrl` |
 | File | `path:line`, `dir/file.ext` or a bare `name.ext`, linked only when the file exists | Path | Opens it in the editor |
+
+Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
 
 Cards read the project's term list (`terms path`) and this session's decision ledger
 (`dec path`), and update when either file changes.
@@ -71,6 +73,8 @@ starts a fresh session with its own ledger.
   picks, opening files and links, and history kept per project folder in global
   state, so it survives restarts even in a window with no folder open.
 - `webview/` is the page: entries, hover cards, diagrams, the composer.
+- `src/core/answer.ts` turns an answer typed in a decision's hover card into its
+  `/dec` line.
 
 ## Checks
 
