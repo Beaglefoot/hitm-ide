@@ -5,81 +5,85 @@ decisions, tickets, files and diagrams are symbols with hover cards and links.
 What to build, by topic. How each part should work, and the decisions behind it,
 are in [DESIGN.md](DESIGN.md) under the same heading.
 
+Each item has an ID (P1, P2, ...) to cite it by. IDs run in one sequence across
+the file: a new item takes the next free number wherever it goes, and a number is
+never reused, even when its item is dropped.
+
 ## [Conversation panel](DESIGN.md#conversation-panel)
 
-- [x] Panel talking to Claude through the Agent SDK, with your settings and hooks
-- [x] Markdown replies; hover cards for terms, decisions, tickets and files
-- [x] File links only for files that exist, dotfiles included
-- [x] Your messages numbered M1, M2, ...; `[[M2]]` scrolls to the message
-- [x] Permission dialogs; Claude's questions as quick picks
-- [x] History kept per project folder
-- [x] `/dec` and `/terms` run in the panel, against the main ledger in side discussions
-- [ ] In replies, mark terms only where Claude cites them; spelling matches only in your messages ([references](DESIGN.md#references-in-text))
-- [ ] Answer a decision from its hover card, not with `/dec N`
-- [ ] Sidebar lists: open decisions, terms, tickets
-- [ ] Replies appear as Claude writes them, not block by block
-- [ ] Mark references to missing items (`[[M9]]`, `[[D42]]`)
-- [ ] Outline of the conversation: topics, terms introduced, decisions raised
-- [ ] Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
+- [x] P1: Panel talking to Claude through the Agent SDK, with your settings and hooks
+- [x] P2: Markdown replies; hover cards for terms, decisions, tickets and files
+- [x] P3: File links only for files that exist, dotfiles included
+- [x] P4: Your messages numbered M1, M2, ...; `[[M2]]` scrolls to the message
+- [x] P5: Permission dialogs; Claude's questions as quick picks
+- [x] P6: History kept per project folder
+- [x] P7: `/dec` and `/terms` run in the panel, against the main ledger in side discussions
+- [ ] P8: In replies, mark terms only where Claude cites them; spelling matches only in your messages ([references](DESIGN.md#references-in-text))
+- [ ] P9: Answer a decision from its hover card, not with `/dec N`
+- [ ] P10: Sidebar lists: open decisions, terms, tickets
+- [ ] P11: Replies appear as Claude writes them, not block by block
+- [ ] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`)
+- [ ] P13: Outline of the conversation: topics, terms introduced, decisions raised
+- [ ] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
 
 ## [Side discussions](DESIGN.md#side-discussions)
 
-- [x] Select text in a reply and discuss it in a second panel; the main discussion stays put
-- [x] Context from a fork of the main session, or a light handoff, chosen in settings
-- [x] Read-only: no file edits; commands other than `dec` and `terms` need your approval
-- [x] Decisions go to the main session's ledger
-- [x] Bring back: a summary you can edit rides with your next main message
-- [x] Merge: the whole side discussion joins the main one and closes
-- [x] Cost hints in tokens on Discuss, Bring back and Merge
-- [x] `[[S1]]` references with hover cards; a marker in the main discussion
-- [ ] Skills that start with a shell step work in side discussions
+- [x] P15: Select text in a reply and discuss it in a second panel; the main discussion stays put
+- [x] P16: Context from a fork of the main session, or a light handoff, chosen in settings
+- [x] P17: Read-only: no file edits; commands other than `dec` and `terms` need your approval
+- [x] P18: Decisions go to the main session's ledger
+- [x] P19: Bring back: a summary you can edit rides with your next main message
+- [x] P20: Merge: the whole side discussion joins the main one and closes
+- [x] P21: Cost hints in tokens on Discuss, Bring back and Merge
+- [x] P22: `[[S1]]` references with hover cards; a marker in the main discussion
+- [ ] P23: Skills that start with a shell step work in side discussions
 
 ## [Terms](DESIGN.md#terms)
 
-- [ ] Vale style exported from the term list (`terms export vale`), rerun on settle
-- [ ] Your sent messages: underline retired words, hint near matches (stemmer, then edit distance)
-- [ ] Terms language server: hover, go to definition, find references
-- [ ] Diagnostics with quick fixes: replace, add as a word, not this idea here
-- [ ] Rename a term across docs, comments and diagrams in one step
-- [ ] Split code names (`hoverCard`, `hover_card`) before matching
-- [ ] `GLOSSARY.md` in git as the term list, keyed by term; sightings in a local file
-- [ ] `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed
+- [ ] P24: Vale style exported from the term list (`terms export vale`), rerun on settle
+- [ ] P25: Your sent messages: underline retired words, hint near matches (stemmer, then edit distance)
+- [ ] P26: Terms language server: hover, go to definition, find references
+- [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here
+- [ ] P28: Rename a term across docs, comments and diagrams in one step
+- [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching
+- [ ] P30: `GLOSSARY.md` in git as the term list, keyed by term; sightings in a local file
+- [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed
 
 ## [Decisions](DESIGN.md#decisions)
 
-- [ ] Lasting decisions in `docs/decisions/`, named by timestamp, with a generated index
-- [ ] `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted
-- [ ] `CLAUDE.md` and `AGENTS.md` import the index
-- [ ] Move the Decided items of DESIGN.md into the record, and cite them from here
-- [ ] Hover cards on decisions in code and commits; CodeLens above the code that cites one
-- [ ] Decisions as comment threads on lines
+- [ ] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with a generated index
+- [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted
+- [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index
+- [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here
+- [ ] P36: Hover cards on decisions in code and commits; CodeLens above the code that cites one
+- [ ] P37: Decisions as comment threads on lines
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
 
-- [ ] Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI
-- [ ] Index the project's transcripts: the user's messages and Claude's replies
-- [ ] Go to definition, peek and find references (Files, Conversations) for terms and decisions
-- [ ] Go to origin: record session and message id with a gist; open the panel there
-- [ ] `vscode://` links to a message; read-only transcript view; Continue and Discuss
-- [ ] Archive origin transcripts so cleanup does not break their links
-- [ ] Shared "not this idea here" dismissals next to `GLOSSARY.md`
+- [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI
+- [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
+- [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms and decisions
+- [ ] P41: Go to origin: record session and message id with a gist; open the panel there
+- [ ] P42: `vscode://` links to a message; read-only transcript view; Continue and Discuss
+- [ ] P43: Archive origin transcripts so cleanup does not break their links
+- [ ] P44: Shared "not this idea here" dismissals next to `GLOSSARY.md`
 
 ## [Tickets](DESIGN.md#tickets)
 
-- [ ] Fetch ticket title and status for hover cards (Jira, GitHub)
-- [ ] Ticket index, so cards work offline
+- [ ] P45: Fetch ticket title and status for hover cards (Jira, GitHub)
+- [ ] P46: Ticket index, so cards work offline
 
 ## [Diagrams](DESIGN.md#diagrams)
 
-- [x] Mermaid fences drawn at readable size
-- [ ] Mermaid boxes bound to terms: hover cards, and renames update them
-- [ ] Open `.mmd` files as rendered, editable diagrams
+- [x] P47: Mermaid fences drawn at readable size
+- [ ] P48: Mermaid boxes bound to terms: hover cards, and renames update them
+- [ ] P49: Open `.mmd` files as rendered, editable diagrams
 
 ## [Knowledge state](DESIGN.md#knowledge-state)
 
-- [ ] Track assumptions as items, and show what depends on each
-- [ ] Bring `/brief` pages into the panel
+- [ ] P50: Track assumptions as items, and show what depends on each
+- [ ] P51: Bring `/brief` pages into the panel
 
 ## [Portability](DESIGN.md#portability)
 
-- [ ] Keep the terms server and the panel page editor-neutral, so Zed can follow
+- [ ] P52: Keep the terms server and the panel page editor-neutral, so Zed can follow

@@ -18,7 +18,7 @@ decisions, tickets, messages and files become symbols with hover cards and links
   decision that shapes the product is settled, write it into the DESIGN.md section,
   stated on its own, without ledger numbers.
 - When a feature is done, check it off in PLAN.md and update DESIGN.md if what was
-  built differs from what it says. Add new work to PLAN.md under its topic.
+  built differs from what it says. Add new work to PLAN.md under its topic, with the next free P number.
 - Change all three in the same commit as the code they describe.
 
 ## Checks
