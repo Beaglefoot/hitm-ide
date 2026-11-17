@@ -57,6 +57,8 @@ export class ConversationPanel {
   private snapshotNow: Snapshot;
   private stopWatching?: () => void;
   private busy = false;
+  /** Set once the user closes the panel; the session may still report as it shuts down. */
+  private disposed = false;
   private activity: Activity[] = [];
   private usage?: ContextUsage;
   private readonly sidePanels = new Map<number, SidePanel>();
@@ -262,6 +264,7 @@ export class ConversationPanel {
   }
 
   private post(message: ToWebview): void {
+    if (this.disposed) return;
     void this.panel.webview.postMessage(message);
   }
 
@@ -442,6 +445,7 @@ export class ConversationPanel {
   };
 
   private dispose(): void {
+    this.disposed = true;
     ConversationPanel.current = undefined;
     this.session.close();
     for (const p of [...this.sidePanels.values()]) p.close();

@@ -30,6 +30,8 @@ export class SidePanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly session: ClaudeSession;
   private busy = false;
+  /** Set once the user closes the panel; the session may still report as it shuts down. */
+  private disposed = false;
   private activity: Activity[] = [];
   /** Commands run in the panel since Claude last heard from the user. */
   private notes: string[] = [];
@@ -143,6 +145,7 @@ export class SidePanel {
   }
 
   private post(message: ToWebview): void {
+    if (this.disposed) return;
     void this.panel.webview.postMessage(message);
   }
 
@@ -274,6 +277,7 @@ export class SidePanel {
   };
 
   private dispose(): void {
+    this.disposed = true;
     this.session.close();
     this.main.forgetSidePanel(this.side.id);
     for (const d of this.disposables) d.dispose();
