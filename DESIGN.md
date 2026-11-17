@@ -146,6 +146,11 @@ Gaps against Claude Code's own panel and CLI:
   not a ticking timer. A background task has **Stop**, which stops that task alone.
 - Each panel's spinner counts its own session: the main panel the main discussion,
   a side discussion panel that side discussion.
+- Up and Down in the composer step through what the user sent in this panel, like a
+  shell: messages and slash commands, a repeat in a row kept once. Up works only with
+  the caret on the first line and Down only on the last, so the keys still move
+  within a message of several lines. What was typed before the first Up comes back
+  after Down past the newest; typing in a recalled message makes it the new draft.
 
 **Open**
 - `@`: which references it completes beyond files, and what it inserts (a path, or a

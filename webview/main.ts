@@ -5,6 +5,7 @@
 import mermaid from "mermaid";
 import { answerCommand } from "../src/core/answer.ts";
 import { findPassage } from "../src/core/passage.ts";
+import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
 import type {
   Activity, Attachment, Costs, Decision, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
@@ -750,14 +751,42 @@ discussButton.addEventListener("click", () => {
 
 // --- composer ------------------------------------------------------------------
 
+/** Where Up and Down have got to in what the user sent. Typing makes the text a new draft. */
+let recall: Recall = { at: null, draft: "" };
+
+/** Up only from the first line and Down only from the last, so the keys still move within a long message. */
+function recallKey(e: KeyboardEvent): "up" | "down" | undefined {
+  if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return undefined;
+  if (input.selectionStart !== input.selectionEnd) return undefined;
+  const at = input.selectionStart ?? 0;
+  if (e.key === "ArrowUp" && !input.value.slice(0, at).includes("\n")) return "up";
+  if (e.key === "ArrowDown" && !input.value.slice(at).includes("\n")) return "down";
+  return undefined;
+}
+
 input.value = vscode.getState()?.draft ?? "";
-input.addEventListener("input", saveState);
+input.addEventListener("input", () => {
+  recall = { at: null, draft: "" };
+  saveState();
+});
 input.addEventListener("keydown", (e) => {
   // isComposing: Enter that confirms an IME word must not send.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     composer.requestSubmit();
+    return;
   }
+  const dir = recallKey(e);
+  if (!dir) return;
+  const next = step(sentTexts(entries), recall, dir, input.value);
+  if (!next) return;
+  e.preventDefault();
+  recall = next.recall;
+  input.value = next.text;
+  // Up leaves the caret at the start and Down at the end, so holding the key keeps stepping.
+  const caret = dir === "up" ? 0 : input.value.length;
+  input.setSelectionRange(caret, caret);
+  saveState();
 });
 composer.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -765,6 +794,7 @@ composer.addEventListener("submit", (e) => {
   if (!text.trim()) return;
   vscode.postMessage({ type: "send", text });
   input.value = "";
+  recall = { at: null, draft: "" };
   saveState();
   log.scrollTop = log.scrollHeight;
 });

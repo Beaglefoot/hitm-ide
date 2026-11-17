@@ -29,6 +29,7 @@ never reused, even when its item is dropped.
 - [ ] P54: In the composer, `@` completes files and other references; `/` completes skills and commands
 - [ ] P55: Commands Claude runs expand to show the full command, its description and output, for review
 - [x] P56: Activity spinner in the top bar: counts thinking, tool calls and background tasks; hover card lists them, Stop for background tasks
+- [x] P57: Up and Down in the composer step through what you sent, like a shell
 
 ## [Side discussions](DESIGN.md#side-discussions)
 
