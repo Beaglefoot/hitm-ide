@@ -112,9 +112,6 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 
 Gaps against Claude Code's own panel and CLI:
 
-- **Thinking.** The only sign of work is "Claude is working…" in the top bar;
-  thinking blocks are dropped (`ClaudeSession` handles only text and tool calls).
-  The conversation should show that Claude is thinking, where the reply will appear.
 - **`@` and `/` in the composer.** The composer is a plain text box. `@` should
   complete files (and, likely, terms, decisions, tickets and messages); `/` should
   complete skills and slash commands, including the panel's own `/dec` and `/terms`.
@@ -133,9 +130,13 @@ Gaps against Claude Code's own panel and CLI:
   `dec`'s output show in the conversation, and Claude reads them with the next
   message, so no turn is spent. In a side discussion it goes to the main ledger.
 - A hover card stays open while the pointer is over it, and typing in it pins it.
+- While Claude thinks, a "Claude is thinking…" row sits at the end of the
+  conversation, where the reply will appear. Thinking is all the time the model works
+  before its next text or tool call shows; the row goes while a tool runs and comes
+  back when the result goes to Claude. It shows no token count and no thinking text:
+  both are reading the user would gain nothing from. It is not kept in history.
 
 **Open**
-- Thinking: an indicator only, or the thinking text too (collapsed, like a command)?
 - `@`: which references it completes beyond files, and what it inserts (a path, or a
   `[[…]]` reference).
 - Commands: only Bash, or every tool call (edits as diffs, reads, searches)? Output

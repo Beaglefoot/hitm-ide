@@ -91,6 +91,17 @@ body {
   white-space: pre-wrap;
 }
 .empty { color: var(--muted); text-align: center; margin-top: 20vh; }
+.thinking { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 8px; }
+.thinking::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--link);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .thinking::before { animation: none; } }
 
 code, pre {
   font-family: var(--vscode-editor-font-family, monospace);

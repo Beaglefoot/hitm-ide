@@ -32,6 +32,8 @@ export interface ContextUsage {
 export interface SessionEvents {
   entry(entry: Entry): void;
   busy(busy: boolean): void;
+  /** Claude is thinking, or stopped; see {@link thinkingAfter}. */
+  thinking(thinking: boolean): void;
   /** The session id changed, or the first message started the transcript. */
   session(sessionId: string): void;
 }
@@ -111,6 +113,27 @@ export function toolSummary(name: string, input: Record<string, unknown>): strin
   return line.length > 160 ? line.slice(0, 157) + "…" : line;
 }
 
+/**
+ * Whether Claude is thinking after message m: false while a tool runs and once
+ * the turn is over. Thinking is all the time the model works before its next
+ * text or tool call shows.
+ */
+export function thinkingAfter(m: SDKMessage, now: boolean): boolean {
+  switch (m.type) {
+    case "assistant":
+      if (m.parent_tool_use_id) return now;
+      // A tool call waits for its tool; after text or a thinking block Claude goes on.
+      return !m.message.content.some((b) => b.type === "tool_use");
+    case "user":
+      // Tool results go back to Claude, who works on them.
+      return m.parent_tool_use_id ? now : true;
+    case "result":
+      return false;
+    default:
+      return now;
+  }
+}
+
 export class ClaudeSession {
   private query?: Query;
   private inbox?: Inbox;
@@ -120,6 +143,7 @@ export class ClaudeSession {
   private lastDone?: string;
   private lastReply?: string;
   private busyNow = false;
+  private thinkingNow = false;
   private readonly options: SessionOptions;
   private readonly on: SessionEvents;
 
@@ -157,6 +181,7 @@ export class ClaudeSession {
     if (!this.inbox) await this.start();
     this.busyNow = true;
     this.on.busy(true);
+    this.setThinking(true);
     this.inbox!.push({
       type: "user",
       message: { role: "user", content: text },
@@ -213,10 +238,18 @@ export class ClaudeSession {
       }
       this.busyNow = false;
       this.on.busy(false);
+      this.setThinking(false);
     }
   }
 
+  private setThinking(thinking: boolean): void {
+    if (thinking === this.thinkingNow) return;
+    this.thinkingNow = thinking;
+    this.on.thinking(thinking);
+  }
+
   private handle(m: SDKMessage): void {
+    this.setThinking(thinkingAfter(m, this.thinkingNow));
     if (m.type === "system" && m.subtype === "init") {
       if (m.session_id !== this.sessionId || !this.started) {
         this.sessionId = m.session_id;

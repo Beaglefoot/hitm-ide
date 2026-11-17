@@ -29,6 +29,7 @@ export class SidePanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly session: ClaudeSession;
   private busy = false;
+  private thinking = false;
   /** Commands run in the panel since Claude last heard from the user. */
   private notes: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
@@ -79,6 +80,10 @@ export class SidePanel {
           this.busy = busy;
           this.post({ type: "busy", busy });
         },
+        thinking: (thinking) => {
+          this.thinking = thinking;
+          this.post({ type: "thinking", thinking });
+        },
         session: (id) => {
           side.sessionId = id;
           side.started = true;
@@ -116,6 +121,7 @@ export class SidePanel {
       snapshot: this.main.snapshot,
       settings: settings(),
       busy: this.busy,
+      thinking: this.thinking,
       sides: [],
       attachments: [],
       costs: this.costs(),

@@ -25,7 +25,7 @@ never reused, even when its item is dropped.
 - [ ] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`)
 - [ ] P13: Outline of the conversation: topics, terms introduced, decisions raised
 - [ ] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
-- [ ] P53: Thinking indicator in the conversation, shown while Claude thinks
+- [x] P53: Thinking indicator in the conversation, shown while Claude thinks
 - [ ] P54: In the composer, `@` completes files and other references; `/` completes skills and commands
 - [ ] P55: Commands Claude runs expand to show the full command, its description and output, for review
 

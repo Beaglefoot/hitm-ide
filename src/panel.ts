@@ -56,6 +56,7 @@ export class ConversationPanel {
   private snapshotNow: Snapshot;
   private stopWatching?: () => void;
   private busy = false;
+  private thinking = false;
   private usage?: ContextUsage;
   private readonly sidePanels = new Map<number, SidePanel>();
   /** Commands run in the panel since Claude last heard from the user; they go with the next message. */
@@ -180,6 +181,7 @@ export class ConversationPanel {
     await this.save();
     this.session = this.newSession();
     this.busy = false;
+    this.thinking = false;
     this.usage = undefined;
     this.post({ type: "clear" });
     this.sendInit();
@@ -204,6 +206,10 @@ export class ConversationPanel {
           this.busy = busy;
           this.post({ type: "busy", busy });
           if (!busy) void this.refreshUsage();
+        },
+        thinking: (thinking) => {
+          this.thinking = thinking;
+          this.post({ type: "thinking", thinking });
         },
         session: (id) => {
           const changed = id !== this.saved.sessionId;
@@ -270,6 +276,7 @@ export class ConversationPanel {
       snapshot: this.snapshotNow,
       settings: settings(),
       busy: this.busy,
+      thinking: this.thinking,
       sides: (this.saved.sides ?? []).map((s) => sideInfo(s)),
       attachments: this.saved.attachments ?? [],
       costs: this.costs(),

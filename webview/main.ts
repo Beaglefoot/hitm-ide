@@ -43,6 +43,7 @@ let attachments: Attachment[] = [];
 let costs: Costs = {};
 let working: string | null = null;
 let busy = false;
+let thinking = false;
 let pinned: HTMLElement | undefined;
 
 const isSide = () => view.kind === "side";
@@ -197,8 +198,28 @@ function append(entry: Entry): void {
   const stick = nearBottom();
   const el = entryElement(entry);
   log.appendChild(el);
+  placeThinking();
   linkFiles(el);
   void drawDiagrams(el);
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+
+/** The row at the end of the conversation, where the reply will appear, while Claude thinks. */
+const thinkingRow = document.createElement("div");
+thinkingRow.className = "thinking";
+thinkingRow.textContent = "Claude is thinking…";
+thinkingRow.setAttribute("role", "status");
+
+/** Keeps the thinking row last in the conversation, or takes it out. */
+function placeThinking(): void {
+  if (!thinking) thinkingRow.remove();
+  else if (log.lastElementChild !== thinkingRow) log.append(thinkingRow);
+}
+
+function setThinking(value: boolean): void {
+  const stick = nearBottom();
+  thinking = value;
+  placeThinking();
   if (stick) log.scrollTop = log.scrollHeight;
 }
 
@@ -208,12 +229,13 @@ function renderAll(): void {
   log.replaceChildren(...entries.map(entryElement));
   linkFiles(log);
   void drawDiagrams(log);
-  log.scrollTop = stick ? log.scrollHeight : top;
   if (!entries.length) {
     log.innerHTML = isSide()
       ? `<p class="empty">Ask about the passage above. The main discussion does not see this one unless you bring it back.</p>`
       : `<p class="empty">Ask Claude something. References like [[T1]] and [[D3]] in replies get hover cards. Select text in a reply to discuss it on the side.</p>`;
   }
+  placeThinking();
+  log.scrollTop = stick ? log.scrollHeight : top;
 }
 
 let diagramCount = 0;
@@ -702,6 +724,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       renderSidebar();
       renderAttachments();
       renderAll();
+      setThinking(m.thinking);
       log.scrollTop = log.scrollHeight;
       break;
     case "entry":
@@ -717,6 +740,9 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       break;
     case "busy":
       setBusy(m.busy);
+      break;
+    case "thinking":
+      setThinking(m.thinking);
       break;
     case "files":
       for (const [name, path] of Object.entries(m.found)) files.set(name, path);
@@ -745,6 +771,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       break;
     case "clear":
       entries = [];
+      thinking = false;
       sides = [];
       attachments = [];
       renderAttachments();

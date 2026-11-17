@@ -94,6 +94,7 @@ export type ToWebview =
       snapshot: Snapshot;
       settings: MarkupSettings;
       busy: boolean;
+      thinking: boolean;
       sides: SideInfo[];
       attachments: Attachment[];
       costs: Costs;
@@ -101,6 +102,7 @@ export type ToWebview =
   | { type: "entry"; entry: Entry }
   | { type: "snapshot"; snapshot: Snapshot }
   | { type: "busy"; busy: boolean }
+  | { type: "thinking"; thinking: boolean }
   | { type: "clear" }
   /** For each name the webview asked about: the path to open, or null when no such file. */
   | { type: "files"; found: Record<string, string | null> }
