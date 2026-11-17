@@ -392,6 +392,8 @@ function renderAttachments(): void {
 
 function setBusy(value: boolean): void {
   busy = value;
+  // A new turn makes the last guess stale.
+  if (busy && suggestion) setSuggestion("");
   stop.hidden = !busy;
   renderBar();
 }
@@ -751,6 +753,17 @@ discussButton.addEventListener("click", () => {
 
 // --- composer ------------------------------------------------------------------
 
+/** Claude Code's guess at the next message: grey in the empty composer, Tab takes it. */
+let suggestion = "";
+
+function setSuggestion(text: string): void {
+  suggestion = text;
+  const hint = isSide()
+    ? "Ask about the passage. Enter sends, Shift+Enter adds a line."
+    : "Message Claude. Enter sends, Shift+Enter adds a line.";
+  input.placeholder = suggestion ? `${suggestion}  (Tab to use)` : hint;
+}
+
 /** Where Up and Down have got to in what the user sent. Typing makes the text a new draft. */
 let recall: Recall = { at: null, draft: "" };
 
@@ -767,6 +780,7 @@ function recallKey(e: KeyboardEvent): "up" | "down" | undefined {
 input.value = vscode.getState()?.draft ?? "";
 input.addEventListener("input", () => {
   recall = { at: null, draft: "" };
+  if (suggestion) setSuggestion("");
   saveState();
 });
 input.addEventListener("keydown", (e) => {
@@ -774,6 +788,14 @@ input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     composer.requestSubmit();
+    return;
+  }
+  if (e.key === "Tab" && suggestion && !input.value && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    input.value = suggestion;
+    input.setSelectionRange(input.value.length, input.value.length);
+    setSuggestion("");
+    saveState();
     return;
   }
   const dir = recallKey(e);
@@ -795,6 +817,7 @@ composer.addEventListener("submit", (e) => {
   vscode.postMessage({ type: "send", text });
   input.value = "";
   recall = { at: null, draft: "" };
+  setSuggestion("");
   saveState();
   log.scrollTop = log.scrollHeight;
 });
@@ -805,9 +828,7 @@ stop.addEventListener("click", () => vscode.postMessage({ type: "interrupt" }));
 function setView(next: View): void {
   view = next;
   saveState();
-  input.placeholder = isSide()
-    ? "Ask about the passage. Enter sends, Shift+Enter adds a line."
-    : "Message Claude. Enter sends, Shift+Enter adds a line.";
+  setSuggestion(suggestion);
 }
 
 window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
@@ -846,6 +867,10 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "activity":
       setActivity(m.activity);
       break;
+    case "suggestion":
+      // Typed before it came: the user has their own next message.
+      if (!input.value) setSuggestion(m.text);
+      break;
     case "files":
       for (const [name, path] of Object.entries(m.found)) files.set(name, path);
       linkFiles(log);
@@ -872,6 +897,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       renderSidebar();
       break;
     case "clear":
+      setSuggestion("");
       entries = [];
       setActivity([]);
       sides = [];

@@ -221,6 +221,7 @@ export class ConversationPanel {
           void this.save();
           if (changed) void this.watch();
         },
+        suggestion: (text) => this.post({ type: "suggestion", text }),
       },
     );
   }

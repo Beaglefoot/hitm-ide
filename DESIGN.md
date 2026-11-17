@@ -151,6 +151,12 @@ Gaps against Claude Code's own panel and CLI:
   the caret on the first line and Down only on the last, so the keys still move
   within a message of several lines. What was typed before the first Up comes back
   after Down past the newest; typing in a recalled message makes it the new draft.
+- After a turn, Claude Code's guess at the next message (the SDK's prompt
+  suggestions) shows as grey text in the empty composer, with "(Tab to use)". Tab puts
+  it in the box to edit; typing, sending or a new turn drops it. Enter on the empty
+  composer never sends it. Side discussions get them too, each from its own session.
+  Claude Code decides when to offer one (not on the first turn, not in plan mode) and
+  its `promptSuggestionEnabled` setting turns them off; the panel has no setting of its own.
 
 **Open**
 - `@`: which references it completes beyond files, and what it inserts (a path, or a

@@ -92,6 +92,7 @@ export class SidePanel {
           side.started = true;
           main.sideChanged();
         },
+        suggestion: (text) => this.post({ type: "suggestion", text }),
       },
     );
   }

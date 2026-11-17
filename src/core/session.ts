@@ -37,6 +37,8 @@ export interface SessionEvents {
   activity(list: Activity[]): void;
   /** The session id changed, or the first message started the transcript. */
   session(sessionId: string): void;
+  /** Claude Code's guess at what the user will type next, sent after a turn. */
+  suggestion(text: string): void;
 }
 
 /** An async queue the SDK reads user messages from. */
@@ -189,6 +191,8 @@ export class ClaudeSession {
         append: o.appendPrompt ? `${MARKUP_PROMPT}\n\n${o.appendPrompt}` : MARKUP_PROMPT,
       },
       canUseTool: o.canUseTool,
+      // Off on the first turn, in plan mode, and when settings.json has promptSuggestionEnabled: false.
+      promptSuggestions: true,
       ...(o.disallowedTools ? { disallowedTools: o.disallowedTools } : {}),
       ...(o.hooks ? { hooks: o.hooks } : {}),
       ...(this.started ? { resume: this.sessionId } : { sessionId: this.sessionId }),
@@ -225,6 +229,10 @@ export class ClaudeSession {
         this.started = true;
         this.on.session(m.session_id);
       }
+      return;
+    }
+    if (m.type === "prompt_suggestion") {
+      this.on.suggestion(m.suggestion);
       return;
     }
     if (m.type === "assistant") {

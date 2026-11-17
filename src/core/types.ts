@@ -117,6 +117,8 @@ export type ToWebview =
   | { type: "snapshot"; snapshot: Snapshot }
   | { type: "busy"; busy: boolean }
   | { type: "activity"; activity: Activity[] }
+  /** A guess at the user's next message, shown in the empty composer. */
+  | { type: "suggestion"; text: string }
   | { type: "clear" }
   /** For each name the webview asked about: the path to open, or null when no such file. */
   | { type: "files"; found: Record<string, string | null> }
