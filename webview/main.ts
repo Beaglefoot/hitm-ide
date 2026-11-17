@@ -149,7 +149,7 @@ function entryElement(entry: Entry): HTMLElement {
   } else if (entry.kind === "error" || entry.kind === "status") {
     el.textContent = entry.text;
   } else {
-    el.innerHTML = markup.render(entry.text, snapshot);
+    el.innerHTML = markup.render(entry.text, snapshot, { spelling: entry.kind === "user" });
   }
   if (entry.n !== undefined) {
     const badge = document.createElement("button");

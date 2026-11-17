@@ -16,6 +16,7 @@ const snapshot: Snapshot = {
 
 const markup = createMarkup({ ticketUrl: "https://jira/browse/{key}", ticketPrefixes: [] });
 const render = (text: string) => markup.render(text, snapshot);
+const renderUser = (text: string) => markup.render(text, snapshot, { spelling: true });
 
 test("wiki references to terms and decisions", () => {
   const html = render("See [[T1]] and [[D3]] and [[#3]].");
@@ -65,15 +66,42 @@ test("dotfiles are file candidates, without a trailing full stop", () => {
   assert.match(html, /data-key=".gitignore">.gitignore<\/span>\./);
 });
 
-test("settled terms and retired words in plain text", () => {
-  const html = render("A Hover  card replaces the pop-up; наборы фич too.");
+test("settled terms and retired words in the user's plain text", () => {
+  const html = renderUser("A Hover  card replaces the pop-up; наборы фич too.");
   assert.match(html, /data-kind="term" data-key="T1"[^>]*>Hover  card</);
   assert.match(html, /data-kind="retired" data-key="T1"[^>]*>pop-up</);
   assert.match(html, /data-kind="retired" data-key="T5"[^>]*>наборы фич</);
 });
 
-test("words mentioned in inline code, links and fences stay as they are", () => {
-  const html = render("Say `pop-up` or [pop-up](https://x.y), and\n\n```text\npop-up [[T1]]\n```");
+test("in replies, terms are marked only where cited", () => {
+  const html = render("A hover card replaces the pop-up; see [[T1]] and [[feature set]].");
+  assert.doesNotMatch(html, /ref-retired/);
+  assert.match(html, /^<p>A hover card replaces/);
+  assert.match(html, /data-kind="term" data-key="T1"[^>]*>hover card</);
+  assert.match(html, /data-kind="term" data-key="T5"[^>]*>feature set</);
+});
+
+test("a retired word mentioned in inline code is marked, without the code box", () => {
+  for (const html of [render("Do not say `pop-up`."), renderUser("Do not say `pop-up`.")]) {
+    assert.match(html, /data-kind="retired" data-key="T1"[^>]*>pop-up<\/span>\./);
+    assert.doesNotMatch(html, /<code>/);
+  }
+  assert.match(render("Not `pop-up.ts` or `hover card`."), /<code>pop-up.ts<\/code>[^]*<code>hover card<\/code>/);
+});
+
+test("[[T1]] shows the term's name; a number with no entry stays a number", () => {
+  assert.match(render("See [[T1]] and [[T4]]."), /data-key="T1"[^>]*>hover card<[^]*data-key="T4"[^>]*>conversation panel</);
+  assert.match(render("[[T99]]"), /data-key="T99"[^>]*>T99</);
+});
+
+test("a term's name right before its [[T1]] is marked, and the number dropped", () => {
+  assert.match(render("A Hover card [[T1]] shows."), /^<p>A <span [^>]*data-key="T1"[^>]*>Hover card<\/span> shows/);
+  assert.match(render("a diagram [[T1]]"), /a diagram <span [^>]*>hover card</);
+  assert.match(render("an open conversation panel [[T4]]"), /open <span [^>]*>conversation panel<\/span>/);
+});
+
+test("words in links and fences stay as they are", () => {
+  const html = renderUser("Say [pop-up](https://x.y), and\n\n```text\npop-up [[T1]]\n```");
   assert.doesNotMatch(html, /ref-retired/);
   assert.doesNotMatch(html, /ref-term/);
 });

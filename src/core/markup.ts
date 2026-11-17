@@ -1,6 +1,10 @@
-// Turns a reply's markdown into HTML, marking references for hover cards:
-// [[T1]] terms, [[D3]] decisions, ticket keys, path:line, and settled or
-// retired term words found in plain text. ```mermaid fences become diagrams.
+// Turns a message's markdown into HTML, marking references for hover cards:
+// [[T1]] terms, [[D3]] decisions, ticket keys, path:line and, in the user's
+// messages only, settled or retired term words found by spelling. Claude knows
+// what it means, so in its replies a term is marked only where it cites one.
+// Inline code holding exactly a retired word is that word mentioned as a word,
+// so it is marked as retired everywhere.
+// ```mermaid fences become diagrams.
 // Runs in the webview; kept free of DOM and VS Code so tests run in Node.
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
@@ -76,8 +80,12 @@ export function findTerm(snapshot: Snapshot, name: string): TermEntry | undefine
 
 function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
   const label = inner.trim();
+  // Shown by name: the number is a local shortcut, and the card shows it.
   const term = /^T(\d+)$/i.exec(label);
-  if (term) return { kind: "term", key: `T${term[1]}`, label: `T${term[1]}` };
+  if (term) {
+    const entry = snapshot.terms.find((t) => t.id === Number(term[1]));
+    return { kind: "term", key: `T${term[1]}`, label: entry?.term || entry?.rec || `T${term[1]}` };
+  }
   const message = /^M(\d+)$/i.exec(label);
   if (message) return { kind: "message", key: `M${message[1]}`, label: `M${message[1]}` };
   const side = /^S(\d+)$/i.exec(label);
@@ -92,13 +100,18 @@ function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
 class Scanner {
   private readonly regex: RegExp;
   private readonly rules: WordRule[];
+  private readonly retired: Array<{ whole: RegExp; entry: TermEntry }>;
   private readonly snapshot: Snapshot;
   private readonly settings: MarkupSettings;
 
-  constructor(snapshot: Snapshot, settings: MarkupSettings) {
+  constructor(snapshot: Snapshot, settings: MarkupSettings, spelling: boolean) {
     this.snapshot = snapshot;
     this.settings = settings;
-    this.rules = wordRules(snapshot);
+    const all = wordRules(snapshot);
+    this.rules = spelling ? all : [];
+    this.retired = all
+      .filter((rule) => rule.retired)
+      .map((rule) => ({ whole: new RegExp(`^${rule.pattern}$`, "iu"), entry: rule.entry }));
     const parts = [
       `(?<wiki>${WIKI})`,
       `${NOT_WORD_BEFORE}(?<path>${PATH})${NOT_WORD_AFTER}`,
@@ -123,12 +136,34 @@ class Scanner {
     for (let m = this.regex.exec(text); m; m = this.regex.exec(text)) {
       const ref = this.toRef(m);
       if (!ref) continue;
-      if (m.index > last) out.push(text.slice(last, m.index));
+      const start = m.index - this.termBefore(ref, m[0], text.slice(last, m.index));
+      if (start > last) out.push(text.slice(last, start));
+      if (start < m.index) ref.label = text.slice(start, m.index).trimEnd();
       out.push(ref);
       last = m.index + m[0].length;
     }
     if (last < text.length) out.push(text.slice(last));
     return out;
+  }
+
+  /**
+   * How much of the text before a [[T1]] is that term's own name ("hover card [[T1]]"),
+   * so the name is marked and the number, which would repeat it, is dropped.
+   */
+  private termBefore(ref: RefMeta, raw: string, before: string): number {
+    if (ref.kind !== "term" || !/^\[\[\s*T\d+\s*\]\]$/i.test(raw)) return 0;
+    const entry = this.snapshot.terms.find((t) => `T${t.id}` === ref.key);
+    const name = entry?.term || entry?.rec;
+    if (!name) return 0;
+    const hit = new RegExp(`${NOT_WORD_BEFORE}${wordPattern(name)}\\s+$`, "iu").exec(before);
+    return hit ? hit[0].length : 0;
+  }
+
+  /** A retired word mentioned as a word, in inline code. */
+  retiredWord(code: string): RefMeta | undefined {
+    const text = code.trim();
+    const hit = this.retired.find((r) => r.whole.test(text));
+    return hit && { kind: "retired", key: `T${hit.entry.id}`, label: text };
   }
 
   private toRef(m: RegExpExecArray): RefMeta | undefined {
@@ -214,6 +249,14 @@ function refsRule(md: MarkdownIt) {
             children.push(t);
             continue;
           }
+          // Shown without the code box: the underline already marks it as a word.
+          const retired = scanner.retiredWord(token.content);
+          if (retired) {
+            const t = new state.Token("hitm_ref", "", 0);
+            t.meta = retired as unknown as Record<string, unknown>;
+            children.push(t);
+            continue;
+          }
         }
         children.push(token);
       }
@@ -230,8 +273,13 @@ function codeRef(content: string): RefMeta | undefined {
   return undefined;
 }
 
+export interface RenderOptions {
+  /** Mark settled and retired term words by spelling: for the user's messages, not Claude's. */
+  spelling?: boolean;
+}
+
 export interface Markup {
-  render(text: string, snapshot: Snapshot): string;
+  render(text: string, snapshot: Snapshot, options?: RenderOptions): string;
 }
 
 export function createMarkup(settings: MarkupSettings): Markup {
@@ -249,11 +297,17 @@ export function createMarkup(settings: MarkupSettings): Markup {
     return fence(tokens, idx, options, env, self);
   };
 
-  let cached: { snapshot: Snapshot; scanner: Scanner } | undefined;
+  let cached: { snapshot: Snapshot; scanners: Map<boolean, Scanner> } | undefined;
   return {
-    render(text, snapshot) {
-      if (cached?.snapshot !== snapshot) cached = { snapshot, scanner: new Scanner(snapshot, settings) };
-      const env: Env = { scanner: cached.scanner };
+    render(text, snapshot, options = {}) {
+      if (cached?.snapshot !== snapshot) cached = { snapshot, scanners: new Map() };
+      const spelling = options.spelling ?? false;
+      let scanner = cached.scanners.get(spelling);
+      if (!scanner) {
+        scanner = new Scanner(snapshot, settings, spelling);
+        cached.scanners.set(spelling, scanner);
+      }
+      const env: Env = { scanner };
       return md.render(text, env);
     },
   };

@@ -18,7 +18,7 @@ never reused, even when its item is dropped.
 - [x] P5: Permission dialogs; Claude's questions as quick picks
 - [x] P6: History kept per project folder
 - [x] P7: `/dec` and `/terms` run in the panel, against the main ledger in side discussions
-- [ ] P8: In replies, mark terms only where Claude cites them; spelling matches only in your messages ([references](DESIGN.md#references-in-text))
+- [x] P8: In replies, mark terms only where Claude cites them; spelling matches only in your messages ([references](DESIGN.md#references-in-text))
 - [ ] P9: Answer a decision from its hover card, not with `/dec N`
 - [ ] P10: Sidebar lists: open decisions, terms, tickets
 - [ ] P11: Replies appear as Claude writes them, not block by block

@@ -7,8 +7,8 @@ size (click one to fit it to the panel).
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
-| Term | `[[T1]]`, `[[hover card]]`, or the settled term in plain text | Term, idea, retired words | Pins the card |
-| Retired word | The word in plain text | Which term replaces it | Pins the card |
+| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the settled term in plain text | Term, idea, retired words | Pins the card |
+| Retired word | The word in inline code; in your messages, also in plain text | Which term replaces it | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
 | Ticket | `PLT-123` | Key | Opens `hitm.ticketUrl` |

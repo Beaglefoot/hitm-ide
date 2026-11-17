@@ -84,8 +84,14 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - Claude writes markdown plus these references; the panel resolves them. No raw HTML.
 - In Claude's replies, terms are marked only where Claude cites them (`[[T1]]`),
   since Claude knows the meaning. Marking by spelling is for the user's messages and
-  documents, where nobody tags the meaning. (Not built yet: the panel still marks
-  settled terms by spelling in replies.)
+  documents, where nobody tags the meaning.
+- Claude cites a term by its name in the sentence (`[[hover card]]`), so the whole
+  term is the link. A number (`[[T1]]`) is shown as the term's name too, since the
+  card shows the number; after the name (`hover card [[T1]]`) it is dropped.
+- A retired word mentioned as a word is written in inline code (`` `pop-up` ``), as
+  the Stop hook asks. Inline code holding exactly a retired word is marked as retired,
+  in replies and in the user's messages, and shown as plain text: the underline
+  already marks it as a word.
 
 ## Conversation panel
 
