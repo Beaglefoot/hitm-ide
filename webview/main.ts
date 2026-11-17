@@ -4,6 +4,7 @@
 
 import mermaid from "mermaid";
 import { answerCommand } from "../src/core/answer.ts";
+import { findPassage } from "../src/core/passage.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
 import type {
   Activity, Attachment, Costs, Decision, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
@@ -116,24 +117,36 @@ function sideRef(s: SideInfo): string {
   return `<span class="ref ref-side" data-kind="side" data-key="S${s.id}" tabindex="0">S${s.id}</span>`;
 }
 
-/** Marks the passage a side discussion is about, when it sits in one text node. */
+/**
+ * Marks the passage a side discussion is about, one mark per text node it covers, so
+ * a passage that crosses links, code or paragraphs is marked too. Hovering a mark
+ * shows the side discussion's card; clicking it opens the side discussion.
+ */
 function highlight(el: HTMLElement, quote: string, id: number): boolean {
-  const wanted = quote.split("\n")[0].trim();
-  if (!wanted) return false;
+  const nodes: Text[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const at = node.textContent?.indexOf(wanted) ?? -1;
-    if (at < 0) continue;
+    if (!node.parentElement?.closest(".msg-n, .mermaid, details.attached")) nodes.push(node as Text);
+  }
+  const found = findPassage(nodes.map((n) => n.data), quote);
+  if (!found) return false;
+  for (let i = found.start.node; i <= found.end.node; i++) {
+    const node = nodes[i];
+    const from = i === found.start.node ? found.start.offset : 0;
+    const to = i === found.end.node ? found.end.offset : node.length;
+    // Whitespace between blocks (list items, table cells) is left alone.
+    if (!node.data.slice(from, to).trim()) continue;
     const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, at + wanted.length);
+    range.setStart(node, from);
+    range.setEnd(node, to);
     const mark = document.createElement("mark");
     mark.className = "side-anchor";
     mark.dataset.side = String(id);
+    mark.dataset.kind = "side";
+    mark.dataset.key = `S${id}`;
     range.surroundContents(mark);
-    return true;
   }
-  return false;
+  return true;
 }
 
 function entryElement(entry: Entry): HTMLElement {
@@ -174,8 +187,10 @@ function entryElement(entry: Entry): HTMLElement {
     el.append(d);
   }
   if (!isSide()) {
-    for (const s of sides.filter((x) => x.anchorId === entry.id)) {
-      highlight(el, s.quote, s.id);
+    const anchored = sides.filter((x) => x.anchorId === entry.id);
+    // All passages first, so one side's chip is never taken for another's passage.
+    for (const s of anchored) highlight(el, s.quote, s.id);
+    for (const s of anchored) {
       const chip = document.createElement("div");
       chip.className = "side-chip";
       chip.innerHTML = `${sideRef(s)} side discussion about «${escapeHtml(excerpt(s.quote, 60))}» · ${s.status === "merged" ? "merged" : `${s.messages} messages`}`;
@@ -467,9 +482,11 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "side") {
     const s = sides.find((x) => `S${x.id}` === key) ?? (thisSide() && `S${thisSide()!.id}` === key ? thisSide() : undefined);
     if (!s) return `<p>${escapeHtml(key)}: a side discussion. Click to open it.</p>`;
+    // Over the passage itself, quoting it again would say nothing.
+    const onPassage = el.matches("mark.side-anchor");
     return (
       `<div class="card-head"><span class="card-key">${key}</span><span class="badge ${s.status === "merged" ? "decided" : "open"}">${s.status}</span><span class="badge">${s.mode}</span></div>` +
-      `<p>«${escapeHtml(excerpt(s.quote, 200))}»</p>` +
+      `<p>${onPassage ? "A side discussion about this passage." : `«${escapeHtml(excerpt(s.quote, 200))}»`}</p>` +
       `<p class="muted">${s.messages} messages. Click to open it.</p>`
     );
   }
@@ -529,14 +546,17 @@ function hideSoon(): void {
 }
 
 const refOf = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.<HTMLElement>(".ref") ?? undefined;
+/** What shows a card under the pointer: a reference, or else a side discussion's passage. */
+const hoverOf = (target: EventTarget | null) =>
+  refOf(target) ?? (target as HTMLElement | null)?.closest?.<HTMLElement>("mark.side-anchor") ?? undefined;
 
 for (const area of [log, attachmentsEl, bar]) {
   area.addEventListener("mouseover", (e) => {
-    const ref = refOf(e.target);
-    if (ref && !pinned) showCard(ref);
+    const el = hoverOf(e.target);
+    if (el && !pinned) showCard(el);
   });
   area.addEventListener("mouseout", (e) => {
-    if (refOf(e.target) && !refOf(e.relatedTarget)) hideSoon();
+    if (hoverOf(e.target) && !hoverOf(e.relatedTarget)) hideSoon();
   });
 }
 for (const area of [log, bar]) {
@@ -552,7 +572,7 @@ for (const area of [log, bar]) {
 // The pointer over the card keeps it open, so its buttons can be reached.
 card.addEventListener("mouseenter", () => clearTimeout(hideTimer));
 card.addEventListener("mouseleave", (e) => {
-  if (!refOf(e.relatedTarget)) hideSoon();
+  if (!hoverOf(e.relatedTarget)) hideSoon();
 });
 // Typing in the card pins it, so it stays until the answer is sent or dismissed.
 card.addEventListener("focusin", () => {

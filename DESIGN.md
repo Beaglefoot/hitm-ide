@@ -161,6 +161,9 @@ panel. The main discussion does not move and does not see the side one.
 **Decided**
 - It opens in a second panel beside the main one, with a marker in the main
   discussion linking to it.
+- The passage stays highlighted in the main discussion, even where it crosses links,
+  code or paragraphs. Hovering it shows the side discussion's hover card; clicking it
+  opens the side discussion.
 - A setting (`hitm.sideDiscussion.context`) chooses `fork`, all of the main context at
   its last finished reply, read from the prompt cache, or `handoff`: the passage, its
   reply and a digest. Default `fork`. The passage is quoted first.

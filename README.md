@@ -68,6 +68,8 @@ starts a fresh session with its own ledger.
 - `src/core/snapshot.ts` reads and watches the term list and the ledger.
 - `src/core/commands.ts` runs `/dec` and `/terms` for the panels, and expands their
   skills for `sync` and `scan`.
+- `src/core/passage.ts` finds a side discussion's passage in the reply it was
+  selected in, so the page can highlight it.
 - `src/core/side.ts` holds what side discussions send: the first message, the handoff
   digest, transcripts for Bring back and Merge, token estimates, and the `dec` rewrite.
 - `src/sidePanel.ts` is a side discussion's panel and its read-only session.
