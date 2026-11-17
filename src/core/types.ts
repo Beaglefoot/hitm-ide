@@ -54,6 +54,20 @@ export interface Entry {
   attached?: Attachment[];
 }
 
+/** Something a session has going on, counted by the activity spinner and listed in its hover card. */
+export interface Activity {
+  /** "thinking", a tool call's id, or a background task's id. */
+  id: string;
+  /** thinking, shell, subagent, monitor, workflow, or the tool's name. */
+  kind: string;
+  /** What it is: the command, the file, the task's description. Empty for thinking. */
+  text: string;
+  /** When it started, in milliseconds since the epoch. */
+  since: number;
+  /** A background task, which can be stopped on its own. */
+  background?: boolean;
+}
+
 export type SideMode = "fork" | "handoff";
 
 /** A side discussion about a passage of the main one. Numbered S1, S2, ... */
@@ -94,7 +108,7 @@ export type ToWebview =
       snapshot: Snapshot;
       settings: MarkupSettings;
       busy: boolean;
-      thinking: boolean;
+      activity: Activity[];
       sides: SideInfo[];
       attachments: Attachment[];
       costs: Costs;
@@ -102,7 +116,7 @@ export type ToWebview =
   | { type: "entry"; entry: Entry }
   | { type: "snapshot"; snapshot: Snapshot }
   | { type: "busy"; busy: boolean }
-  | { type: "thinking"; thinking: boolean }
+  | { type: "activity"; activity: Activity[] }
   | { type: "clear" }
   /** For each name the webview asked about: the path to open, or null when no such file. */
   | { type: "files"; found: Record<string, string | null> }
@@ -116,6 +130,8 @@ export type FromWebview =
   | { type: "ready" }
   | { type: "send"; text: string }
   | { type: "interrupt" }
+  /** Stop one background task from the activity spinner's hover card. */
+  | { type: "stopTask"; id: string }
   | { type: "openFile"; path: string; line?: number }
   | { type: "openUrl"; url: string }
   | { type: "resolveFiles"; names: string[] }

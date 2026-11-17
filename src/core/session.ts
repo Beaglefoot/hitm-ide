@@ -4,7 +4,8 @@
 
 import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
-import type { Entry } from "./types.ts";
+import type { Activity, Entry } from "./types.ts";
+import { Activities, toolSummary } from "./activity.ts";
 import { MARKUP_PROMPT } from "./prompt.ts";
 
 export interface SessionOptions {
@@ -32,8 +33,8 @@ export interface ContextUsage {
 export interface SessionEvents {
   entry(entry: Entry): void;
   busy(busy: boolean): void;
-  /** Claude is thinking, or stopped; see {@link thinkingAfter}. */
-  thinking(thinking: boolean): void;
+  /** What the session has going on changed; see {@link Activities}. */
+  activity(list: Activity[]): void;
   /** The session id changed, or the first message started the transcript. */
   session(sessionId: string): void;
 }
@@ -103,37 +104,6 @@ export async function ask(prompt: string, cwd: string, model?: string): Promise<
   return parts.join("\n").trim();
 }
 
-/** A one-line summary of a tool call, such as the command or the file. */
-export function toolSummary(name: string, input: Record<string, unknown>): string {
-  const pick = (key: string) => (typeof input[key] === "string" ? (input[key] as string) : undefined);
-  const text =
-    pick("command") ?? pick("file_path") ?? pick("pattern") ?? pick("url") ?? pick("query") ??
-    pick("description") ?? pick("prompt") ?? JSON.stringify(input);
-  const line = text.split("\n")[0];
-  return line.length > 160 ? line.slice(0, 157) + "…" : line;
-}
-
-/**
- * Whether Claude is thinking after message m: false while a tool runs and once
- * the turn is over. Thinking is all the time the model works before its next
- * text or tool call shows.
- */
-export function thinkingAfter(m: SDKMessage, now: boolean): boolean {
-  switch (m.type) {
-    case "assistant":
-      if (m.parent_tool_use_id) return now;
-      // A tool call waits for its tool; after text or a thinking block Claude goes on.
-      return !m.message.content.some((b) => b.type === "tool_use");
-    case "user":
-      // Tool results go back to Claude, who works on them.
-      return m.parent_tool_use_id ? now : true;
-    case "result":
-      return false;
-    default:
-      return now;
-  }
-}
-
 export class ClaudeSession {
   private query?: Query;
   private inbox?: Inbox;
@@ -143,7 +113,7 @@ export class ClaudeSession {
   private lastDone?: string;
   private lastReply?: string;
   private busyNow = false;
-  private thinkingNow = false;
+  private readonly activities = new Activities();
   private readonly options: SessionOptions;
   private readonly on: SessionEvents;
 
@@ -181,7 +151,7 @@ export class ClaudeSession {
     if (!this.inbox) await this.start();
     this.busyNow = true;
     this.on.busy(true);
-    this.setThinking(true);
+    if (this.activities.start()) this.on.activity(this.activities.list());
     this.inbox!.push({
       type: "user",
       message: { role: "user", content: text },
@@ -193,6 +163,11 @@ export class ClaudeSession {
 
   async interrupt(): Promise<void> {
     await this.query?.interrupt();
+  }
+
+  /** Stops one background task, such as a shell or a monitor, and leaves the rest running. */
+  async stopTask(taskId: string): Promise<void> {
+    await this.query?.stopTask(taskId);
   }
 
   close(): void {
@@ -238,18 +213,12 @@ export class ClaudeSession {
       }
       this.busyNow = false;
       this.on.busy(false);
-      this.setThinking(false);
+      if (this.activities.clear()) this.on.activity(this.activities.list());
     }
   }
 
-  private setThinking(thinking: boolean): void {
-    if (thinking === this.thinkingNow) return;
-    this.thinkingNow = thinking;
-    this.on.thinking(thinking);
-  }
-
   private handle(m: SDKMessage): void {
-    this.setThinking(thinkingAfter(m, this.thinkingNow));
+    if (this.activities.apply(m)) this.on.activity(this.activities.list());
     if (m.type === "system" && m.subtype === "init") {
       if (m.session_id !== this.sessionId || !this.started) {
         this.sessionId = m.session_id;

@@ -39,7 +39,36 @@ body {
 #bar .project { color: var(--vscode-foreground); }
 #bar .project.warn { color: var(--warn); font-weight: 600; }
 #bar .count.open { color: var(--vscode-foreground); font-weight: 600; }
-#bar .busy { margin-left: auto; color: var(--link); }
+#bar .bar-info { display: contents; }
+#bar .busy, #bar .activity { margin-left: auto; }
+#bar .busy { color: var(--link); }
+#bar .busy:not([hidden]) + .activity { margin-left: 0; }
+/* The activity spinner: a turning ring with the number of things running inside. */
+#bar .activity {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--vscode-foreground);
+  font-size: 10px;
+  font-weight: 600;
+}
+#bar .activity .ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--border);
+  border-top-color: var(--link);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #bar .activity .ring { animation: none; } }
+.activity-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.activity-list code { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-head { display: flex; gap: 8px; align-items: center; }
+.activity-head button { margin-left: auto; }
 #bar [hidden] { display: none; }
 
 #log {

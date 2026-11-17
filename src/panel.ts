@@ -8,13 +8,14 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
-import { ClaudeSession, forkSession, toolSummary, type ContextUsage } from "./core/session.ts";
+import { toolSummary } from "./core/activity.ts";
+import { ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
 import { numbered, numberMessages, type Saved } from "./core/history.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
-import type { Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
+import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -56,7 +57,7 @@ export class ConversationPanel {
   private snapshotNow: Snapshot;
   private stopWatching?: () => void;
   private busy = false;
-  private thinking = false;
+  private activity: Activity[] = [];
   private usage?: ContextUsage;
   private readonly sidePanels = new Map<number, SidePanel>();
   /** Commands run in the panel since Claude last heard from the user; they go with the next message. */
@@ -181,7 +182,7 @@ export class ConversationPanel {
     await this.save();
     this.session = this.newSession();
     this.busy = false;
-    this.thinking = false;
+    this.activity = [];
     this.usage = undefined;
     this.post({ type: "clear" });
     this.sendInit();
@@ -207,9 +208,9 @@ export class ConversationPanel {
           this.post({ type: "busy", busy });
           if (!busy) void this.refreshUsage();
         },
-        thinking: (thinking) => {
-          this.thinking = thinking;
-          this.post({ type: "thinking", thinking });
+        activity: (activity) => {
+          this.activity = activity;
+          this.post({ type: "activity", activity });
         },
         session: (id) => {
           const changed = id !== this.saved.sessionId;
@@ -276,7 +277,7 @@ export class ConversationPanel {
       snapshot: this.snapshotNow,
       settings: settings(),
       busy: this.busy,
-      thinking: this.thinking,
+      activity: this.activity,
       sides: (this.saved.sides ?? []).map((s) => sideInfo(s)),
       attachments: this.saved.attachments ?? [],
       costs: this.costs(),
@@ -392,6 +393,9 @@ export class ConversationPanel {
       }
       case "interrupt":
         await this.session.interrupt();
+        return;
+      case "stopTask":
+        await this.session.stopTask(m.id);
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));

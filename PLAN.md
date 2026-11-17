@@ -28,6 +28,7 @@ never reused, even when its item is dropped.
 - [x] P53: Thinking indicator in the conversation, shown while Claude thinks
 - [ ] P54: In the composer, `@` completes files and other references; `/` completes skills and commands
 - [ ] P55: Commands Claude runs expand to show the full command, its description and output, for review
+- [x] P56: Activity spinner in the top bar: counts thinking, tool calls and background tasks; hover card lists them, Stop for background tasks
 
 ## [Side discussions](DESIGN.md#side-discussions)
 

@@ -5,9 +5,10 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { handleCommand, parseCommand } from "./core/commands.ts";
-import { ask, ClaudeSession, toolSummary } from "./core/session.ts";
+import { toolSummary } from "./core/activity.ts";
+import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
-import type { Costs, Entry, FromWebview, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Activity, Costs, Entry, FromWebview, Snapshot, ToWebview, View } from "./core/types.ts";
 import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -29,7 +30,7 @@ export class SidePanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly session: ClaudeSession;
   private busy = false;
-  private thinking = false;
+  private activity: Activity[] = [];
   /** Commands run in the panel since Claude last heard from the user. */
   private notes: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
@@ -80,9 +81,9 @@ export class SidePanel {
           this.busy = busy;
           this.post({ type: "busy", busy });
         },
-        thinking: (thinking) => {
-          this.thinking = thinking;
-          this.post({ type: "thinking", thinking });
+        activity: (activity) => {
+          this.activity = activity;
+          this.post({ type: "activity", activity });
         },
         session: (id) => {
           side.sessionId = id;
@@ -121,7 +122,7 @@ export class SidePanel {
       snapshot: this.main.snapshot,
       settings: settings(),
       busy: this.busy,
-      thinking: this.thinking,
+      activity: this.activity,
       sides: [],
       attachments: [],
       costs: this.costs(),
@@ -171,6 +172,9 @@ export class SidePanel {
       }
       case "interrupt":
         await this.session.interrupt();
+        return;
+      case "stopTask":
+        await this.session.stopTask(m.id);
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));

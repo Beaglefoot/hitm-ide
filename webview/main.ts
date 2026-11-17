@@ -6,7 +6,7 @@ import mermaid from "mermaid";
 import { answerCommand } from "../src/core/answer.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
 import type {
-  Attachment, Costs, Decision, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
+  Activity, Attachment, Costs, Decision, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
 } from "../src/core/types.ts";
 
 interface PageState {
@@ -43,6 +43,8 @@ let attachments: Attachment[] = [];
 let costs: Costs = {};
 let working: string | null = null;
 let busy = false;
+/** What the session has going on, for the activity spinner. */
+let activity: Activity[] = [];
 let thinking = false;
 let pinned: HTMLElement | undefined;
 
@@ -216,11 +218,13 @@ function placeThinking(): void {
   else if (log.lastElementChild !== thinkingRow) log.append(thinkingRow);
 }
 
-function setThinking(value: boolean): void {
+function setActivity(list: Activity[]): void {
   const stick = nearBottom();
-  thinking = value;
+  activity = list;
+  thinking = list.some((a) => a.kind === "thinking");
   placeThinking();
   if (stick) log.scrollTop = log.scrollHeight;
+  renderSpinner();
 }
 
 function renderAll(): void {
@@ -259,6 +263,46 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
   }
 }
 
+// The top bar: what renderBar writes, then the activity spinner, which stays put
+// so its animation and hover card survive the bar being redrawn.
+const barInfo = document.createElement("span");
+barInfo.className = "bar-info";
+const spinner = document.createElement("span");
+spinner.className = "activity ref";
+spinner.dataset.kind = "activity";
+spinner.tabIndex = 0;
+spinner.hidden = true;
+const spinnerCount = document.createElement("span");
+spinnerCount.className = "n";
+spinner.append(Object.assign(document.createElement("span"), { className: "ring" }), spinnerCount);
+bar.append(barInfo, spinner);
+
+function renderSpinner(): void {
+  spinner.hidden = !activity.length;
+  spinnerCount.textContent = String(activity.length);
+  spinner.setAttribute("aria-label", `${activity.length} running`);
+  if (shown !== spinner || card.hidden) return;
+  if (activity.length) {
+    card.innerHTML = cardHtml(spinner);
+    placeCard(spinner);
+  } else closeCard();
+}
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function activityCard(): string {
+  if (!activity.length) return "";
+  const rows = activity.map(
+    (a) =>
+      `<li><div class="activity-head"><span class="badge">${escapeHtml(a.kind)}</span><span class="muted">since ${clock(a.since)}</span>` +
+      (a.background ? `<button type="button" class="secondary" data-action="stop-task" data-id="${escapeHtml(a.id)}">Stop</button>` : "") +
+      `</div>` +
+      (a.text ? `<code>${escapeHtml(a.text)}</code>` : "") +
+      `</li>`,
+  );
+  return `<div class="card-head"><span class="card-key">${activity.length} running</span></div><ul class="activity-list">${rows.join("")}</ul>`;
+}
+
 function renderBar(): void {
   const openDecisions = snapshot.decisions.filter((d) => d.status === "open").length;
   const decided = snapshot.decisions.length - openDecisions;
@@ -267,7 +311,7 @@ function renderBar(): void {
   const session = snapshot.sessionId ? snapshot.sessionId.slice(0, 8) : "new";
   const folder = (snapshot.project ?? "").split("/").filter(Boolean).pop() ?? "";
   const side = thisSide();
-  bar.innerHTML =
+  barInfo.innerHTML =
     (side
       ? `<span class="project">S${side.id} · side discussion · read-only · ${side.mode}</span>`
       : snapshot.noFolder
@@ -276,7 +320,7 @@ function renderBar(): void {
           `<span class="session" title="Session ${escapeHtml(snapshot.sessionId)}">session ${escapeHtml(session)}</span>`) +
     `<span class="count${openDecisions ? " open" : ""}">dec: ${openDecisions} open · ${decided} decided</span>` +
     `<span class="count${openTerms ? " open" : ""}">terms: ${openTerms} open · ${settled} settled</span>` +
-    `<span class="busy"${busy || working ? "" : " hidden"}>${escapeHtml(working ?? "Claude is working…")}</span>`;
+    `<span class="busy"${working ? "" : " hidden"}>${escapeHtml(working ?? "")}</span>`;
 }
 
 /** The side panel's strip: the passage, and Bring back and Merge with their costs. */
@@ -375,6 +419,7 @@ function answerControls(d: Decision): string {
 
 function cardHtml(el: HTMLElement): string {
   const { kind = "", key = "", line, url } = el.dataset;
+  if (kind === "activity") return activityCard();
   if (kind === "term") {
     const t = term(key);
     return t ? termCard(t) : `<p>${escapeHtml(key)} is not in the term list.</p>`;
@@ -485,7 +530,7 @@ function hideSoon(): void {
 
 const refOf = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.<HTMLElement>(".ref") ?? undefined;
 
-for (const area of [log, attachmentsEl]) {
+for (const area of [log, attachmentsEl, bar]) {
   area.addEventListener("mouseover", (e) => {
     const ref = refOf(e.target);
     if (ref && !pinned) showCard(ref);
@@ -494,13 +539,15 @@ for (const area of [log, attachmentsEl]) {
     if (refOf(e.target) && !refOf(e.relatedTarget)) hideSoon();
   });
 }
-log.addEventListener("focusin", (e) => {
-  const ref = refOf(e.target);
-  if (ref) showCard(ref);
-});
-log.addEventListener("focusout", (e) => {
-  if (!card.contains(e.relatedTarget as Node | null)) hideCard();
-});
+for (const area of [log, bar]) {
+  area.addEventListener("focusin", (e) => {
+    const ref = refOf(e.target);
+    if (ref) showCard(ref);
+  });
+  area.addEventListener("focusout", (e) => {
+    if (!card.contains(e.relatedTarget as Node | null)) hideCard();
+  });
+}
 
 // The pointer over the card keeps it open, so its buttons can be reached.
 card.addEventListener("mouseenter", () => clearTimeout(hideTimer));
@@ -523,7 +570,11 @@ function answer(id: number, text: string): void {
 card.addEventListener("click", (e) => {
   const button = (e.target as HTMLElement).closest?.<HTMLElement>("button[data-action]");
   if (!button) return;
-  if (button.dataset.action === "agree") {
+  if (button.dataset.action === "stop-task") {
+    button.setAttribute("disabled", "");
+    button.textContent = "Stopping…";
+    vscode.postMessage({ type: "stopTask", id: button.dataset.id ?? "" });
+  } else if (button.dataset.action === "agree") {
     const d = snapshot.decisions.find((x) => x.id === Number(button.dataset.id));
     if (d?.rec) answer(d.id, d.rec);
   } else if (button.dataset.action === "change") {
@@ -626,8 +677,9 @@ log.addEventListener("keydown", (e) => {
   }
 });
 log.addEventListener("scroll", () => {
-  // A reply arriving scrolls the log; an answer being typed in the card stays.
-  if (!card.contains(document.activeElement)) {
+  // A reply arriving scrolls the log; an answer being typed in the card stays, and
+  // so does the spinner's card, which is not in the log.
+  if (shown !== spinner && !card.contains(document.activeElement)) {
     pinned = undefined;
     card.hidden = true;
   }
@@ -724,7 +776,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       renderSidebar();
       renderAttachments();
       renderAll();
-      setThinking(m.thinking);
+      setActivity(m.activity);
       log.scrollTop = log.scrollHeight;
       break;
     case "entry":
@@ -741,8 +793,8 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "busy":
       setBusy(m.busy);
       break;
-    case "thinking":
-      setThinking(m.thinking);
+    case "activity":
+      setActivity(m.activity);
       break;
     case "files":
       for (const [name, path] of Object.entries(m.found)) files.set(name, path);
@@ -771,7 +823,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       break;
     case "clear":
       entries = [];
-      thinking = false;
+      setActivity([]);
       sides = [];
       attachments = [];
       renderAttachments();
