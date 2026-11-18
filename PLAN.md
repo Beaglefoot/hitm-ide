@@ -68,7 +68,7 @@ never reused, even when its item is dropped.
 
 - [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
-- [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms and decisions
+- [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there
 - [ ] P42: `vscode://` links to a message; read-only transcript view; Continue and Discuss
 - [ ] P43: Archive origin transcripts so cleanup does not break their links

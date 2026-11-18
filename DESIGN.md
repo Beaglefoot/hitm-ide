@@ -355,14 +355,17 @@ As language extensions do, HITM indexes in the background.
 
 Navigation, as for code symbols:
 
-| Command | For a term | For a decision |
-|---|---|---|
-| Go to definition (F12), peek | Its `GLOSSARY.md` section; on a retired word, the term that replaced it | Its file in `docs/decisions/` |
-| Go to origin (also in the hover card) | The message it was coined in, opened in the panel | The message it was settled in |
-| Find references (Shift+F12) | **Files** from the repo index, **Conversations** from the transcript index | The same |
+| Command | For a term | For a decision | For a ticket |
+|---|---|---|---|
+| Go to definition (F12), peek | Its `GLOSSARY.md` section; on a retired word, the term that replaced it | Its file in `docs/decisions/` | Its record in `.claude/tickets/` |
+| Go to origin (also in the hover card) | The message it was coined in, opened in the panel | The message it was settled in | Its first citation, from its record's Cited list |
+| Find references (Shift+F12) | **Files** from the repo index, **Conversations** from the transcript index | The same | **Files** from the repo index, **Conversations** from its record's Cited list |
 
 Conversation results are not files: the language server returns a read-only text view
-of the transcript, and opening it shows the panel at that message. In Zed, definition
+of the transcript, and opening it shows the panel at that message. A ticket's
+conversation references come from its record rather than the transcript index, so
+they outlast transcript cleanup; once the transcript is gone, a reference shows the
+quote the record kept. In Zed, definition
 and file references work through the same server; Go to origin needs HITM's panel.
 Without the transcript (a teammate's, or a deleted one), Go to origin shows the gist.
 
