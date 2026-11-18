@@ -43,7 +43,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, t
 <div id="attachments" hidden></div>
 <form id="composer">
   <textarea id="input" rows="3" placeholder="Message Claude. Enter sends, Shift+Enter adds a line."></textarea>
-  <div class="actions"><button type="submit" id="send">Send</button><button type="button" id="stop" hidden>Stop</button></div>
+  <div class="actions"><button type="submit" id="send">Send</button><button type="button" id="stop" title="Stop Claude (Ctrl+C, or Esc in the message box)" hidden>Stop</button></div>
 </form>
 <button type="button" id="discuss" hidden></button>
 <div id="card" role="tooltip" hidden></div>

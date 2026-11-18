@@ -5,6 +5,7 @@
 import mermaid from "mermaid";
 import { findPassage } from "../src/core/passage.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
+import { stopsTurn } from "../src/core/stopKey.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
@@ -716,6 +717,21 @@ composer.addEventListener("submit", (e) => {
   log.scrollTop = log.scrollHeight;
 });
 stop.addEventListener("click", () => vscode.postMessage({ type: "interrupt" }));
+
+/** Text selected where the key was pressed: in a text box its own selection, else the page's. */
+function hasSelection(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) {
+    return target.selectionStart !== target.selectionEnd;
+  }
+  return !(window.getSelection()?.isCollapsed ?? true);
+}
+
+// Ctrl+C anywhere and Esc in the composer stop the turn, as the Stop button does.
+document.addEventListener("keydown", (e) => {
+  if (!stopsTurn(e, e.target === input ? "composer" : "page", busy, hasSelection(e.target))) return;
+  e.preventDefault();
+  vscode.postMessage({ type: "interrupt" });
+});
 
 // --- messages from the extension ------------------------------------------------
 

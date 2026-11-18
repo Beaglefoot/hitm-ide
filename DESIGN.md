@@ -196,6 +196,12 @@ Gaps against Claude Code's own panel and CLI:
   composer never sends it. Side discussions get them too, each from its own session.
   Claude Code decides when to offer one (not on the first turn, not in plan mode) and
   its `promptSuggestionEnabled` setting turns them off; the panel has no setting of its own.
+- Ctrl+C stops the turn while Claude works, as the Stop button does, from anywhere in
+  the panel; Esc does too from the composer, as in Claude Code, while in the
+  conversation Esc still closes a hover card. Ctrl+C on every platform, so Cmd+C
+  stays copy on macOS. Text selected, on the page or in a box, makes Ctrl+C copy
+  instead, since it is the copy key on Windows and Linux. While Claude is idle the
+  keys do nothing: Ctrl+C does not clear the composer, as it would in Claude Code.
 - The user's messages show as a band of their own colour from the panel's left edge
   to its right, as Claude Code marks them; the text stays in the reply column.
 - A reply shows a paragraph at a time, each once it is finished, not word by word.
