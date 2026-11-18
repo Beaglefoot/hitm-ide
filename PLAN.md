@@ -32,6 +32,7 @@ never reused, even when its item is dropped.
 - [x] P57: Up and Down in the composer step through what you sent, like a shell
 - [x] P58: Claude Code's prompt suggestions in the empty composer; Tab takes one
 - [x] P63: Code fences tagged with a language are coloured with the editor's own colour theme
+- [x] P64: Your messages show as a band across the full width of the panel, as in Claude Code
 
 ## [Side discussions](DESIGN.md#side-discussions)
 

@@ -99,12 +99,24 @@ body {
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--link); } to { box-shadow: 0 0 0 2px transparent; } }
 .entry.flash { animation: flash 1.6s ease-out; border-radius: var(--radius); }
 .ref-message { padding: 0 5px; border: 1px dashed var(--border); font-size: 0.92em; font-weight: 600; }
+/* The user's message is a band from one edge of the panel to the other, as in Claude
+   Code; its text stays in the reply column (16px is #log's padding). */
 .entry.user {
   padding: 8px 12px;
   border-radius: var(--radius);
-  background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
-  border: 1px solid var(--border);
+  /* A tint of the text colour over the page, so it stands apart in any theme; the
+     input background is the page colour in some themes. */
+  background: color-mix(in srgb, var(--vscode-foreground) 9%, var(--vscode-editor-background));
 }
+#log > .entry.user {
+  max-width: none;
+  margin-inline: -16px;
+  padding-inline: max(16px, calc(16px + (100% - 860px) / 2));
+  border-radius: 0;
+}
+/* The band touches the panel's edges, where an outer ring would be cut off. */
+@keyframes flash-inset { from { box-shadow: inset 0 0 0 2px var(--link); } to { box-shadow: inset 0 0 0 2px transparent; } }
+#log > .entry.user.flash { animation-name: flash-inset; }
 .entry.tool {
   color: var(--muted);
   font-size: 12px;

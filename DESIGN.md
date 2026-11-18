@@ -196,6 +196,8 @@ Gaps against Claude Code's own panel and CLI:
   composer never sends it. Side discussions get them too, each from its own session.
   Claude Code decides when to offer one (not on the first turn, not in plan mode) and
   its `promptSuggestionEnabled` setting turns them off; the panel has no setting of its own.
+- The user's messages show as a band of their own colour from the panel's left edge
+  to its right, as Claude Code marks them; the text stays in the reply column.
 - A reply shows a paragraph at a time, each once it is finished, not word by word.
   A paragraph shows when its blank line arrives; a code fence, table or list waits
   until it is closed. Text on screen never changes and references resolve before it
