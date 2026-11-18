@@ -1,0 +1,86 @@
+// What hover cards say about terms, retired words and decisions, shared by the
+// conversation panel and the sidebar. Tickets have their own, in ticketCard.ts.
+
+import { settleChoices } from "../src/core/lists.ts";
+import type { Decision, TermEntry } from "../src/core/types.ts";
+import { escapeHtml } from "./ticketCard.ts";
+
+export { escapeHtml };
+
+/** Card text: [[T1]] reads as T1, since a card cannot nest cards. */
+export const plain = (text: string) => escapeHtml(text.replace(/\[\[([^\[\]\n]+)\]\]/g, "$1"));
+
+/** A message as one line of plain text, cut to length. */
+export function excerpt(text: string, length: number): string {
+  const line = text
+    .replace(/```[\s\S]*?```/g, " [code] ")
+    .replace(/\[\[([^\[\]\n]+)\]\]/g, "$1")
+    .replace(/`|\*\*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return line.length > length ? line.slice(0, length - 1) + "…" : line;
+}
+
+/**
+ * An open term: the name to settle on, filled with the recommendation and editable;
+ * the other words fill it with a click; Settle (or Enter) runs `/terms N <name>`.
+ */
+function settleControls(t: TermEntry): string {
+  const words = settleChoices(t).filter((w) => w.toLowerCase() !== t.rec.toLowerCase());
+  return (
+    `<div class="card-actions settle">` +
+    `<input type="text" class="term-name" data-id="${t.id}" value="${escapeHtml(t.rec)}" aria-label="The term" placeholder="The term for this idea">` +
+    `<button type="button" data-action="settle-term" data-id="${t.id}">Settle</button></div>` +
+    (words.length
+      ? `<p class="muted">Or: ${words.map((w) => `<button type="button" class="word" data-action="use-word" data-word="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join(" ")}</p>`
+      : "")
+  );
+}
+
+export function termCard(t: TermEntry): string {
+  const name = t.term || t.rec;
+  const retired = t.words.filter((w) => w.toLowerCase() !== name.toLowerCase());
+  const label = t.status;
+  const open = t.status === "open";
+  return (
+    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge ${t.status}">${label}</span></div>` +
+    (open ? "" : `<div class="card-title">${escapeHtml(name)}</div>`) +
+    `<p>${plain(t.idea)}</p>` +
+    (retired.length && !open ? `<p class="muted">Retired: ${retired.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>` : "") +
+    (open ? settleControls(t) : "")
+  );
+}
+
+export function retiredCard(t: TermEntry, word: string): string {
+  return (
+    `<div class="card-head"><span class="badge retired">retired word</span></div>` +
+    `<p>Use <strong>${escapeHtml(t.term)}</strong> (T${t.id}) instead of <code>${escapeHtml(word)}</code>.</p>` +
+    `<p class="muted">${plain(t.idea)}</p>`
+  );
+}
+
+/**
+ * An open decision: Agree (records the recommendation) and a box for another answer.
+ * A decided one: Change answer, which shows the box filled with the current answer.
+ */
+function answerControls(d: Decision): string {
+  const open = d.status === "open";
+  const box =
+    `<textarea class="answer" rows="2" data-id="${d.id}"${open ? "" : " hidden"} ` +
+    `placeholder="${open && d.rec ? "Or your own answer" : "Your answer"}. Enter records it, Shift+Enter adds a line.">` +
+    `${open ? "" : escapeHtml(d.answer)}</textarea>`;
+  const buttons = open
+    ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
+    : `<button type="button" class="secondary" data-action="change">Change answer</button>`;
+  return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
+}
+
+export function decisionCard(d: Decision): string {
+  return (
+    `<div class="card-head"><span class="card-key">D${d.id}</span><span class="badge ${d.status}">${d.status}</span></div>` +
+    `<div class="card-title">${plain(d.text)}</div>` +
+    (d.rec ? `<p><span class="muted">Recommended:</span> ${plain(d.rec)}</p>` : "") +
+    (d.answer ? `<p><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
+    answerControls(d)
+  );
+}

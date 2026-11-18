@@ -3,12 +3,15 @@
 // In a side discussion it shows the passage and the Bring back and Merge buttons.
 
 import mermaid from "mermaid";
-import { answerCommand } from "../src/core/answer.ts";
 import { findPassage } from "../src/core/passage.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
+import { decisionCard, escapeHtml, excerpt, retiredCard, termCard } from "./cards.ts";
+import { Hover, HOVER_DELAY } from "./hover.ts";
+import { ticketCardHtml } from "./ticketCard.ts";
+import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
 import type {
-  Activity, Attachment, Costs, Decision, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, ToWebview, View,
+  Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, TicketCard, ToWebview, View,
 } from "../src/core/types.ts";
 
 interface PageState {
@@ -43,12 +46,26 @@ let markup: Markup = createMarkup(settings);
 let sides: SideInfo[] = [];
 let attachments: Attachment[] = [];
 let costs: Costs = {};
+/** What is known about each ticket, from the project's ticket records. */
+let tickets = new Map<string, TicketCard>();
+let fetchCost = "";
+/**
+ * Marks references to tickets the tracker said do not exist, wherever they are
+ * rendered: a rule per key, rewritten when the records change.
+ */
+const missingStyle = document.head.appendChild(document.createElement("style"));
+
+function markMissing(): void {
+  const keys = Array.from(tickets.values()).filter((t) => t.missing).map((t) => `[data-key="${CSS.escape(t.key)}"]`);
+  missingStyle.textContent = keys.length
+    ? `.ref-ticket:is(${keys.join(", ")}) { color: var(--error); text-decoration: underline wavy var(--error); text-underline-offset: 3px; }`
+    : "";
+}
 let working: string | null = null;
 let busy = false;
 /** What the session has going on, for the activity spinner. */
 let activity: Activity[] = [];
 let thinking = false;
-let pinned: HTMLElement | undefined;
 
 const isSide = () => view.kind === "side";
 const thisSide = () => (view.kind === "side" ? view.side : undefined);
@@ -94,23 +111,6 @@ const naturalSize = Object.fromEntries(
 const dark = () => document.body.classList.contains("vscode-dark") || document.body.classList.contains("vscode-high-contrast");
 mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark() ? "dark" : "default", ...naturalSize });
 
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-/** Card text: [[T1]] reads as T1, since a card cannot nest cards. */
-const plain = (text: string) => escapeHtml(text.replace(/\[\[([^\[\]\n]+)\]\]/g, "$1"));
-
-/** A message as one line of plain text, cut to length. */
-function excerpt(text: string, length: number): string {
-  const line = text
-    .replace(/```[\s\S]*?```/g, " [code] ")
-    .replace(/\[\[([^\[\]\n]+)\]\]/g, "$1")
-    .replace(/`|\*\*/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return line.length > length ? line.slice(0, length - 1) + "…" : line;
-}
 
 // --- entries -------------------------------------------------------------------
 
@@ -297,11 +297,11 @@ function renderSpinner(): void {
   spinner.hidden = !activity.length;
   spinnerCount.textContent = String(activity.length);
   spinner.setAttribute("aria-label", `${activity.length} running`);
-  if (shown !== spinner || card.hidden) return;
+  if (hover.shown !== spinner || card.hidden) return;
   if (activity.length) {
     card.innerHTML = cardHtml(spinner);
-    placeCard(spinner);
-  } else closeCard();
+    hover.place(spinner);
+  } else hover.close();
 }
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -405,36 +405,6 @@ function term(key: string): TermEntry | undefined {
   return snapshot.terms.find((t) => t.id === id);
 }
 
-function termCard(t: TermEntry): string {
-  const name = t.term || t.rec;
-  const retired = t.words.filter((w) => w.toLowerCase() !== name.toLowerCase());
-  const label = t.status === "settled" ? "settled" : t.status === "open" ? "open: recommended" : "dismissed";
-  return (
-    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge ${t.status}">${label}</span></div>` +
-    `<div class="card-title">${escapeHtml(name)}</div>` +
-    `<p>${plain(t.idea)}</p>` +
-    (retired.length
-      ? `<p class="muted">${t.status === "settled" ? "Retired" : "Other words"}: ${retired.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>`
-      : "")
-  );
-}
-
-/**
- * An open decision: Agree (records the recommendation) and a box for another answer.
- * A decided one: Change answer, which shows the box filled with the current answer.
- */
-function answerControls(d: Decision): string {
-  const open = d.status === "open";
-  const box =
-    `<textarea class="answer" rows="2" data-id="${d.id}"${open ? "" : " hidden"} ` +
-    `placeholder="${open && d.rec ? "Or your own answer" : "Your answer"}. Enter records it, Shift+Enter adds a line.">` +
-    `${open ? "" : escapeHtml(d.answer)}</textarea>`;
-  const buttons = open
-    ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
-    : `<button type="button" class="secondary" data-action="change">Change answer</button>`;
-  return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
-}
-
 function cardHtml(el: HTMLElement): string {
   const { kind = "", key = "", line, url } = el.dataset;
   if (kind === "activity") return activityCard();
@@ -444,23 +414,11 @@ function cardHtml(el: HTMLElement): string {
   }
   if (kind === "retired") {
     const t = term(key);
-    if (!t) return "";
-    return (
-      `<div class="card-head"><span class="badge retired">retired word</span></div>` +
-      `<p>Use <strong>${escapeHtml(t.term)}</strong> (T${t.id}) instead of <code>${escapeHtml(el.textContent ?? "")}</code>.</p>` +
-      `<p class="muted">${plain(t.idea)}</p>`
-    );
+    return t ? retiredCard(t, el.textContent ?? "") : "";
   }
   if (kind === "decision") {
     const d = snapshot.decisions.find((x) => `D${x.id}` === key);
-    if (!d) return `<p>${escapeHtml(key)} is not in this session's ledger.</p>`;
-    return (
-      `<div class="card-head"><span class="card-key">${key}</span><span class="badge ${d.status}">${d.status}</span></div>` +
-      `<div class="card-title">${plain(d.text)}</div>` +
-      (d.rec ? `<p><span class="muted">Recommended:</span> ${plain(d.rec)}</p>` : "") +
-      (d.answer ? `<p><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
-      answerControls(d)
-    );
+    return d ? decisionCard(d) : `<p>${escapeHtml(key)} is not in this session's ledger.</p>`;
   }
   if (kind === "message") {
     const n = Number(key.slice(1));
@@ -494,10 +452,14 @@ function cardHtml(el: HTMLElement): string {
     );
   }
   if (kind === "ticket") {
-    return (
-      `<div class="card-head"><span class="card-key">${escapeHtml(key)}</span><span class="badge">ticket</span></div>` +
-      `<p class="muted">${url ? "Click to open it in the browser." : "Set <code>hitm.ticketUrl</code> to link tickets."}</p>`
-    );
+    const t = tickets.get(key);
+    return ticketCardHtml(key, t, {
+      fetchCost,
+      url: url ?? t?.url,
+      fetchLabel: "Fetch",
+      graph: "show",
+      linked: neighbours(tickets as Map<string, GraphTicket>, key).length > 0,
+    });
   }
   if (kind === "path") {
     return (
@@ -508,141 +470,49 @@ function cardHtml(el: HTMLElement): string {
   return `<p>No term or decision named <strong>${escapeHtml(key)}</strong>.</p>`;
 }
 
-/** The reference the card is showing, so the card can be placed again when it grows. */
-let shown: HTMLElement | undefined;
-let hideTimer: ReturnType<typeof setTimeout> | undefined;
-
-function placeCard(el: HTMLElement): void {
-  const r = el.getBoundingClientRect();
-  const width = Math.min(360, window.innerWidth - 16);
-  card.style.width = `${width}px`;
-  card.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - width - 8))}px`;
-  const below = r.bottom + 6;
-  const height = card.offsetHeight;
-  card.style.top = `${below + height < window.innerHeight ? below : Math.max(8, r.top - height - 6)}px`;
-}
-
-function showCard(el: HTMLElement): void {
-  clearTimeout(hideTimer);
-  const html = cardHtml(el);
-  if (!html) return;
-  shown = el;
-  card.innerHTML = html;
-  card.hidden = false;
-  placeCard(el);
-}
-
-function hideCard(): void {
-  clearTimeout(hideTimer);
-  if (!pinned) card.hidden = true;
-}
-
-function closeCard(): void {
-  pinned = undefined;
-  hideCard();
-}
-
-/** Hides the card after a moment, so the pointer can cross the gap from a reference to it. */
-function hideSoon(): void {
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(hideCard, 250);
-}
-
 const refOf = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.<HTMLElement>(".ref") ?? undefined;
 /** What shows a card under the pointer: a reference, or else a side discussion's passage. */
 const hoverOf = (target: EventTarget | null) =>
   refOf(target) ?? (target as HTMLElement | null)?.closest?.<HTMLElement>("mark.side-anchor") ?? undefined;
 
-for (const area of [log, attachmentsEl, bar]) {
-  area.addEventListener("mouseover", (e) => {
-    const el = hoverOf(e.target);
-    if (el && !pinned) showCard(el);
-  });
-  area.addEventListener("mouseout", (e) => {
-    if (hoverOf(e.target) && !hoverOf(e.relatedTarget)) hideSoon();
-  });
-}
-for (const area of [log, bar]) {
-  area.addEventListener("focusin", (e) => {
-    const ref = refOf(e.target);
-    if (ref) showCard(ref);
-  });
-  area.addEventListener("focusout", (e) => {
-    if (!card.contains(e.relatedTarget as Node | null)) hideCard();
-  });
-}
-
-// The pointer over the card keeps it open, so its buttons can be reached.
-card.addEventListener("mouseenter", () => clearTimeout(hideTimer));
-card.addEventListener("mouseleave", (e) => {
-  if (!hoverOf(e.relatedTarget)) hideSoon();
-});
-// Typing in the card pins it, so it stays until the answer is sent or dismissed.
-card.addEventListener("focusin", () => {
-  if (shown) pinned = shown;
-});
-
-/** Records an answer the way `/dec N …` typed in the composer would. */
-function answer(id: number, text: string): void {
-  const line = answerCommand(id, text);
-  if (!line) return;
-  vscode.postMessage({ type: "send", text: line });
-  closeCard();
-}
-
-card.addEventListener("click", (e) => {
-  const button = (e.target as HTMLElement).closest?.<HTMLElement>("button[data-action]");
-  if (!button) return;
-  if (button.dataset.action === "stop-task") {
+const hover = new Hover({
+  card,
+  target: hoverOf,
+  content: cardHtml,
+  decision: (id) => snapshot.decisions.find((d) => d.id === id),
+  post: (m) => vscode.postMessage(m),
+  action(action, button) {
+    if (action !== "stop-task") return;
     button.setAttribute("disabled", "");
     button.textContent = "Stopping…";
     vscode.postMessage({ type: "stopTask", id: button.dataset.id ?? "" });
-  } else if (button.dataset.action === "agree") {
-    const d = snapshot.decisions.find((x) => x.id === Number(button.dataset.id));
-    if (d?.rec) answer(d.id, d.rec);
-  } else if (button.dataset.action === "change") {
-    const box = card.querySelector<HTMLTextAreaElement>("textarea.answer");
-    if (!box) return;
-    button.hidden = true;
-    box.hidden = false;
-    if (shown) placeCard(shown);
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-  }
+  },
 });
-card.addEventListener("keydown", (e) => {
-  const box = (e.target as HTMLElement).closest?.<HTMLTextAreaElement>("textarea.answer");
-  if (e.key === "Escape") {
-    e.preventDefault();
-    closeCard();
-  } else if (box && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-    e.preventDefault();
-    answer(Number(box.dataset.id), box.value);
-  }
-});
+// The pointer rests on a reference a moment before its card shows (HOVER_DELAY).
+hover.watch(log, { focus: true, delay: HOVER_DELAY });
+hover.watch(bar, { focus: true, delay: HOVER_DELAY });
+hover.watch(attachmentsEl, { delay: HOVER_DELAY });
 
 function activate(ref: HTMLElement): void {
   const { kind, key = "", line, url } = ref.dataset;
   if (kind === "path") vscode.postMessage({ type: "openFile", path: key, line: line ? Number(line) : undefined });
   else if (kind === "message") scrollToMessage(Number(key.slice(1)));
   else if (kind === "side") {
-    pinned = undefined;
-    card.hidden = true;
+    hover.close();
     vscode.postMessage({ type: "openSide", id: Number(key.slice(1)) });
-  } else if (kind === "ticket" && url) vscode.postMessage({ type: "openUrl", url });
-  else {
-    // Terms and decisions: pin the card so it can be read and copied.
-    pinned = pinned === ref ? undefined : ref;
-    if (pinned) showCard(ref);
-    else hideCard();
-  }
+  } else if (kind === "ticket" && (url ?? tickets.get(key)?.url)) vscode.postMessage({ type: "openUrl", url: url ?? tickets.get(key)!.url! });
+  // Terms and decisions: pin the card so it can be read and copied.
+  else hover.togglePin(ref);
 }
 
 function scrollToMessage(n: number): void {
   const target = document.getElementById(`m${n}`);
-  if (!target) return;
-  pinned = undefined;
-  card.hidden = true;
+  if (target) flashEntry(target);
+}
+
+/** Scrolls an entry into view and flashes it. */
+function flashEntry(target: HTMLElement): void {
+  hover.close();
   target.scrollIntoView({ block: "center", behavior: "smooth" });
   target.classList.remove("flash");
   void target.offsetWidth; // restart the animation when the same message is cited twice
@@ -683,10 +553,6 @@ document.addEventListener("click", (e) => {
     vscode.postMessage({ type: "openUrl", url: link.href });
     return;
   }
-  if (pinned && !card.contains(target)) {
-    pinned = undefined;
-    hideCard();
-  }
 });
 log.addEventListener("keydown", (e) => {
   const ref = refOf(e.target);
@@ -694,16 +560,13 @@ log.addEventListener("keydown", (e) => {
     e.preventDefault();
     activate(ref);
   }
-  if (e.key === "Escape") {
-    pinned = undefined;
-    hideCard();
-  }
+  if (e.key === "Escape") hover.close();
 });
 log.addEventListener("scroll", () => {
   // A reply arriving scrolls the log; an answer being typed in the card stays, and
   // so does the spinner's card, which is not in the log.
-  if (shown !== spinner && !card.contains(document.activeElement)) {
-    pinned = undefined;
+  if (hover.shown !== spinner && !card.contains(document.activeElement)) {
+    hover.pinned = undefined;
     card.hidden = true;
   }
   discussButton.hidden = true;
@@ -891,6 +754,18 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       costs = m.costs;
       renderSidebar();
       break;
+    case "tickets":
+      tickets = new Map(m.tickets.map((t) => [t.key, t]));
+      fetchCost = m.fetchCost;
+      markMissing();
+      // A ticket's card that is showing picks up the news, such as a finished fetch.
+      if (hover.shown?.dataset.kind === "ticket") hover.refresh();
+      break;
+    case "reveal": {
+      const target = Array.from(log.querySelectorAll<HTMLElement>("article.entry")).find((el) => el.dataset.id === m.entryId);
+      if (target) flashEntry(target);
+      break;
+    }
     case "working":
       working = m.label;
       renderBar();

@@ -1,0 +1,87 @@
+// What the sidebar lists show: open decisions, terms, and the tickets this
+// conversation cites. Plain rows, free of VS Code, so tests run in Node.
+
+import { neighbours, type Citation, type TicketRecord } from "./tickets.ts";
+import type { Decision, Entry, Snapshot, TermEntry } from "./types.ts";
+
+export interface DecisionRows {
+  open: Decision[];
+  decided: Decision[];
+}
+
+/** Open decisions oldest first, as `dec` lists them; decided ones newest first. */
+export function decisionRows(s: Snapshot): DecisionRows {
+  return {
+    open: s.decisions.filter((d) => d.status === "open").sort((a, b) => a.id - b.id),
+    decided: s.decisions.filter((d) => d.status === "decided").sort((a, b) => b.id - a.id),
+  };
+}
+
+export interface TermRows {
+  open: TermEntry[];
+  settled: TermEntry[];
+}
+
+/** Open proposals oldest first; settled terms by name. Dismissed entries are left out. */
+export function termRows(s: Snapshot): TermRows {
+  return {
+    open: s.terms.filter((t) => t.status === "open").sort((a, b) => a.id - b.id),
+    settled: s.terms.filter((t) => t.status === "settled").sort((a, b) => a.term.localeCompare(b.term)),
+  };
+}
+
+/** The words to offer when settling a term: the recommendation first, then the others. */
+export function settleChoices(t: TermEntry): string[] {
+  const out: string[] = [];
+  for (const w of [t.rec, ...t.words]) {
+    if (w && !w.includes("*") && !out.some((x) => x.toLowerCase() === w.toLowerCase())) out.push(w);
+  }
+  return out;
+}
+
+export interface TicketRow {
+  key: string;
+  /** The newest place this conversation cites it. */
+  last: Citation;
+}
+
+/** Tickets cited in these sessions (the main one and its side discussions), newest first. */
+export function ticketRows(records: Iterable<TicketRecord>, sessions: Set<string>): TicketRow[] {
+  const rows: TicketRow[] = [];
+  for (const r of records) {
+    const mine = r.cited.filter((c) => sessions.has(c.session));
+    if (mine.length) rows.push({ key: r.key, last: mine[mine.length - 1] });
+  }
+  return rows.sort((a, b) => (a.last.at < b.last.at ? 1 : a.last.at > b.last.at ? -1 : a.key.localeCompare(b.key)));
+}
+
+/**
+ * Tickets linked, at any distance, from the ones this conversation cites, but not
+ * cited in it themselves: known to exist, never mentioned. By key.
+ */
+export function unmentionedTickets(records: Map<string, TicketRecord>, cited: string[]): string[] {
+  const seen = new Set(cited);
+  const out: string[] = [];
+  const queue = [...cited];
+  while (queue.length) {
+    for (const l of neighbours(records, queue.shift()!)) {
+      if (seen.has(l.key)) continue;
+      seen.add(l.key);
+      queue.push(l.key);
+      if (records.has(l.key) && !records.get(l.key)!.missing) out.push(l.key);
+    }
+  }
+  return out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/**
+ * Where Claude raised a decision: the first reply that cites it, else the `dec add`
+ * call that recorded it. Undefined when neither is in the panel's history.
+ */
+export function whereRaised(entries: Entry[], d: Decision): string | undefined {
+  const cite = new RegExp(String.raw`\[\[\s*(?:D|#)${d.id}\s*\]\]`, "i");
+  const reply = entries.find((e) => e.kind === "assistant" && cite.test(e.text));
+  if (reply) return reply.id;
+  const start = d.text.slice(0, 40);
+  return entries.find((e) => e.kind === "tool" && /\bdec\b.*\badd\b/.test(e.text) && e.text.includes(start))?.id;
+}

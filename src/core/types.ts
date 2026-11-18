@@ -32,6 +32,30 @@ export interface Snapshot {
   decisions: Decision[];
 }
 
+/** A field of a ticket and where it was learned: "fetch", "claude", or the neighbour's key. */
+export interface TicketField {
+  value: string;
+  at: string;
+  via: string;
+}
+
+/** What the page shows about a ticket in its hover card. */
+export interface TicketCard {
+  key: string;
+  url?: string;
+  title?: TicketField;
+  status?: TicketField;
+  type?: TicketField;
+  /** When the ticket itself was fetched; a stub has none. */
+  fetched?: string;
+  missing?: boolean;
+  gist?: string;
+  links: Array<{ kind: string; key: string }>;
+  /** How many places cite it. */
+  cited: number;
+  fetching: boolean;
+}
+
 export interface MarkupSettings {
   ticketUrl: string;
   ticketPrefixes: string[];
@@ -125,8 +149,42 @@ export type ToWebview =
   | { type: "sides"; sides: SideInfo[]; view: View }
   | { type: "attachments"; attachments: Attachment[] }
   | { type: "costs"; costs: Costs }
+  /** What is known about tickets, and what a fetch costs, worded ("~41k tokens"). */
+  | { type: "tickets"; tickets: TicketCard[]; fetchCost: string }
+  /** Scroll to an entry and flash it, such as where a decision was raised. */
+  | { type: "reveal"; entryId: string }
   /** Bring back is writing its summary. */
   | { type: "working"; label: string | null };
+
+/** To the sidebar page: the open conversation's lists; open is false when no conversation is open. */
+export type ToSidebar = {
+  type: "state";
+  open: boolean;
+  snapshot: Snapshot;
+  /** Keys this conversation cites, newest first. */
+  ticketKeys: string[];
+  /** Keys linked from those but never cited in this conversation. */
+  unmentionedKeys: string[];
+  tickets: TicketCard[];
+  fetchCost: string;
+  ticketUrl: string;
+};
+
+/** From the sidebar page: what its cards send, as in the conversation, and its own rows' actions. */
+export type FromSidebar =
+  | FromWebview
+  | { type: "openConversation" }
+  | { type: "revealDecision"; id: number }
+  | { type: "revealTicket"; key: string };
+
+/** To the ticket graph page. */
+export type ToGraph = { type: "graph"; center: string; tickets: TicketCard[]; fetchCost: string; ticketUrl: string };
+
+export type FromGraph =
+  | { type: "ready" }
+  | { type: "fetch"; key: string }
+  | { type: "center"; key: string }
+  | { type: "openUrl"; url: string };
 
 export type FromWebview =
   | { type: "ready" }
@@ -140,6 +198,10 @@ export type FromWebview =
   /** Start a side discussion about text selected in an entry of the main one. */
   | { type: "discuss"; entryId: string; quote: string }
   | { type: "openSide"; id: number }
+  /** Fetch a ticket from the tracker now. */
+  | { type: "fetchTicket"; key: string }
+  /** Open the graph of a ticket's links. */
+  | { type: "ticketGraph"; key: string }
   | { type: "bringBack" }
   | { type: "merge" }
   | { type: "editAttachment"; sideId: number; text: string }

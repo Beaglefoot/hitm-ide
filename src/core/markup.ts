@@ -97,6 +97,26 @@ function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
   return { kind: "unknown", key: label, label };
 }
 
+function isTicketPrefix(prefix: string, settings: MarkupSettings): boolean {
+  if (prefix !== prefix.toUpperCase()) return false;
+  const allowed = settings.ticketPrefixes;
+  return allowed.length > 0 ? allowed.includes(prefix) : !NOT_TICKETS.has(prefix);
+}
+
+const TICKETS = new RegExp(`${NOT_WORD_BEFORE}${TICKET}${NOT_WORD_AFTER}`, "gu");
+
+/** The ticket keys in a text, each once, in the order they first appear; the same keys the panel links. */
+export function findTickets(text: string, settings: MarkupSettings): string[] {
+  const keys = new Set<string>();
+  for (const m of text.matchAll(TICKETS)) if (isTicketPrefix(m[1], settings)) keys.add(m[0]);
+  return [...keys];
+}
+
+/** True when the prefix is one the settings ask to fetch on its own: listed in hitm.ticketPrefixes. */
+export function isListedPrefix(key: string, settings: MarkupSettings): boolean {
+  return settings.ticketPrefixes.includes(key.split("-")[0]);
+}
+
 class Scanner {
   private readonly regex: RegExp;
   private readonly rules: WordRule[];
@@ -120,12 +140,6 @@ class Scanner {
     ];
     this.rules.forEach((rule, i) => parts.push(`${NOT_WORD_BEFORE}(?<w${i}>${rule.pattern})${NOT_WORD_AFTER}`));
     this.regex = new RegExp(parts.join("|"), "giu");
-  }
-
-  private isTicket(prefix: string): boolean {
-    if (prefix !== prefix.toUpperCase()) return false;
-    const allowed = this.settings.ticketPrefixes;
-    return allowed.length > 0 ? allowed.includes(prefix) : !NOT_TICKETS.has(prefix);
   }
 
   /** Splits text into plain strings and references. */
@@ -176,7 +190,7 @@ class Scanner {
     if (g.ticket) {
       // The regex is case-insensitive for the term words; tickets need capitals.
       const prefix = g.ticket.split("-")[0];
-      return this.isTicket(prefix) ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
+      return isTicketPrefix(prefix, this.settings) ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
     }
     if (g.file) return { kind: "file", key: g.file, label: g.file };
     for (let i = 0; i < this.rules.length; i++) {

@@ -6,6 +6,7 @@
   --link: var(--vscode-textLink-foreground, #3794ff);
   --warn: var(--vscode-editorWarning-foreground, #cca700);
   --ok: var(--vscode-testing-iconPassed, #73c991);
+  --error: var(--vscode-errorForeground, #f48771);
   --code-bg: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15));
 }
 
@@ -188,8 +189,14 @@ a { color: var(--link); }
 .badge.open { color: var(--warn); border-color: var(--warn); }
 .badge.settled, .badge.decided { color: var(--ok); border-color: var(--ok); }
 .badge.retired { color: var(--warn); border-color: var(--warn); }
+/* tickets */
+.badge.status-done { color: var(--ok); border-color: var(--ok); }
+.badge.status-active { color: var(--link); border-color: var(--link); }
+.badge.missing { color: var(--error); border-color: var(--error); }
+.card-links { margin: 6px 0 0; padding-left: 16px; }
+.card-links li { margin: 0; }
 /* answering a decision from its card */
-.card-actions { margin-top: 8px; display: flex; gap: 6px; }
+.card-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
 .card-actions button[hidden], #card textarea[hidden] { display: none; }
 #card textarea.answer {
   display: block;
@@ -205,6 +212,25 @@ a { color: var(--link); }
   border-radius: var(--radius);
 }
 #card textarea.answer:focus { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
+/* settling a term from its card */
+#card .settle { align-items: center; }
+#card input.term-name {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--vscode-input-foreground, inherit);
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, var(--border));
+  border-radius: var(--radius);
+}
+#card input.term-name:focus { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
+#card button.word {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--vscode-button-secondaryForeground, #fff);
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+}
 
 /* diagrams */
 .mermaid { margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; text-align: center; cursor: zoom-out; }

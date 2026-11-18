@@ -7,11 +7,11 @@ size (click one to fit it to the panel).
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
-| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the settled term in plain text | Term, idea, retired words | Pins the card |
+| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the settled term in plain text | Term, idea, retired words; an open one has a box to settle it | Pins the card |
 | Retired word | The word in inline code; in your messages, also in plain text | Which term replaces it | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
-| Ticket | `PLT-123` | Key | Opens `hitm.ticketUrl` |
+| Ticket | `PLT-123` | Title, type, status and where it came from, a gist, links; **Fetch**, **Show graph**, **Open** | Opens `hitm.ticketUrl` |
 | File | `path:line`, `dir/file.ext` or a bare `name.ext`, linked only when the file exists | Path | Opens it in the editor |
 
 Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
@@ -23,6 +23,43 @@ Cards read the project's term list (`terms path`) and this session's decision le
 tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 `/terms scan` go to Claude with the skill's instructions. Other slash commands go to
 Claude as typed.
+
+## Sidebar
+
+The HITM icon in the activity bar opens three lists for the open conversation.
+Resting the pointer on a row for a moment shows the same card as in the
+conversation, with the same buttons. Cards everywhere wait 300 ms, so moving the
+pointer across text or a list does not open them.
+
+- **Decisions**: Open, then Decided (folded). Answer one in its card (Agree, or type
+  your own). Click one to scroll the panel to where Claude
+  raised it.
+- **Terms**: open proposals, then settled terms. Settle an open one in its card: edit
+  the name or click one of the other words, then **Settle** or Enter.
+- **Tickets**, in two groups. **Mentioned**: keys cited in this conversation, newest
+  first. **Unmentioned**: tickets linked from those, at any distance, that the
+  conversation never cites. Open one (▸) for its links. Click opens it in the
+  browser; its card has Fetch, Show graph, Go to (where it was cited) and Open.
+
+Up and Down move between rows, Enter acts, Right and Left open and close a ticket.
+Answering and settling run `/dec N …` and `/terms N …` in the panel, as if typed.
+
+## Tickets
+
+Each cited key gets a record in `.claude/tickets/<KEY>.md` (local; the folder ignores
+itself in git): title, status and type with when and where each was learned, a short
+gist, the tracker's links, and where the key was cited.
+
+- **Fetching** uses your Claude Code MCP servers (for example the Atlassian one) in a
+  small background query on `hitm.summaryModel`, allowed only tools that read. It runs
+  by itself for keys whose prefix is in `hitm.ticketPrefixes`; for others, press
+  **Fetch** in the card. When Claude itself reads a ticket with a tracker tool, the
+  result is kept instead, with no second lookup.
+- **Linked tickets** get stub records from their neighbour's response (title,
+  status, the link back), marked "as of 14:02 via PLT-100", and are fetched only when
+  cited, or on **Fetch** or **Expand**.
+- **Show graph** draws a ticket's links two hops out from the records. Colour is the
+  status; a dashed box is a stub. Click a box for its card.
 
 ## Side discussions
 
@@ -79,6 +116,16 @@ starts a fresh session with its own ledger.
 - `webview/` is the page: entries, hover cards, diagrams, the composer.
 - `src/core/answer.ts` turns an answer typed in a decision's hover card into its
   `/dec` line.
+- `src/core/lists.ts` sorts the sidebar's rows; `src/sidebarView.ts` hosts the sidebar
+  page (`webview/sidebar.ts`) and runs its buttons through the panel.
+- `webview/cards.ts` and `webview/ticketCard.ts` write the hover cards, and
+  `webview/hover.ts` shows them and handles their buttons, for every page.
+- `src/core/tickets.ts` is the ticket record: its file format, merging a tracker read
+  with stubs for linked tickets, citations, and the graph. `src/core/ticketStore.ts`
+  reads and writes the files, `src/core/ticketFetch.ts` asks the tracker through the
+  Agent SDK, and `src/tickets.ts` ties them together for the window.
+- `src/ticketGraph.ts` and `webview/graph.ts` are the ticket graph panel;
+  `webview/ticketCard.ts` is the ticket card both pages show.
 
 ## Checks
 

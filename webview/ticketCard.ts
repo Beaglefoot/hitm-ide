@@ -1,0 +1,71 @@
+// A ticket's hover card, shared by the conversation panel and the ticket graph.
+
+import { statusClass } from "../src/core/tickets.ts";
+import type { TicketCard, TicketField } from "../src/core/types.ts";
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** 14:02 today, else the date and time. */
+export function when(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}
+
+/** "as of 14:02 via PLT-123", "fetched 14:02", "from Claude's lookup at 14:02". */
+function asOf(f: TicketField): string {
+  if (f.via === "fetch") return `fetched ${when(f.at)}`;
+  if (f.via === "claude") return `from Claude's lookup at ${when(f.at)}`;
+  return `as of ${when(f.at)} via ${escapeHtml(f.via)}`;
+}
+
+export interface CardOptions {
+  fetchCost: string;
+  /** The link from hitm.ticketUrl, or the tracker's own. */
+  url?: string;
+  /** "Expand" in the graph, "Fetch" elsewhere. */
+  fetchLabel: string;
+  /** Show graph, in the conversation; Centre here, in the graph. */
+  graph: "show" | "center";
+  /** Whether any links are known, its own or other tickets' to it; default its own. */
+  linked?: boolean;
+  /** Go to where the conversation cites it, in the sidebar. */
+  goto?: boolean;
+}
+
+export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOptions): string {
+  const badges = [
+    t?.type ? `<span class="badge">${escapeHtml(t.type.value)}</span>` : `<span class="badge">ticket</span>`,
+    t?.status ? `<span class="badge status-${statusClass(t.status.value)}">${escapeHtml(t.status.value)}</span>` : "",
+    t?.missing ? `<span class="badge missing">not found</span>` : "",
+  ].join("");
+  const parts = [`<div class="card-head"><span class="card-key">${escapeHtml(key)}</span>${badges}</div>`];
+  if (t?.title) parts.push(`<div class="card-title">${escapeHtml(t.title.value)}</div>`);
+  if (t?.gist) parts.push(`<p>${escapeHtml(t.gist)}</p>`);
+  if (t?.missing) parts.push(`<p class="muted">The tracker has no such ticket (checked ${when(t.fetched ?? "")}).</p>`);
+  else if (t?.fetching) parts.push(`<p class="muted">Fetching…</p>`);
+  else if (t?.status) parts.push(`<p class="muted">Status ${asOf(t.status)}.${t.fetched ? "" : " Its own links are not fetched."}</p>`);
+  else parts.push(`<p class="muted">Not fetched yet.</p>`);
+  if (t?.links.length) {
+    const shown = t.links.slice(0, 8);
+    parts.push(
+      `<ul class="card-links">${shown.map((l) => `<li><span class="muted">${escapeHtml(l.kind)}</span> ${escapeHtml(l.key)}</li>`).join("")}` +
+        `${t.links.length > shown.length ? `<li class="muted">and ${t.links.length - shown.length} more</li>` : ""}</ul>`,
+    );
+  }
+  if (t?.cited) parts.push(`<p class="muted">Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.</p>`);
+  const buttons: string[] = [];
+  if (!t?.fetching && !t?.missing) {
+    const label = t?.fetched ? "Fetch again" : o.fetchLabel;
+    buttons.push(`<button type="button" data-action="fetch-ticket" data-key="${escapeHtml(key)}" title="Reads the tracker: ${escapeHtml(o.fetchCost)}">${label} · ${escapeHtml(o.fetchCost)}</button>`);
+  }
+  if (o.graph === "show" && (o.linked ?? Boolean(t?.links.length))) buttons.push(`<button type="button" class="secondary" data-action="ticket-graph" data-key="${escapeHtml(key)}">Show graph</button>`);
+  if (o.graph === "center") buttons.push(`<button type="button" class="secondary" data-action="center-ticket" data-key="${escapeHtml(key)}">Centre here</button>`);
+  if (o.goto) buttons.push(`<button type="button" class="secondary" data-action="goto-ticket" data-key="${escapeHtml(key)}">Go to</button>`);
+  if (o.url) buttons.push(`<button type="button" class="secondary" data-action="open-ticket" data-url="${escapeHtml(o.url)}">Open</button>`);
+  if (buttons.length) parts.push(`<div class="card-actions">${buttons.join("")}</div>`);
+  return parts.join("");
+}

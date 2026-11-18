@@ -6,17 +6,21 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { toolSummary } from "./core/activity.ts";
 import { ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
+import { findTickets } from "./core/markup.ts";
+import { KEY, quoteAround } from "./core/tickets.ts";
 import { numbered, numberMessages, type Saved } from "./core/history.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
 import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
 import { SidePanel } from "./sidePanel.ts";
+import { showTicketGraph } from "./ticketGraph.ts";
+import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const VIEW_TYPE = "hitm.conversation";
@@ -46,6 +50,8 @@ export function settings(): MarkupSettings {
 
 export class ConversationPanel {
   static current: ConversationPanel | undefined;
+  /** Fires when the open panel's decisions, terms, entries or side discussions change, or it opens or closes. */
+  static readonly changed = new vscode.EventEmitter<void>();
 
   private readonly panel: vscode.WebviewPanel;
   readonly context: vscode.ExtensionContext;
@@ -101,10 +107,11 @@ export class ConversationPanel {
       null,
       this.disposables,
     );
+    tickets.onDidChange(() => this.postTickets(), null, this.disposables);
     void this.watch();
   }
 
-  // --- what side panels read --------------------------------------------------------
+  // --- what side panels and the sidebar read ----------------------------------------
 
   get snapshot(): Snapshot {
     return this.snapshotNow;
@@ -118,6 +125,72 @@ export class ConversationPanel {
     return this.usage;
   }
 
+  get history(): Entry[] {
+    return this.saved.entries;
+  }
+
+  /** The main session and its side discussions' sessions: whose citations make the ticket list. */
+  get sessions(): Set<string> {
+    return new Set([this.session.id, ...(this.saved.sides ?? []).map((s) => s.sessionId)]);
+  }
+
+  /** Runs a slash command as if the user typed it, such as `/dec 3 …` from the sidebar. */
+  async run(text: string): Promise<void> {
+    await this.command(text.trim());
+  }
+
+  /** Shows the panel scrolled to an entry, flashing it. */
+  revealEntry(entryId: string): void {
+    this.panel.reveal(undefined, false);
+    this.post({ type: "reveal", entryId });
+  }
+
+  /** Brings the panel forward. */
+  reveal(): void {
+    this.panel.reveal();
+  }
+
+  /**
+   * Records the tickets an entry cites. A side discussion's entry carries its own
+   * session and number. `fetch` is false for history read back, so opening an old
+   * conversation does not fetch everything it ever cited.
+   */
+  citeTickets(entry: Entry, sessionId: string, side?: number, fetch = true): void {
+    if (entry.kind !== "user" && entry.kind !== "assistant") return;
+    const s = settings();
+    for (const key of findTickets(entry.text, s)) {
+      tickets.cite(
+        key,
+        {
+          at: new Date().toISOString(),
+          session: sessionId,
+          entry: entry.id,
+          ...(side ? { side } : {}),
+          ...(entry.n ? { n: entry.n } : {}),
+          quote: quoteAround(entry.text, key),
+        },
+        s,
+        fetch,
+      );
+    }
+  }
+
+  /** Keeps a tracker read Claude made: the input must name exactly one ticket. */
+  noteToolResult(tool: string, input: Record<string, unknown>, text: string): void {
+    const s = settings();
+    const named = new Set<string>();
+    for (const v of Object.values(input)) {
+      if (typeof v === "string" && KEY.test(v.trim())) {
+        for (const key of findTickets(v.trim(), s)) named.add(key);
+      }
+    }
+    if (named.size === 1) void tickets.capture([...named][0], tool, text);
+  }
+
+  showTicketGraph(key: string): void {
+    showTicketGraph(this.context, key);
+  }
+
   side(id: number): Side | undefined {
     return this.saved.sides?.find((s) => s.id === id);
   }
@@ -126,6 +199,7 @@ export class ConversationPanel {
   sideChanged(): void {
     void this.save();
     this.postSides();
+    ConversationPanel.changed.fire();
   }
 
   /** Puts side-discussion text on the next main message, replacing that side's earlier one. */
@@ -189,6 +263,7 @@ export class ConversationPanel {
     this.post({ type: "clear" });
     this.sendInit();
     await this.watch();
+    ConversationPanel.changed.fire();
     this.panel.reveal();
   }
 
@@ -222,6 +297,7 @@ export class ConversationPanel {
           if (changed) void this.watch();
         },
         suggestion: (text) => this.post({ type: "suggestion", text }),
+        toolResult: (call) => this.noteToolResult(call.tool, call.input, call.text),
       },
     );
   }
@@ -238,10 +314,26 @@ export class ConversationPanel {
       for (const p of this.sidePanels.values()) p.postSnapshot(this.snapshotNow);
       const line = `read ${s.terms.length} terms from ${where.terms}; ${s.decisions.length} decisions from ${where.decisions}`;
       if (line !== last) log((last = line));
+      ConversationPanel.changed.fire();
     };
+    // Ticket records sit beside the ledgers: <project>/.claude/tickets/.
+    tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
+    this.citeHistory();
     log(`project ${this.cwd}${this.folder ? "" : " (no folder open, using the home folder)"}; session ${id}`);
     apply(await readSnapshot(id, this.cwd, where));
     this.stopWatching = watchSnapshot(id, this.cwd, where, apply);
+  }
+
+  /** Citations for history from before ticket records, or written in another window. Fetches nothing. */
+  private citeHistory(): void {
+    for (const e of this.saved.entries) this.citeTickets(e, this.saved.sessionId, undefined, false);
+    for (const side of this.saved.sides ?? []) for (const e of side.entries) this.citeTickets(e, side.sessionId, side.id, false);
+  }
+
+  private postTickets(): void {
+    const message: ToWebview = { type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() };
+    this.post(message);
+    for (const p of this.sidePanels.values()) p.postMessage(message);
   }
 
   private emptySnapshot(): Snapshot {
@@ -257,6 +349,8 @@ export class ConversationPanel {
     if (this.saved.entries.length > MAX_ENTRIES) this.saved.entries.splice(0, this.saved.entries.length - MAX_ENTRIES);
     void this.save();
     this.post({ type: "entry", entry });
+    this.citeTickets(entry, this.saved.sessionId);
+    ConversationPanel.changed.fire();
     return entry;
   }
 
@@ -286,6 +380,7 @@ export class ConversationPanel {
       attachments: this.saved.attachments ?? [],
       costs: this.costs(),
     });
+    this.postTickets();
   }
 
   // --- side discussions ---------------------------------------------------------------
@@ -416,6 +511,12 @@ export class ConversationPanel {
       case "openSide":
         this.openSide(m.id);
         return;
+      case "fetchTicket":
+        await tickets.fetch(m.key);
+        return;
+      case "ticketGraph":
+        this.showTicketGraph(m.key);
+        return;
       case "editAttachment": {
         const a = this.saved.attachments?.find((x) => x.sideId === m.sideId && x.kind === "summary");
         if (a) {
@@ -448,6 +549,7 @@ export class ConversationPanel {
   private dispose(): void {
     this.disposed = true;
     ConversationPanel.current = undefined;
+    ConversationPanel.changed.fire();
     this.session.close();
     for (const p of [...this.sidePanels.values()]) p.close();
     this.stopWatching?.();

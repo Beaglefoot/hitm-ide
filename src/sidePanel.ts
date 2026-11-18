@@ -10,6 +10,7 @@ import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
 import type { Activity, Costs, Entry, FromWebview, Snapshot, ToWebview, View } from "./core/types.ts";
 import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
+import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const SIDE_VIEW_TYPE = "hitm.side";
@@ -93,6 +94,7 @@ export class SidePanel {
           main.sideChanged();
         },
         suggestion: (text) => this.post({ type: "suggestion", text }),
+        toolResult: (call) => main.noteToolResult(call.tool, call.input, call.text),
       },
     );
   }
@@ -107,6 +109,10 @@ export class SidePanel {
 
   postSnapshot(snapshot: Snapshot): void {
     this.post({ type: "snapshot", snapshot });
+  }
+
+  postMessage(message: ToWebview): void {
+    this.post(message);
   }
 
   postCosts(): void {
@@ -130,6 +136,7 @@ export class SidePanel {
       attachments: [],
       costs: this.costs(),
     });
+    this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
   }
 
   /** Bring back: writing the summary reads the side discussion once. Merge: its length joins the main context. */
@@ -156,6 +163,7 @@ export class SidePanel {
     this.main.sideChanged();
     this.post({ type: "entry", entry });
     this.postCosts();
+    this.main.citeTickets(entry, this.side.sessionId, this.side.id);
   }
 
   private async receive(m: FromWebview): Promise<void> {
@@ -191,6 +199,12 @@ export class SidePanel {
         return;
       case "openSide":
         this.main.openSide(m.id);
+        return;
+      case "fetchTicket":
+        await tickets.fetch(m.key);
+        return;
+      case "ticketGraph":
+        this.main.showTicketGraph(m.key);
         return;
       case "bringBack":
         await this.bringBack();

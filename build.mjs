@@ -18,8 +18,8 @@ const host = {
 };
 
 const page = {
-  entryPoints: ["webview/main.ts"],
-  outfile: "dist/webview.js",
+  entryPoints: { webview: "webview/main.ts", graph: "webview/graph.ts", sidebar: "webview/sidebar.ts" },
+  outdir: "dist",
   bundle: true,
   platform: "browser",
   format: "iife",
@@ -30,6 +30,8 @@ const page = {
 
 await mkdir("dist", { recursive: true });
 await copyFile("webview/style.css", "dist/webview.css");
+await copyFile("webview/graph.css", "dist/graph.css");
+await copyFile("webview/sidebar.css", "dist/sidebar.css");
 if (watch) {
   for (const options of [host, page]) await (await esbuild.context(options)).watch();
   console.log("watching");

@@ -39,6 +39,24 @@ export interface SessionEvents {
   session(sessionId: string): void;
   /** Claude Code's guess at what the user will type next, sent after a turn. */
   suggestion(text: string): void;
+  /** An MCP tool Claude called returned, such as a tracker read. */
+  toolResult?(call: ToolResult): void;
+}
+
+/** What an MCP tool was asked and what it returned. */
+export interface ToolResult {
+  tool: string;
+  input: Record<string, unknown>;
+  text: string;
+}
+
+/** The text of a tool_result block's content: a string, or text parts. */
+export function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((p) => (p && typeof p === "object" && (p as { type?: unknown }).type === "text" ? String((p as { text?: unknown }).text ?? "") : ""))
+    .join("\n");
 }
 
 /** An async queue the SDK reads user messages from. */
@@ -76,7 +94,7 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 type Sdk = typeof import("@anthropic-ai/claude-agent-sdk");
 let sdk: Promise<Sdk> | undefined;
 // The SDK is an ES module; the extension bundle is CommonJS, so load it lazily.
-const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
+export const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
 
 /**
  * Copies a session's transcript into a new session and returns its id. With
@@ -116,6 +134,8 @@ export class ClaudeSession {
   private lastReply?: string;
   private busyNow = false;
   private readonly activities = new Activities();
+  /** MCP calls waiting for their result, by tool_use id. */
+  private readonly mcpCalls = new Map<string, { tool: string; input: Record<string, unknown> }>();
   private readonly options: SessionOptions;
   private readonly on: SessionEvents;
 
@@ -245,9 +265,22 @@ export class ClaudeSession {
         } else if (block.type === "tool_use") {
           const input = (block.input ?? {}) as Record<string, unknown>;
           this.on.entry({ id: block.id, kind: "tool", tool: block.name, text: toolSummary(block.name, input) });
+          if (block.name.startsWith("mcp__") && this.on.toolResult) this.mcpCalls.set(block.id, { tool: block.name, input });
         }
       }
       if (m.error) this.on.entry({ id: randomUUID(), kind: "error", text: `Claude: ${m.error}` });
+      return;
+    }
+    if (m.type === "user" && !m.parent_tool_use_id && this.mcpCalls.size) {
+      const content = m.message.content;
+      if (!Array.isArray(content)) return;
+      for (const block of content) {
+        if (block.type !== "tool_result") continue;
+        const call = this.mcpCalls.get(block.tool_use_id);
+        if (!call) continue;
+        this.mcpCalls.delete(block.tool_use_id);
+        if (!block.is_error) this.on.toolResult?.({ ...call, text: resultText(block.content) });
+      }
       return;
     }
     if (m.type === "result") {

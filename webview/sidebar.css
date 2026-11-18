@@ -1,0 +1,72 @@
+/* The sidebar page. It also loads webview.css for the card, badges and buttons;
+   this undoes the conversation layout and draws the lists. */
+
+body {
+  display: block;
+  height: auto;
+  padding: 0 0 8px;
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  font-size: var(--vscode-font-size, 13px);
+  line-height: 22px;
+}
+
+.section-head, .group-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0 8px 0 4px;
+  border-radius: 0;
+  color: inherit;
+  background: none;
+  text-align: left;
+  font: inherit;
+}
+.section-head {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.group-head { padding-left: 12px; color: var(--muted); }
+.section-head:hover, .group-head:hover { background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12)); }
+.section-body[hidden], .group-body[hidden] { display: none; }
+.group-body .row { padding-left: 22px; }
+
+.twisty { display: inline-block; width: 14px; flex: none; color: var(--muted); text-align: center; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.row:hover { background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12)); }
+.row:focus {
+  outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder, var(--link)));
+  outline-offset: -1px;
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.2));
+}
+.row .label { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+.row .desc { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+.row .key { font-weight: 600; }
+.row .link-kind { color: var(--muted); }
+
+/* Row icons: a circle for open, a filled one for done, colour for a ticket's status. */
+.icon { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.icon.dot-open { border-color: var(--warn); }
+.icon.dot-done { border-color: var(--ok); background: var(--ok); }
+.icon.status-done { border-color: var(--ok); background: var(--ok); }
+.icon.status-active { border-color: var(--link); background: var(--link); }
+.icon.status-todo { border-color: var(--muted); }
+.icon.stub { border-style: dashed; background: none; }
+.icon.missing { border-color: var(--error); background: var(--error); }
+.row .desc.missing { color: var(--error); }
+
+.empty { margin: 2px 0 6px 22px; text-align: left; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
+.welcome { padding: 12px 16px; line-height: 1.4; }
+.welcome button { width: 100%; margin-top: 8px; }

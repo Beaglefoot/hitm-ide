@@ -20,7 +20,7 @@ never reused, even when its item is dropped.
 - [x] P7: `/dec` and `/terms` run in the panel, against the main ledger in side discussions
 - [x] P8: In replies, mark terms only where Claude cites them; spelling matches only in your messages ([references](DESIGN.md#references-in-text))
 - [x] P9: Answer a decision from its hover card, not with `/dec N` ([panel](DESIGN.md#conversation-panel))
-- [ ] P10: Sidebar lists: open decisions, terms, tickets
+- [x] P10: Sidebar lists: open decisions, terms, tickets; answer, settle and fetch from them
 - [ ] P11: Replies appear as Claude writes them, not block by block
 - [ ] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`)
 - [ ] P13: Outline of the conversation: topics, terms introduced, decisions raised
@@ -76,8 +76,12 @@ never reused, even when its item is dropped.
 
 ## [Tickets](DESIGN.md#tickets)
 
-- [ ] P45: Fetch ticket title and status for hover cards (Jira, GitHub)
-- [ ] P46: Ticket index, so cards work offline
+- [x] P45: Fetch ticket title, status and a gist for hover cards, through the tracker's MCP tools
+- [x] P46: Ticket records in `.claude/tickets/`, so cards work offline
+- [x] P59: Keep the tracker's links; linked tickets get stub records from their neighbour
+- [x] P60: Ticket graph: a ticket's links two hops out, Expand on a stub
+- [ ] P61: GitHub issues through `gh`, with a reference form for them
+- [ ] P62: List an epic's children on request (the tracker does not return them with the epic)
 
 ## [Diagrams](DESIGN.md#diagrams)
 

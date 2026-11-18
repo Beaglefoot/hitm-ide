@@ -106,8 +106,10 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   message number (Claude Code would not read them as commands otherwise).
 - A decision is answered from its hover card as well as with `/dec N` (see
   **Decided** below).
-- Later: sidebar lists of open decisions, terms and tickets; replies shown as Claude writes them; an outline of the
-  conversation; opening an existing session, CLI ones included, at a message (see
+- The HITM activity bar container lists the open conversation's decisions, the
+  project's terms and the tickets the conversation cites (see **Decided** below).
+- Later: replies shown as Claude writes them; an outline of the conversation;
+  opening an existing session, CLI ones included, at a message (see
   [Index and navigation](#index-and-navigation)).
 
 Gaps against Claude Code's own panel and CLI:
@@ -129,7 +131,12 @@ Gaps against Claude Code's own panel and CLI:
 - Answering from a card is the same as typing `/dec N <answer>`: the command and
   `dec`'s output show in the conversation, and Claude reads them with the next
   message, so no turn is spent. In a side discussion it goes to the main ledger.
-- A hover card stays open while the pointer is over it, and typing in it pins it.
+- A hover card shows once the pointer rests on a reference or a sidebar row for
+  300 ms, as VS Code's own hovers wait, so moving across text or a list does not
+  flash cards; the keyboard shows them at once.
+- A hover card stays open while the pointer is over it, and typing in it pins it. A
+  click anywhere else, or leaving the page, lets go of a pinned card, unless it holds
+  an answer typed and not yet sent.
 - While Claude thinks, a "Claude is thinking…" row sits at the end of the
   conversation, where the reply will appear. Thinking is all the time the model works
   before its next text or tool call shows; the row goes while a tool runs and comes
@@ -146,6 +153,38 @@ Gaps against Claude Code's own panel and CLI:
   not a ticking timer. A background task has **Stop**, which stops that task alone.
 - Each panel's spinner counts its own session: the main panel the main discussion,
   a side discussion panel that side discussion.
+- The sidebar is one webview filling HITM's activity bar container, with its own
+  folding sections: Decisions, Terms, Tickets. It shows the open conversation, and
+  the main ledger when a side discussion is open; with no conversation open it offers
+  to open one. A webview rather than VS Code's tree views, so that hovering a row
+  shows the conversation's own hover card, with the same buttons and answer box; a
+  tree view's tooltip cannot hold a text box. One
+  webview rather than three, because a card cannot reach outside its webview and
+  would be cut off in a short section. Up and Down move between rows, Enter acts.
+- Decisions: an Open group, oldest first, each row only its number and question
+  ("D3: …"); a Decided group folded below, the same, as Terms has Open and Settled. Answering is in the card, as in the
+  conversation: Agree and the answer box, or **Change answer** once decided. Both run
+  `/dec N …` through the panel. Clicking a decision scrolls the panel to where Claude
+  raised it: the first reply that cites it, else its `dec add` call.
+- Terms: open proposals, then settled terms folded below. A row shows only the term
+  (for an open one, the recommended word). An open term is settled from its card, in
+  the sidebar and the conversation alike: a box filled with the recommended term, which
+  can be edited, the other words as buttons that fill it, and **Settle** (or Enter),
+  which runs `/terms N <term>`. A settled term's card shows its retired words.
+- Row dots: hollow yellow for open, filled green for decided and settled, so done
+  reads the same in both lists; a ticket's dot is its status category, dashed for a
+  stub.
+- Tickets has two groups. Mentioned: the keys cited in this conversation and its
+  side discussions, newest first. Unmentioned: tickets with a record, linked at any
+  distance from the mentioned ones, that the conversation never cites itself; by key.
+  Tickets the tracker said do not exist are left out.
+- A ticket opens into its links, and those into theirs. Click opens it in the
+  browser. Rows have no buttons, in any list: the card has Fetch, Show graph and
+  Open, and in the sidebar, for a mentioned ticket, Go to (where the conversation
+  cites it).
+- The conversation panel, the sidebar and the ticket graph share the card code
+  (`webview/cards.ts`, `webview/ticketCard.ts`, `webview/hover.ts`), so a card is the
+  same wherever it shows.
 - Up and Down in the composer step through what the user sent in this panel, like a
   shell: messages and slash commands, a repeat in a row kept once. Up works only with
   the caret on the first line and Down only on the last, so the keys still move
@@ -353,9 +392,73 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 
 ## Tickets
 
-Keys matching `hitm.ticketPrefixes` are links to `hitm.ticketUrl`. Later: fetch title
-and status for hover cards (Jira, GitHub), and keep a ticket index so cards work
-offline.
+Keys matching `hitm.ticketPrefixes` are links to `hitm.ticketUrl`. Every key the
+conversation cites gets a record of what is known about it:
+
+```markdown
+---
+key: PLT-123
+url: "https://…/browse/PLT-123"
+title: "Gateway drops orders on reconnect"
+title_as_of: 2026-11-18T14:02:00Z via fetch
+status: "In Progress"
+status_as_of: 2026-11-18T14:02:00Z via PLT-100
+fetched: 2026-11-18T14:02:00Z
+---
+
+Orders sent during a reconnect are lost; the fix replays the outbox.
+
+## Links
+
+- blocks PLT-130
+- parent PLT-100
+
+## Cited
+
+- 2026-11-18T14:05:00Z session 610cfe1d-… entry 7c1… M4: "the reconnect bug in PLT-123 …"
+```
+
+**Decided**
+- One markdown file per ticket in `.claude/tickets/`, local and never committed (the
+  folder carries its own `.gitignore`). The tracker stays the source of truth; a copy
+  in git would go stale.
+- Records are filled two ways. When Claude calls a tracker's MCP tool with exactly one
+  key, the panel keeps the result, read into the record's shape by the summary model
+  with no tools. A key never fetched is fetched in the background by a small Agent SDK
+  query on the summary model: ToolSearch only, so the tracker's tools are found
+  without loading every MCP schema (about 40k tokens, mostly cached, instead of
+  130k+); only tools named like reads are allowed; the user's hooks are off.
+  Automatic fetches happen only for keys whose prefix is listed in
+  `hitm.ticketPrefixes`; any other key has **Fetch** in its card. History read back
+  when the panel opens records citations but fetches nothing.
+- A record holds the tracker's fields (title, status, type), a gist of one or two
+  sentences from the summary model, the tracker's links, and where the key was cited
+  (session, entry, message number, a short quote). Citations are kept in the record,
+  not left to the transcript index, because Claude Code deletes transcripts.
+- Links are the tracker's own: issue links, parent and subtasks (linked PRs once
+  GitHub is read). Commits and decisions that cite a key are looked up live, not
+  stored. Two keys in one message are not linked.
+- A linked ticket never fetched gets a stub: its title, status and type from the
+  neighbour's response, and the link back, marked as learned via that neighbour. It is
+  fetched in full only when cited in a conversation (the rules above), on **Fetch** in
+  its card, or on **Expand** in the graph; never because a neighbour was fetched.
+- Each field keeps the newest value from any source, with when and via what; the card
+  says "status as of 14:02 via PLT-100". A fetched ticket's links are replaced by its
+  next fetch; a stub's link back is kept until the stub is fetched.
+- A ticket's card shows type, status and its source, title, gist, links, how often it
+  is cited, and **Fetch** with the last fetch's size, **Show graph** and **Open**.
+- A ticket the tracker said does not exist is marked as an error: its references in
+  the conversation take the error colour with a wavy underline, its card a
+  **not found** badge, and its sidebar row an error-coloured dot and description.
+- **Show graph** opens a Mermaid flowchart of the ticket's links two hops out, drawn
+  from the records alone: opening it fetches nothing. Colour is a rough status
+  category (to do, in progress, done); a dashed box is a stub. Clicking a box shows its
+  card, with **Expand** on a stub and **Centre here**.
+
+**Open**
+- GitHub issues: which reference form marks them (`#123` is ambiguous, `owner/repo#123`
+  is long), then fetch through `gh`, which costs no tokens.
+- An epic's children are not in the epic's own response; list them only on request.
 
 ## Diagrams
 

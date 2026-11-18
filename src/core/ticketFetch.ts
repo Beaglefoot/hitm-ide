@@ -1,0 +1,114 @@
+// Reading a ticket from the user's issue tracker. A fetch is a small Agent SDK query
+// on the summary model with no built-in tools but ToolSearch, so it finds the
+// tracker's MCP tools from the user's settings without loading every tool's schema;
+// only tools that read are allowed, and the user's hooks are off. A result Claude
+// already got in the conversation is read the same way, with no tools at all.
+// Both answer in one JSON shape, whatever the tracker. Free of VS Code.
+
+import type { CanUseTool, Options } from "@anthropic-ai/claude-agent-sdk";
+import { loadSdk } from "./session.ts";
+import type { TicketFacts } from "./tickets.ts";
+
+const LINK = {
+  type: "object",
+  required: ["kind", "key"],
+  properties: {
+    kind: { type: "string", description: "The link as seen from the ticket read: blocks, relates to, parent, subtask…" },
+    inverse: { type: "string", description: "The same link as seen from the other ticket: is blocked by, relates to, child, parent…" },
+    key: { type: "string" },
+    title: { type: "string" },
+    status: { type: "string" },
+    issueType: { type: "string", description: "The other ticket's type: Bug, Task, Epic…" },
+  },
+};
+
+export const FACTS_SCHEMA = {
+  type: "object",
+  required: ["found"],
+  properties: {
+    found: { type: "boolean" },
+    title: { type: "string" },
+    status: { type: "string" },
+    type: { type: "string", description: "Bug, Task, Story, Epic…" },
+    url: { type: "string" },
+    gist: { type: "string", description: "One or two plain sentences on what the ticket is about and where it stands." },
+    links: { type: "array", items: LINK },
+  },
+};
+
+const REPORT = `Report it in the required JSON:
+- links: every issue link (kind as seen from this ticket, inverse as seen from the
+  other), the parent (kind "parent", inverse "child") and subtasks (kind "subtask",
+  inverse "parent"), each with the title, status and type the tracker gives for it.
+- gist: one or two plain sentences on what the ticket is about and where it stands.
+  Say only what the tracker says; do not remark on what it left out.
+- found: false only when the tracker says there is no such ticket.`;
+
+export interface FetchOptions {
+  cwd: string;
+  model?: string;
+  /** The ticket's link from hitm.ticketUrl, which names the tracker's site. */
+  url?: string;
+}
+
+export interface FetchResult {
+  facts: TicketFacts;
+  /** Tokens the query read and wrote, for the next cost hint. */
+  tokens: number;
+}
+
+/** Tools named like reads, and none named like writes. */
+export function readsOnly(name: string): boolean {
+  if (!name.startsWith("mcp__")) return false;
+  const tool = name.split("__").slice(2).join("__");
+  return /get|search|view|list|fetch|read|lookup|query|find/i.test(tool) && !/create|edit|update|delete|transition|add|write|remove|move|assign|comment|post|set/i.test(tool);
+}
+
+const onlyReads: CanUseTool = async (name, input) =>
+  readsOnly(name) ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "Ticket lookups only read." };
+
+async function run(prompt: string, options: Options): Promise<FetchResult> {
+  const { query } = await loadSdk();
+  const q = query({ prompt, options: { ...options, persistSession: false, outputFormat: { type: "json_schema", schema: FACTS_SCHEMA } } });
+  for await (const m of q) {
+    if (m.type !== "result") continue;
+    if (m.subtype !== "success") throw new Error(m.subtype);
+    const u = m.usage as unknown as Record<string, number | undefined>;
+    const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
+    const facts = m.structured_output as TicketFacts | undefined;
+    if (!facts || typeof facts.found !== "boolean") throw new Error("the lookup gave no answer");
+    return { facts, tokens };
+  }
+  throw new Error("the lookup ended without an answer");
+}
+
+/** Looks a ticket up in the tracker, with its links. */
+export function fetchTicket(key: string, o: FetchOptions): Promise<FetchResult> {
+  const site = o.url ? `The ticket's page is ${o.url}, which names the tracker's site.\n` : "";
+  return run(`Look up ticket ${key}, with its links, parent and subtasks.`, {
+    cwd: o.cwd,
+    ...(o.model ? { model: o.model } : {}),
+    systemPrompt:
+      `You look up one ticket in the user's issue tracker. Find the tracker's tools with ToolSearch, ` +
+      `then read the ticket. Only read: never create, edit, comment or transition.\n${site}\n${REPORT}`,
+    tools: ["ToolSearch"],
+    // The user's settings give the tracker's MCP servers; their hooks would run in here too.
+    settings: { disableAllHooks: true },
+    permissionMode: "default",
+    canUseTool: onlyReads,
+    maxTurns: 8,
+  });
+}
+
+/** Reads what a tracker tool returned in the conversation, so no second lookup is needed. */
+export function readToolResult(key: string, tool: string, result: string, o: FetchOptions): Promise<FetchResult> {
+  const text = result.length > 40_000 ? result.slice(0, 40_000) + "\n…(cut)" : result;
+  return run(`Here is what the issue tracker tool ${tool} returned for ticket ${key}:\n\n${text}`, {
+    cwd: o.cwd,
+    ...(o.model ? { model: o.model } : {}),
+    systemPrompt: `You read what an issue tracker returned for one ticket. Use only what it says.\n\n${REPORT}`,
+    tools: [],
+    settingSources: [],
+    maxTurns: 2,
+  });
+}
