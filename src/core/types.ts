@@ -1,5 +1,7 @@
 // Shapes shared by the extension host and the webview.
 
+import type { EditorTheme } from "./theme.ts";
+
 export type TermStatus = "open" | "settled" | "dismissed";
 
 export interface TermEntry {
@@ -154,7 +156,9 @@ export type ToWebview =
   /** Scroll to an entry and flash it, such as where a decision was raised. */
   | { type: "reveal"; entryId: string }
   /** Bring back is writing its summary. */
-  | { type: "working"; label: string | null };
+  | { type: "working"; label: string | null }
+  /** The editor's colour theme for code fences; null leaves them plain. */
+  | { type: "theme"; theme: EditorTheme | null };
 
 /** To the sidebar page: the open conversation's lists; open is false when no conversation is open. */
 export type ToSidebar = {

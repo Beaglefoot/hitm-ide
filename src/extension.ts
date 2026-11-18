@@ -3,9 +3,11 @@ import { ConversationPanel, log, VIEW_TYPE } from "./panel.ts";
 import { registerSidebar } from "./sidebarView.ts";
 import { SIDE_VIEW_TYPE } from "./sidePanel.ts";
 import { tickets } from "./tickets.ts";
+import { editorThemes } from "./theme.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   tickets.init(context, log);
+  editorThemes.init(context, log);
   registerSidebar(context);
   context.subscriptions.push(
     { dispose: () => tickets.dispose() },

@@ -31,6 +31,7 @@ never reused, even when its item is dropped.
 - [x] P56: Activity spinner in the top bar: counts thinking, tool calls and background tasks; hover card lists them, Stop for background tasks
 - [x] P57: Up and Down in the composer step through what you sent, like a shell
 - [x] P58: Claude Code's prompt suggestions in the empty composer; Tab takes one
+- [x] P63: Code fences tagged with a language are coloured with the editor's own colour theme
 
 ## [Side discussions](DESIGN.md#side-discussions)
 

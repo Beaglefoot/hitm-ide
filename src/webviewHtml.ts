@@ -22,7 +22,9 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, t
     `font-src ${webview.cspSource}`,
     // Mermaid writes its styles inline.
     `style-src ${webview.cspSource} 'unsafe-inline'`,
-    `script-src 'nonce-${nonce}'`,
+    // The page loads its chunks (code fence grammars) from dist; Shiki's regex
+    // engine is WebAssembly.
+    `script-src 'nonce-${nonce}' ${webview.cspSource} 'wasm-unsafe-eval'`,
   ].join("; ");
   const safeTitle = title.replace(/[<&"]/g, "");
   return `<!doctype html>
@@ -45,7 +47,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, t
 </form>
 <button type="button" id="discuss" hidden></button>
 <div id="card" role="tooltip" hidden></div>
-<script nonce="${nonce}" src="${script}"></script>
+<script type="module" nonce="${nonce}" src="${script}"></script>
 </body>
 </html>`;
 }

@@ -12,6 +12,7 @@ import type { Activity, Costs, Entry, FromWebview, Snapshot, ToWebview, View } f
 import { replaceEntry } from "./core/history.ts";
 import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
 import { tickets } from "./tickets.ts";
+import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const SIDE_VIEW_TYPE = "hitm.side";
@@ -49,6 +50,7 @@ export class SidePanel {
     this.panel.webview.html = webviewHtml(this.panel.webview, uri, title(side));
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
     this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
+    editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
     const c = vscode.workspace.getConfiguration("hitm");
     this.session = new ClaudeSession(
       {
@@ -138,6 +140,11 @@ export class SidePanel {
       costs: this.costs(),
     });
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
+    void this.postTheme();
+  }
+
+  private async postTheme(): Promise<void> {
+    this.post({ type: "theme", theme: await editorThemes.current() });
   }
 
   /** Bring back: writing the summary reads the side discussion once. Merge: its length joins the main context. */

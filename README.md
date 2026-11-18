@@ -3,7 +3,8 @@
 A VS Code extension for working with Claude when you are the person in the middle.
 Replies arrive in a conversation panel, not a terminal. References in a reply get a
 hover card and a link, and ```mermaid fences are drawn as diagrams at their natural
-size (click one to fit it to the panel).
+size (click one to fit it to the panel). Other fences tagged with a language are
+coloured with your editor's colour theme.
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
@@ -106,6 +107,11 @@ starts a fresh session with its own ledger.
 - `src/core/markup.ts` turns a reply's markdown into HTML with references marked. It
   runs in the webview and in tests.
 - `src/core/snapshot.ts` reads and watches the term list and the ledger.
+- `src/theme.ts` finds the active colour theme's file and says when it changes;
+  `src/core/theme.ts` reads it (includes, customizations), and
+  `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The
+  conversation panel's script is built as an ES module split into chunks (`dist/chunks/`), so
+  each grammar, and each Mermaid diagram type, loads only when first needed.
 - `src/core/commands.ts` runs `/dec` and `/terms` for the panels, and expands their
   skills for `sync` and `scan`.
 - `src/core/passage.ts` finds a side discussion's passage in the reply it was

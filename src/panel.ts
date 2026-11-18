@@ -20,6 +20,7 @@ import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapsh
 import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
+import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -108,6 +109,7 @@ export class ConversationPanel {
       this.disposables,
     );
     tickets.onDidChange(() => this.postTickets(), null, this.disposables);
+    editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
     void this.watch();
   }
 
@@ -384,6 +386,11 @@ export class ConversationPanel {
       costs: this.costs(),
     });
     this.postTickets();
+    this.postTheme();
+  }
+
+  private async postTheme(): Promise<void> {
+    this.post({ type: "theme", theme: await editorThemes.current() });
   }
 
   // --- side discussions ---------------------------------------------------------------

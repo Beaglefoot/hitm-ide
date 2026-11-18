@@ -6,6 +6,8 @@ import mermaid from "mermaid";
 import { findPassage } from "../src/core/passage.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { createMarkup, type Markup } from "../src/core/markup.ts";
+import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
+import type { EditorTheme } from "../src/core/theme.ts";
 import { decisionCard, escapeHtml, excerpt, retiredCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -42,7 +44,11 @@ let view: View = { kind: "main" };
 let entries: Entry[] = [];
 let snapshot: Snapshot = { sessionId: "", project: "", terms: [], decisions: [] };
 let settings: MarkupSettings = { ticketUrl: "", ticketPrefixes: [] };
-let markup: Markup = createMarkup(settings);
+/** Colours code fences once Shiki has loaded, the editor's theme has come and the fence's grammar is in. */
+let highlighter: CodeHighlighter | undefined;
+let editorTheme: EditorTheme | null = null;
+const colourCode = (code: string, lang: string) => highlighter?.highlight(code, lang) ?? "";
+let markup: Markup = createMarkup(settings, colourCode);
 let sides: SideInfo[] = [];
 let attachments: Attachment[] = [];
 let costs: Costs = {};
@@ -730,7 +736,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       sides = m.sides;
       attachments = m.attachments;
       costs = m.costs;
-      markup = createMarkup(settings);
+      markup = createMarkup(settings, colourCode);
       setBusy(m.busy);
       renderSidebar();
       renderAttachments();
@@ -799,6 +805,10 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       if (target) flashEntry(target);
       break;
     }
+    case "theme":
+      editorTheme = m.theme;
+      if (highlighter) recolour(highlighter);
+      break;
     case "working":
       working = m.label;
       renderBar();
@@ -815,6 +825,33 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       break;
   }
 });
+
+let redrawQueued = false;
+/**
+ * Draws the conversation again if it has a tagged fence, which may have been drawn
+ * plain: once a frame, however many grammars came in it.
+ */
+function redrawFences(): void {
+  if (redrawQueued) return;
+  redrawQueued = true;
+  requestAnimationFrame(() => {
+    redrawQueued = false;
+    if (log.querySelector("pre > code[class^='language-']")) renderAll();
+  });
+}
+
+function recolour(h: CodeHighlighter): void {
+  h.setTheme(editorTheme);
+  redrawFences();
+}
+
+void createCodeHighlighter(redrawFences).then(
+  (h) => {
+    highlighter = h;
+    recolour(h);
+  },
+  (err) => console.error("code highlighting failed to load", err),
+);
 
 renderBar();
 vscode.postMessage({ type: "ready" });

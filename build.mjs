@@ -1,6 +1,6 @@
 // Builds the extension host bundle (CommonJS, Node) and the webview bundle (browser).
 import * as esbuild from "esbuild";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 
 const watch = process.argv.includes("--watch");
 
@@ -18,7 +18,7 @@ const host = {
 };
 
 const page = {
-  entryPoints: { webview: "webview/main.ts", graph: "webview/graph.ts", sidebar: "webview/sidebar.ts" },
+  entryPoints: { graph: "webview/graph.ts", sidebar: "webview/sidebar.ts" },
   outdir: "dist",
   bundle: true,
   platform: "browser",
@@ -28,14 +28,26 @@ const page = {
   minify: !watch,
 };
 
+// The conversation panel's script is a module split into chunks, so a code fence's grammar
+// loads only when a fence first needs it.
+const conversation = {
+  ...page,
+  entryPoints: { webview: "webview/main.ts" },
+  format: "esm",
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
+};
+
+// Chunks are named by their hash, so old ones would pile up.
+await rm("dist/chunks", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
 await copyFile("webview/style.css", "dist/webview.css");
 await copyFile("webview/graph.css", "dist/graph.css");
 await copyFile("webview/sidebar.css", "dist/sidebar.css");
 if (watch) {
-  for (const options of [host, page]) await (await esbuild.context(options)).watch();
+  for (const options of [host, page, conversation]) await (await esbuild.context(options)).watch();
   console.log("watching");
 } else {
-  await Promise.all([esbuild.build(host), esbuild.build(page)]);
+  await Promise.all([esbuild.build(host), esbuild.build(page), esbuild.build(conversation)]);
   console.log("built dist/");
 }

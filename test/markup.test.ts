@@ -106,6 +106,18 @@ test("words in links and fences stay as they are", () => {
   assert.doesNotMatch(html, /ref-term/);
 });
 
+test("tagged fences go to the highlighter; untagged ones and refusals stay plain", () => {
+  const asked: string[] = [];
+  const coloured = createMarkup({ ticketUrl: "", ticketPrefixes: [] }, (code, lang) => {
+    asked.push(lang);
+    return lang === "ts" ? `<span style="color:red">${code}</span>` : "";
+  });
+  assert.match(coloured.render("```ts\nconst a\n```", snapshot), /<pre><code class="language-ts"><span style="color:red">const a\n<\/span>/);
+  assert.match(coloured.render("```nosuchlang\n<b>\n```", snapshot), /<code class="language-nosuchlang">&lt;b&gt;/);
+  assert.match(coloured.render("```\n<b>\n```", snapshot), /<pre><code>&lt;b&gt;/);
+  assert.deepEqual(asked, ["ts", "nosuchlang"]);
+});
+
 test("mermaid fences become diagram placeholders, and HTML is escaped", () => {
   const html = render("```mermaid\ngraph LR; A-->B\n```\n\n<script>x</script>");
   assert.match(html, /<div class="mermaid" data-src="graph LR; A--&#62;B\n">/);

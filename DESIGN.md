@@ -210,6 +210,27 @@ Gaps against Claude Code's own panel and CLI:
   paragraphs that showed. A list ends at the first line after a blank line that
   cannot be an item or an indent, which the line's first character tells, so a list
   shows before the sentence after it is finished.
+- Code fences take the editor's own colour theme. The extension finds the active
+  theme's file among the installed extensions (built-in themes are extensions too),
+  follows its includes and adds the user's `editor.tokenColorCustomizations`; the page
+  colours fences with Shiki, which reads a VS Code theme as it is and splits code with
+  the same TextMate grammars as the editor. So a fence looks as the same code does in
+  an editor tab, except for the semantic colouring some language servers add there.
+  Changing the theme or the customizations recolours the panels at once. A webview
+  cannot read the editor's token colours itself, which is why the file is read.
+- Which theme is active: the `workbench.colorTheme` setting, unless VS Code shows
+  another kind of theme (light, dark, high contrast) because it follows the OS; then
+  the preferred theme for that kind. If neither can be read, VS Code's default theme
+  for the kind.
+- Only a fence tagged with a language is coloured, in any language Shiki has, by
+  name or alias (`ts`, `sh`, `py`, ...). An untagged, `text` or unknown fence stays
+  plain: guessing the language colours output and prose as if they were code.
+- A grammar loads the first time a fence asks for it, not with the page: the fence
+  shows plain for that moment, then the conversation is drawn again. Bundling the
+  common grammars up front cost about 3 MB of script on every panel open; loaded
+  lazily, every language costs nothing until used. Highlight.js with colours picked from the theme was turned
+  down: its tokens differ from the editor's, so the same code would still look
+  different.
 
 **Open**
 - `@`: which references it completes beyond files, and what it inserts (a path, or a

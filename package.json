@@ -111,7 +111,8 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.318",
     "markdown-it": "^15.0.3",
-    "mermaid": "^12.3.0"
+    "mermaid": "^12.3.0",
+    "shiki": "^4.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

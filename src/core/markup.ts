@@ -4,7 +4,8 @@
 // what it means, so in its replies a term is marked only where it cites one.
 // Inline code holding exactly a retired word is that word mentioned as a word,
 // so it is marked as retired everywhere.
-// ```mermaid fences become diagrams.
+// ```mermaid fences become diagrams; other fences are coloured by the highlight
+// function the page passes in (src/core/highlight.ts).
 // Runs in the webview; kept free of DOM and VS Code so tests run in Node.
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
@@ -296,8 +297,20 @@ export interface Markup {
   render(text: string, snapshot: Snapshot, options?: RenderOptions): string;
 }
 
-export function createMarkup(settings: MarkupSettings): Markup {
-  const md = markdownit({ html: false, linkify: true, breaks: false });
+/**
+ * A fence's code as HTML, or "" to leave it plain (markdown-it then escapes it).
+ * Only a tagged fence is coloured: guessing a language for an untagged one colours
+ * prose and output as if they were code.
+ */
+export type Highlight = (code: string, lang: string) => string;
+
+export function createMarkup(settings: MarkupSettings, highlight?: Highlight): Markup {
+  const md = markdownit({
+    html: false,
+    linkify: true,
+    breaks: false,
+    highlight: (code, lang) => (lang && highlight ? highlight(code, lang) : ""),
+  });
   refsRule(md);
   md.renderer.rules.hitm_ref = (tokens, idx) => refHtml(tokens[idx].meta as unknown as RefMeta, settings);
   md.renderer.rules.hitm_code_ref = (tokens, idx) =>
