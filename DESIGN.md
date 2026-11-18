@@ -108,8 +108,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   **Decided** below).
 - The HITM activity bar container lists the open conversation's decisions, the
   project's terms and the tickets the conversation cites (see **Decided** below).
-- Later: replies shown as Claude writes them; an outline of the conversation;
-  opening an existing session, CLI ones included, at a message (see
+- Later: replies shown a finished paragraph at a time (see **Decided** below); an
+  outline of the conversation; opening an existing session, CLI ones included, at a
+  message (see
   [Index and navigation](#index-and-navigation)).
 
 Gaps against Claude Code's own panel and CLI:
@@ -196,6 +197,15 @@ Gaps against Claude Code's own panel and CLI:
   composer never sends it. Side discussions get them too, each from its own session.
   Claude Code decides when to offer one (not on the first turn, not in plan mode) and
   its `promptSuggestionEnabled` setting turns them off; the panel has no setting of its own.
+- A reply shows a paragraph at a time, each once it is finished, not word by word.
+  A paragraph shows when its blank line arrives; a code fence, table or list waits
+  until it is closed. Text on screen never changes and references resolve before it
+  shows, so the eye keeps its place and nothing invites watching. What this buys is
+  an early Stop: a long closing reply that goes wrong in its first paragraph no
+  longer has to be waited out. Word by word was turned down because markdown reflows
+  as it arrives, references such as `[[D` show half-made, and moving text pulls the
+  eye whether or not the user would act on it; the thinking row and the spinner
+  already say the session is alive.
 
 **Open**
 - `@`: which references it completes beyond files, and what it inserts (a path, or a
