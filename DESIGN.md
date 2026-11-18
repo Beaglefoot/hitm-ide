@@ -121,6 +121,10 @@ Gaps against Claude Code's own panel and CLI:
   first line of the command, cut at 160 characters, and never the output. A command
   should expand to its full text, Claude's description of it, and its output, so the
   user can review what ran.
+- **Copying a message or a reply.** There is no copy button: the only way is to
+  select the text and press Cmd+C (Ctrl+C on Windows and Linux). Selecting a long
+  reply by hand is slow and picks up the rendered text, not the Markdown Claude
+  wrote. Copy buttons on messages, replies and code fences (see **Decided** below).
 
 **Decided**
 - An open decision's hover card has **Agree**, which records the recommendation as
@@ -239,12 +243,19 @@ Gaps against Claude Code's own panel and CLI:
   lazily, every language costs nothing until used. Highlight.js with colours picked from the theme was turned
   down: its tokens differ from the editor's, so the same code would still look
   different.
+- Copy buttons are always shown, not only on hover, so the user does not have to
+  hunt for them. Each of the user's messages has one that copies it as typed. Each of
+  Claude's replies has two: one copies the Markdown Claude wrote, references such as
+  `[[D3]]` as typed, for pasting where Markdown renders; the other copies the plain
+  text the panel shows, for pasting where it does not. Each code fence has its own
+  button that copies only the code, without the fence lines.
 
 **Open**
 - `@`: which references it completes beyond files, and what it inserts (a path, or a
   `[[…]]` reference).
 - Commands: only Bash, or every tool call (edits as diffs, reads, searches)? Output
   kept in history, or only for the current session?
+- Copy: do side discussions get the same buttons?
 
 ## Side discussions
 

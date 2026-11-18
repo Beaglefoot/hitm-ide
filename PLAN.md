@@ -34,6 +34,7 @@ never reused, even when its item is dropped.
 - [x] P63: Code fences tagged with a language are coloured with the editor's own colour theme
 - [x] P64: Your messages show as a band across the full width of the panel, as in Claude Code
 - [x] P65: Ctrl+C stops Claude while it works, Esc too from the composer; a selection still copies
+- [ ] P66: Copy buttons: your messages; replies as Markdown or plain text; code fences ([panel](DESIGN.md#conversation-panel))
 
 ## [Side discussions](DESIGN.md#side-discussions)
 
