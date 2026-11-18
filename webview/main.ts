@@ -222,6 +222,31 @@ function append(entry: Entry): void {
   if (stick) log.scrollTop = log.scrollHeight;
 }
 
+/**
+ * Shows an entry that came again with more text: a reply that grew a finished
+ * paragraph. What already shows stays as it is, so the eye keeps its place and an
+ * open hover card or selection survives; only the new paragraphs are added.
+ */
+function grow(before: Entry, entry: Entry): void {
+  let el = Array.from(log.querySelectorAll<HTMLElement>("article.entry")).find((x) => x.dataset.id === entry.id);
+  if (!el) return;
+  const stick = nearBottom();
+  if (entry.kind === "assistant" && entry.text.startsWith(before.text)) {
+    const added = document.createElement("div");
+    added.innerHTML = markup.render(entry.text.slice(before.text.length), snapshot);
+    // Before a side discussion's chip, if one is anchored to the paragraphs already shown.
+    const chip = el.querySelector(":scope > .side-chip, :scope > .side-merged");
+    for (const node of Array.from(added.childNodes)) el.insertBefore(node, chip);
+  } else {
+    const fresh = entryElement(entry);
+    el.replaceWith(fresh);
+    el = fresh;
+  }
+  linkFiles(el);
+  void drawDiagrams(el);
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+
 /** The row at the end of the conversation, where the reply will appear, while Claude thinks. */
 const thinkingRow = document.createElement("div");
 thinkingRow.className = "thinking";
@@ -713,12 +738,20 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       setActivity(m.activity);
       log.scrollTop = log.scrollHeight;
       break;
-    case "entry":
+    case "entry": {
+      const at = entries.findIndex((e) => e.id === m.entry.id);
+      if (at >= 0) {
+        const before = entries[at];
+        entries[at] = m.entry;
+        grow(before, m.entry);
+        break;
+      }
       if (!entries.length) log.replaceChildren();
       entries.push(m.entry);
       append(m.entry);
       if (isSide()) renderSidebar();
       break;
+    }
     case "snapshot":
       snapshot = m.snapshot;
       renderBar();

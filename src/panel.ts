@@ -14,7 +14,7 @@ import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
 import { findTickets } from "./core/markup.ts";
 import { KEY, quoteAround } from "./core/tickets.ts";
-import { numbered, numberMessages, type Saved } from "./core/history.ts";
+import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
 import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
@@ -341,12 +341,15 @@ export class ConversationPanel {
   }
 
   private addEntry(entry: Entry): Entry {
-    if (numbered(entry)) {
-      entry.n = this.saved.next ?? 1;
-      this.saved.next = entry.n + 1;
+    // A reply growing a paragraph at a time comes again under its id.
+    if (!replaceEntry(this.saved.entries, entry)) {
+      if (numbered(entry)) {
+        entry.n = this.saved.next ?? 1;
+        this.saved.next = entry.n + 1;
+      }
+      this.saved.entries.push(entry);
+      if (this.saved.entries.length > MAX_ENTRIES) this.saved.entries.splice(0, this.saved.entries.length - MAX_ENTRIES);
     }
-    this.saved.entries.push(entry);
-    if (this.saved.entries.length > MAX_ENTRIES) this.saved.entries.splice(0, this.saved.entries.length - MAX_ENTRIES);
     void this.save();
     this.post({ type: "entry", entry });
     this.citeTickets(entry, this.saved.sessionId);

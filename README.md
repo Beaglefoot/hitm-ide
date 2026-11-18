@@ -96,6 +96,9 @@ starts a fresh session with its own ledger.
   streaming-input mode. It loads your user, project and local settings, so CLAUDE.md,
   hooks, skills, `dec` and `terms` work as in the CLI. The session id is chosen up
   front, so the ledger's location is known before the first reply.
+- `src/core/stream.ts` turns the SDK's text deltas into finished paragraphs, so a
+  reply grows a paragraph at a time under one entry id; the page adds only the new
+  paragraphs, and the panels save the reply as it grows.
 - `src/core/activity.ts` tracks what a session has going on (thinking, tool calls,
   background tasks) for the thinking row and the activity spinner.
 - `src/core/prompt.ts` is appended to Claude Code's system prompt and teaches the

@@ -33,3 +33,16 @@ export function numberMessages(saved: Saved): void {
   }
   saved.next = next;
 }
+
+/**
+ * Puts entry in place of the one with its id, such as a reply that grew another
+ * paragraph. False when there is none, so the entry is new.
+ */
+export function replaceEntry(entries: Entry[], entry: Entry): boolean {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].id !== entry.id) continue;
+    entries[i] = entry;
+    return true;
+  }
+  return false;
+}

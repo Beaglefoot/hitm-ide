@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Activity, Entry } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
 import { MARKUP_PROMPT } from "./prompt.ts";
+import { ReplyStream } from "./stream.ts";
 
 export interface SessionOptions {
   cwd: string;
@@ -31,6 +32,10 @@ export interface ContextUsage {
 }
 
 export interface SessionEvents {
+  /**
+   * An entry to show. One whose id came before replaces it: a reply grows a
+   * finished paragraph at a time, and its full text comes last under the same id.
+   */
   entry(entry: Entry): void;
   busy(busy: boolean): void;
   /** What the session has going on changed; see {@link Activities}. */
@@ -134,6 +139,7 @@ export class ClaudeSession {
   private lastReply?: string;
   private busyNow = false;
   private readonly activities = new Activities();
+  private readonly stream = new ReplyStream();
   /** MCP calls waiting for their result, by tool_use id. */
   private readonly mcpCalls = new Map<string, { tool: string; input: Record<string, unknown> }>();
   private readonly options: SessionOptions;
@@ -213,6 +219,8 @@ export class ClaudeSession {
       canUseTool: o.canUseTool,
       // Off on the first turn, in plan mode, and when settings.json has promptSuggestionEnabled: false.
       promptSuggestions: true,
+      // Text deltas, so a reply shows a finished paragraph at a time.
+      includePartialMessages: true,
       ...(o.disallowedTools ? { disallowedTools: o.disallowedTools } : {}),
       ...(o.hooks ? { hooks: o.hooks } : {}),
       ...(this.started ? { resume: this.sessionId } : { sessionId: this.sessionId }),
@@ -236,6 +244,7 @@ export class ClaudeSession {
         this.query = undefined;
       }
       this.busyNow = false;
+      this.stream.reset();
       this.on.busy(false);
       if (this.activities.clear()) this.on.activity(this.activities.list());
     }
@@ -251,6 +260,12 @@ export class ClaudeSession {
       }
       return;
     }
+    if (m.type === "stream_event") {
+      if (m.parent_tool_use_id) return;
+      const shown = this.stream.event(m);
+      if (shown) this.on.entry({ id: shown.id, kind: "assistant", text: shown.text });
+      return;
+    }
     if (m.type === "prompt_suggestion") {
       this.on.suggestion(m.suggestion);
       return;
@@ -261,7 +276,7 @@ export class ClaudeSession {
       this.lastReply = m.uuid;
       for (const block of m.message.content) {
         if (block.type === "text" && block.text.trim()) {
-          this.on.entry({ id: randomUUID(), kind: "assistant", text: block.text });
+          this.on.entry({ id: this.stream.idFor(block.text), kind: "assistant", text: block.text });
         } else if (block.type === "tool_use") {
           const input = (block.input ?? {}) as Record<string, unknown>;
           this.on.entry({ id: block.id, kind: "tool", tool: block.name, text: toolSummary(block.name, input) });
@@ -284,6 +299,7 @@ export class ClaudeSession {
       return;
     }
     if (m.type === "result") {
+      this.stream.reset();
       this.lastDone = this.lastReply;
       this.busyNow = false;
       if (m.subtype !== "success") {

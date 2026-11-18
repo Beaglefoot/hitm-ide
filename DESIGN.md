@@ -108,10 +108,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   **Decided** below).
 - The HITM activity bar container lists the open conversation's decisions, the
   project's terms and the tickets the conversation cites (see **Decided** below).
-- Later: replies shown a finished paragraph at a time (see **Decided** below); an
-  outline of the conversation; opening an existing session, CLI ones included, at a
-  message (see
-  [Index and navigation](#index-and-navigation)).
+- Replies show a finished paragraph at a time (see **Decided** below).
+- Later: an outline of the conversation; opening an existing session, CLI ones
+  included, at a message (see [Index and navigation](#index-and-navigation)).
 
 Gaps against Claude Code's own panel and CLI:
 
@@ -206,6 +205,11 @@ Gaps against Claude Code's own panel and CLI:
   as it arrives, references such as `[[D` show half-made, and moving text pulls the
   eye whether or not the user would act on it; the thinking row and the spinner
   already say the session is alive.
+- While a reply is still being written, the thinking row stays under the paragraphs
+  shown so far: more is coming. A reply stopped part way keeps, in history too, the
+  paragraphs that showed. A list ends at the first line after a blank line that
+  cannot be an item or an indent, which the line's first character tells, so a list
+  shows before the sentence after it is finished.
 
 **Open**
 - `@`: which references it completes beyond files, and what it inserts (a path, or a

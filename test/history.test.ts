@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { numberMessages, type Saved } from "../src/core/history.ts";
+import { numberMessages, replaceEntry, type Saved } from "../src/core/history.ts";
 import type { Entry } from "../src/core/types.ts";
 
 const entry = (kind: Entry["kind"], n?: number): Entry => ({ id: `${kind}${n ?? ""}`, kind, text: "x", n });
@@ -25,4 +25,12 @@ test("numbered history is left as it is", () => {
   numberMessages(s);
   assert.equal(numbers(s), "user:1 assistant:- user:2");
   assert.equal(s.next, 3);
+});
+
+test("an entry that comes again takes its old place; a new one does not", () => {
+  const entries: Entry[] = [entry("user", 1), { id: "r", kind: "assistant", text: "One." }, entry("tool")];
+  assert.equal(replaceEntry(entries, { id: "r", kind: "assistant", text: "One.\n\nTwo." }), true);
+  assert.deepEqual(entries.map((e) => e.text), ["x", "One.\n\nTwo.", "x"]);
+  assert.equal(replaceEntry(entries, { id: "new", kind: "assistant", text: "y" }), false);
+  assert.equal(entries.length, 3);
 });

@@ -9,6 +9,7 @@ import { toolSummary } from "./core/activity.ts";
 import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
 import type { Activity, Costs, Entry, FromWebview, Snapshot, ToWebview, View } from "./core/types.ts";
+import { replaceEntry } from "./core/history.ts";
 import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -158,8 +159,10 @@ export class SidePanel {
   }
 
   private addEntry(entry: Entry): void {
-    this.side.entries.push(entry);
-    if (this.side.entries.length > MAX_ENTRIES) this.side.entries.splice(0, this.side.entries.length - MAX_ENTRIES);
+    if (!replaceEntry(this.side.entries, entry)) {
+      this.side.entries.push(entry);
+      if (this.side.entries.length > MAX_ENTRIES) this.side.entries.splice(0, this.side.entries.length - MAX_ENTRIES);
+    }
     this.main.sideChanged();
     this.post({ type: "entry", entry });
     this.postCosts();
