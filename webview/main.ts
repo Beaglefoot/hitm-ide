@@ -18,7 +18,8 @@ import { Hover, HOVER_DELAY } from "./hover.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
 import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
 import type {
-  Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, TicketCard, ToWebview, View,
+  Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, TicketCard, ToolDetail, ToWebview,
+  View,
 } from "../src/core/types.ts";
 
 interface PageState {
@@ -90,6 +91,10 @@ let busy = false;
 /** What the session has going on, for the activity spinner. */
 let activity: Activity[] = [];
 let thinking = false;
+/** Tool calls in full, as the extension sent them for expanded rows; null when it had none. */
+const toolDetails = new Map<string, ToolDetail | null>();
+/** The rows the user expanded, kept open when the conversation is drawn again. */
+const openTools = new Set<string>();
 
 const isSide = () => view.kind === "side";
 const thisSide = () => (view.kind === "side" ? view.side : undefined);
@@ -186,7 +191,16 @@ function entryElement(entry: Entry): HTMLElement {
   el.dataset.id = entry.id;
   if (entry.n !== undefined) el.id = `m${entry.n}`;
   if (entry.kind === "tool") {
-    el.innerHTML = `<span class="tool-name">${escapeHtml(entry.tool ?? "tool")}</span> <code>${escapeHtml(entry.text)}</code>`;
+    if (entry.failed) el.classList.add("failed");
+    const d = document.createElement("details");
+    d.className = "tool-call";
+    d.dataset.id = entry.id;
+    d.open = openTools.has(entry.id);
+    d.innerHTML =
+      `<summary${entry.failed ? ` title="Failed"` : ""}><span class="tool-name">${escapeHtml(entry.tool ?? "tool")}</span> ` +
+      `<code>${escapeHtml(entry.text)}</code></summary><div class="tool-detail"></div>`;
+    if (d.open) fillToolCall(d);
+    el.append(d);
   } else if (entry.kind === "command") {
     el.innerHTML = `<code class="command-line">${escapeHtml(entry.text)}</code>`;
     if (entry.output) {
@@ -238,6 +252,58 @@ function entryElement(entry: Entry): HTMLElement {
   }
   return el;
 }
+
+/** A fence of the given language around code, longer than any run of backticks in it. */
+function fence(code: string, lang: string): string {
+  const ticks = "`".repeat(Math.max(3, ...Array.from(code.matchAll(/`+/g), (m) => m[0].length + 1)));
+  return `${ticks}${lang}\n${code}\n${ticks}`;
+}
+
+const note = (text: string) => `<p class="tool-note">${escapeHtml(text)}</p>`;
+
+/** What an expanded tool row shows: the command and its description, or the input, then the output. */
+function toolDetailHtml(d: ToolDetail | null | undefined): string {
+  if (d === undefined) return note("Loading…");
+  if (d === null) return note("Claude Code's transcript no longer has this call.");
+  let html = "";
+  if (d.command !== undefined) {
+    if (d.description) html += `<p class="tool-description">${escapeHtml(d.description)}</p>`;
+    html += markup.render(fence(d.command, "sh"), snapshot);
+  } else if (d.input) html += `<pre class="tool-input">${escapeHtml(d.input)}</pre>`;
+  if (d.running) return html + note(d.background ? "Starting in the background…" : "Still running: the output shows once it finishes.");
+  if (d.unfinished) return html + note("The transcript has no result for this call: it was stopped, or it is running in another process.");
+  if (d.background) html += note("Runs in the background. Below is what Claude Code said on starting it; Claude reads the output from there.");
+  if (d.failed) html += note("Failed:");
+  html += d.output?.trim() ? `<pre class="tool-output">${escapeHtml(d.output.replace(/\n+$/, ""))}</pre>` : note("No output.");
+  return html;
+}
+
+/** Fills an expanded tool row, asking the extension for the call the first time. */
+function fillToolCall(d: HTMLDetailsElement): void {
+  const id = d.dataset.id ?? "";
+  const body = d.querySelector<HTMLElement>(".tool-detail");
+  if (!body) return;
+  if (!toolDetails.has(id)) vscode.postMessage({ type: "toolCall", id });
+  body.innerHTML = toolDetailHtml(toolDetails.get(id));
+}
+
+/** The expanded rows showing this call, in the conversation and in merged side discussions. */
+const openRows = (id: string) =>
+  Array.from(log.querySelectorAll<HTMLDetailsElement>("details.tool-call[open]")).filter((d) => d.dataset.id === id);
+
+log.addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target as HTMLElement;
+    if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("tool-call")) return;
+    const id = d.dataset.id ?? "";
+    if (d.open) {
+      openTools.add(id);
+      fillToolCall(d);
+    } else openTools.delete(id);
+  },
+  true,
+);
 
 function nearBottom(): boolean {
   return log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -293,6 +359,12 @@ function placeThinking(): void {
 function setActivity(list: Activity[]): void {
   const stick = nearBottom();
   activity = list;
+  // A call that was still running when its row was expanded has finished: ask again for its output.
+  for (const [id, d] of toolDetails) {
+    if (!d?.running || list.some((a) => a.id === id)) continue;
+    toolDetails.delete(id);
+    for (const row of openRows(id)) fillToolCall(row);
+  }
   thinking = list.some((a) => a.kind === "thinking");
   placeThinking();
   if (stick) log.scrollTop = log.scrollHeight;
@@ -1054,6 +1126,11 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       renderBar();
       renderSidebar();
       break;
+    case "toolCall": {
+      toolDetails.set(m.id, m.detail);
+      for (const row of openRows(m.id)) fillToolCall(row);
+      break;
+    }
     case "clear":
       setSuggestion("");
       entries = [];

@@ -80,6 +80,8 @@ export interface Entry {
   text: string;
   /** Tool name, for kind "tool". */
   tool?: string;
+  /** A tool call that returned an error, for kind "tool". */
+  failed?: boolean;
   /** What a slash command printed, for kind "command" run by the panel. */
   output?: string;
   /** Message number (M1, M2, ...), for the user's messages. */
@@ -93,6 +95,24 @@ export interface Entry {
    * the CLI: references come in plain forms (dec 3, D3, T6) and terms are not cited.
    */
   unmarked?: boolean;
+}
+
+/** A tool call in full, for the row that expands under it. */
+export interface ToolDetail {
+  tool: string;
+  /** Bash: the command, Claude's description of it, and whether it runs in the background. */
+  command?: string;
+  description?: string;
+  background?: boolean;
+  /** Any other tool: its input as plain text. */
+  input?: string;
+  /** What the tool returned, once it has. */
+  output?: string;
+  failed?: boolean;
+  /** No result yet, in a session running in this window. */
+  running?: boolean;
+  /** No result in the transcript: the call was stopped, or runs in another process. */
+  unfinished?: boolean;
 }
 
 /** Something a session has going on, counted by the activity spinner and listed in its hover card. */
@@ -185,7 +205,9 @@ export type ToWebview =
   /** The skills and commands `/` completes. */
   | { type: "commands"; commands: CommandInfo[] }
   /** Files and folders matching what the composer asked for with `@`; id is the request's. */
-  | { type: "fileCompletions"; id: number; items: Completion[] };
+  | { type: "fileCompletions"; id: number; items: Completion[] }
+  /** A tool call in full, as the page asked; null when neither the session nor a transcript has it. */
+  | { type: "toolCall"; id: string; detail: ToolDetail | null };
 
 /** To the sidebar page: the open conversation's lists; open is false when no conversation is open. */
 export type ToSidebar = {
@@ -283,4 +305,6 @@ export type FromWebview =
   /** Make the session open read-only the main conversation. */
   | { type: "continue" }
   | { type: "editAttachment"; sideId: number; text: string }
-  | { type: "dropAttachment"; sideId: number };
+  | { type: "dropAttachment"; sideId: number }
+  /** A tool call in full, for its row expanded. */
+  | { type: "toolCall"; id: string };

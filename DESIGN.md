@@ -133,13 +133,13 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   [Index and navigation](#index-and-navigation)).
 - In the composer, `@` completes files, folders and references, and `/` skills and
   commands (see **Decided** below).
+- A tool call's row expands to the whole call and what it returned, for review (see
+  **Decided** below).
 
 Gaps against Claude Code's own panel and CLI:
 
-- **Reviewing commands.** A tool call shows as one line: `toolSummary()` keeps the
-  first line of the command, cut at 160 characters, and never the output. A command
-  should expand to its full text, Claude's description of it, and its output, so the
-  user can review what ran.
+- **Reviewing edits.** An edit or a write expands to its input as plain text, the
+  old and new strings one after the other, where Claude Code shows a diff.
 - **Copying a message or a reply.** There is no copy button: the only way is to
   select the text and press Cmd+C (Ctrl+C on Windows and Linux). Selecting a long
   reply by hand is slow and picks up the rendered text, not the Markdown Claude
@@ -273,6 +273,23 @@ Gaps against Claude Code's own panel and CLI:
   `[[D3]]` as typed, for pasting where Markdown renders; the other copies the plain
   text the panel shows, for pasting where it does not. Each code fence has its own
   button that copies only the code, without the fence lines.
+- A tool call shows as one line, the command's first line (or the file, the pattern),
+  and expands to the whole call when clicked. A Bash call shows Claude's description
+  of it, the command coloured as shell, and its output; any other tool its input as
+  plain text, a field a line, and what it returned. A call that returned an error has
+  its row in red, so a failure shows without expanding.
+- The output shows once the call has finished, not as it is printed, for the reason
+  replies show a paragraph at a time. A row expanded while its command runs says so,
+  and fills in when it ends. A background command shows what Claude Code said on
+  starting it, and says it runs in the background.
+- The whole output shows, in a box that scrolls past about 20 lines: no "show more"
+  step. Colour codes are taken out.
+- The panel's history keeps only the one line and whether the call failed. The rest
+  is read when a row is expanded: from the running session, which keeps its last 200
+  calls in full, else from Claude Code's transcript of the session (a side
+  discussion's own, for its calls). So history stays small, and sessions opened
+  read-only, CLI ones included, expand the same way. A transcript Claude Code has
+  cleaned up leaves the row with its one line.
 - `/` as the first word of a message lists the skills and commands Claude Code offers
   in the folder, with the panel's own `/dec` and `/terms` added if their skills are
   missing; each row has the argument hint and the description. The list comes from a
@@ -312,8 +329,6 @@ Gaps against Claude Code's own panel and CLI:
   were turned down: an editable rich-text box would mean redoing all of that.
 
 **Open**
-- Commands: only Bash, or every tool call (edits as diffs, reads, searches)? Output
-  kept in history, or only for the current session?
 - Copy: do side discussions get the same buttons?
 
 ## Outline

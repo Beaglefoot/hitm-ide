@@ -26,6 +26,9 @@ tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 `/terms scan` go to Claude with the skill's instructions. Other slash commands go to
 Claude as typed.
 
+A tool call shows as one line, red if it failed. Click it to see the whole call and
+what it returned: for a command, Claude's description, the command and its output.
+
 In the message box, `/` at the start lists skills and commands, and `@` lists
 files, folders, decisions, terms, tickets, messages and side discussions. A file goes
 in as `@path`, which Claude Code reads as the file itself, as in the CLI; anything
@@ -111,8 +114,7 @@ discussions are left out; they open from their main conversation.
 
 - The main conversation opens in its panel. Any other session opens read-only beside
   it: the panel's own history when it kept one, otherwise the session's transcript
-  (your messages, Claude's replies, a line per tool call; no thinking or tool
-  output). Its decisions come from its own ledger. Claude in the CLI writes `dec 3`,
+  (your messages, Claude's replies, a line per tool call; no thinking). Its decisions come from its own ledger. Claude in the CLI writes `dec 3`,
   `D3` and `T6` rather than `[[D3]]`, and cites no terms, so those forms get hover
   cards too, and terms are found by spelling. Answering a decision from its card
   answers it in that session's ledger.
@@ -165,6 +167,9 @@ starts a fresh session with its own ledger.
 - `src/core/side.ts` holds what side discussions send: the first message, the handoff
   digest, transcripts for Bring back and Merge, token estimates, and the `dec` rewrite.
 - `src/sidePanel.ts` is a side discussion's panel and its read-only session.
+- `src/core/toolCall.ts` finds a tool call in full, with its result, in a transcript;
+  `src/toolCalls.ts` answers the page when a row is expanded, from the running
+  session's recent calls (`ClaudeSession.toolCall()`) or from the transcripts.
 - `src/core/transcript.ts` turns a session's transcript, as the Agent SDK reads it
   back, into the panel's entries, and maps each message to the entry that shows it.
 - `src/sessions.ts` is **Open session**: the picker, the read-only panel, Continue, and

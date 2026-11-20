@@ -4,10 +4,11 @@
 
 import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
-import type { Activity, Entry } from "./types.ts";
+import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
 import { MARKUP_PROMPT } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
+import { describeCall, resultText, withResult } from "./toolCall.ts";
 
 export interface SessionOptions {
   cwd: string;
@@ -53,15 +54,6 @@ export interface ToolResult {
   tool: string;
   input: Record<string, unknown>;
   text: string;
-}
-
-/** The text of a tool_result block's content: a string, or text parts. */
-export function resultText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((p) => (p && typeof p === "object" && (p as { type?: unknown }).type === "text" ? String((p as { text?: unknown }).text ?? "") : ""))
-    .join("\n");
 }
 
 /** An async queue the SDK reads user messages from. */
@@ -145,6 +137,9 @@ export async function ask(prompt: string, cwd: string, model?: string): Promise<
   return parts.join("\n").trim();
 }
 
+/** How many recent tool calls a session keeps in full; older ones are read from the transcript. */
+const MAX_CALLS = 200;
+
 export class ClaudeSession {
   private query?: Query;
   private inbox?: Inbox;
@@ -158,6 +153,11 @@ export class ClaudeSession {
   private readonly stream = new ReplyStream();
   /** MCP calls waiting for their result, by tool_use id. */
   private readonly mcpCalls = new Map<string, { tool: string; input: Record<string, unknown> }>();
+  /**
+   * This process's recent tool calls in full, by tool_use id, for the row that
+   * expands under each: the transcript may not have the result written yet.
+   */
+  private readonly calls = new Map<string, { entry: Entry; detail: ToolDetail }>();
   private readonly options: SessionOptions;
   private readonly on: SessionEvents;
 
@@ -170,6 +170,11 @@ export class ClaudeSession {
 
   get id() {
     return this.sessionId;
+  }
+
+  /** A recent tool call of this session in full, with its result once it came. */
+  toolCall(id: string): ToolDetail | undefined {
+    return this.calls.get(id)?.detail;
   }
 
   get hasTranscript() {
@@ -296,18 +301,27 @@ export class ClaudeSession {
           this.on.entry({ id: this.stream.idFor(block.text), kind: "assistant", text: block.text });
         } else if (block.type === "tool_use") {
           const input = (block.input ?? {}) as Record<string, unknown>;
-          this.on.entry({ id: block.id, kind: "tool", tool: block.name, text: toolSummary(block.name, input) });
+          const entry: Entry = { id: block.id, kind: "tool", tool: block.name, text: toolSummary(block.name, input) };
+          this.calls.set(block.id, { entry, detail: describeCall(block.name, input) });
+          if (this.calls.size > MAX_CALLS) this.calls.delete(this.calls.keys().next().value!);
+          this.on.entry(entry);
           if (block.name.startsWith("mcp__") && this.on.toolResult) this.mcpCalls.set(block.id, { tool: block.name, input });
         }
       }
       if (m.error) this.on.entry({ id: randomUUID(), kind: "error", text: `Claude: ${m.error}` });
       return;
     }
-    if (m.type === "user" && !m.parent_tool_use_id && this.mcpCalls.size) {
+    if (m.type === "user" && !m.parent_tool_use_id) {
       const content = m.message.content;
       if (!Array.isArray(content)) return;
       for (const block of content) {
         if (block.type !== "tool_result") continue;
+        const kept = this.calls.get(block.tool_use_id);
+        if (kept) {
+          kept.detail = withResult(kept.detail, block.content, block.is_error);
+          // The row turns red: the entry comes again, marked.
+          if (block.is_error) this.on.entry((kept.entry = { ...kept.entry, failed: true }));
+        }
         const call = this.mcpCalls.get(block.tool_use_id);
         if (!call) continue;
         this.mcpCalls.delete(block.tool_use_id);

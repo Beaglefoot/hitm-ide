@@ -120,9 +120,24 @@ body {
 .entry.tool {
   color: var(--muted);
   font-size: 12px;
+}
+.entry.tool summary {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+}
+.entry.tool.failed summary { color: var(--vscode-errorForeground, #f48771); }
+.tool-detail { margin: 6px 0 2px 14px; color: var(--vscode-foreground); }
+.tool-detail pre { margin: 6px 0; }
+.tool-description { margin: 0 0 4px; }
+.tool-note { margin: 4px 0; color: var(--muted); }
+/* About 20 lines, then the box scrolls. */
+.tool-output, .tool-input {
+  max-height: calc(20 * 1.4em);
+  overflow: auto;
+  white-space: pre;
+  line-height: 1.4;
 }
 .entry.command .command-line { font-weight: 600; }
 .entry.command pre { margin: 6px 0 0; overflow-x: auto; }

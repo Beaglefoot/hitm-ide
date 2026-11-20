@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { toolSummary } from "./core/activity.ts";
+import { toolCall } from "./toolCalls.ts";
 import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
 import type { Activity, Costs, Entry, FromWebview, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
@@ -230,6 +231,9 @@ export class SidePanel {
         return;
       case "ticketGraph":
         this.main.showTicketGraph(m.key);
+        return;
+      case "toolCall":
+        this.post({ type: "toolCall", id: m.id, detail: await toolCall(m.id, this.main.cwd, [this.side.sessionId], [this.session]) });
         return;
       case "bringBack":
         await this.bringBack();

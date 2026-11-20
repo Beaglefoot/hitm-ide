@@ -17,6 +17,7 @@ import { Conversations } from "./conversations.ts";
 import { activated, closed, listedChanged, type Listed } from "./listed.ts";
 import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
+import { toolCall } from "./toolCalls.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -303,6 +304,9 @@ class SessionView implements Listed {
         return;
       case "ticketGraph":
         showTicketGraph(context, m.key);
+        return;
+      case "toolCall":
+        this.post({ type: "toolCall", id: m.id, detail: await toolCall(m.id, this.cwd, this.sessions) });
         return;
     }
   }

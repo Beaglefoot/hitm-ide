@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { toolSummary } from "./core/activity.ts";
+import { toolCall } from "./toolCalls.ts";
 import { ask, ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
@@ -648,6 +649,9 @@ export class ConversationPanel implements Listed {
         }
         return;
       }
+      case "toolCall":
+        this.post({ type: "toolCall", id: m.id, detail: await toolCall(m.id, this.cwd, this.sessions, [this.session]) });
+        return;
       case "dropAttachment":
         this.saved.attachments = (this.saved.attachments ?? []).filter((a) => !(a.sideId === m.sideId && a.kind === "summary"));
         void this.save();

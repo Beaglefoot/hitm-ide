@@ -1,9 +1,11 @@
 // Turns a Claude Code transcript, as the Agent SDK reads it back, into the entries
 // the panel shows. For sessions the panel has no history of, such as ones run in
 // the CLI: what the user typed, Claude's replies, and a line per tool call.
-// Thinking, tool output and subagents' messages stay out.
+// Thinking, tool output and subagents' messages stay out; a tool call's output is
+// read from the transcript again when its row is expanded.
 
 import { toolSummary } from "./activity.ts";
+import { failedCalls } from "./toolCall.ts";
 import type { Entry } from "./types.ts";
 
 /** The fields of the SDK's SessionMessage this reads; the rest of a transcript line comes along untyped. */
@@ -83,6 +85,8 @@ export function transcriptEntries(messages: TranscriptMessage[]): Transcript {
     const at = last();
     if (at) anchors.set(m.uuid, at.id);
   }
+  const failed = failedCalls(messages);
+  for (const e of entries) if (e.kind === "tool" && failed.has(e.id)) e.failed = true;
   return { entries, next, anchors };
 
   function userEntry(m: TranscriptMessage, content: unknown): void {
