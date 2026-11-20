@@ -76,11 +76,13 @@ export function unmentionedTickets(records: Map<string, TicketRecord>, cited: st
 
 /**
  * Where Claude raised a decision: the first reply that cites it, else the `dec add`
- * call that recorded it. Undefined when neither is in the panel's history.
+ * call that recorded it. Undefined when neither is in the panel's history. A reply
+ * written without the markup instructions cites it plainly: `D3`, `dec 3`.
  */
 export function whereRaised(entries: Entry[], d: Decision): string | undefined {
   const cite = new RegExp(String.raw`\[\[\s*(?:D|#)${d.id}\s*\]\]`, "i");
-  const reply = entries.find((e) => e.kind === "assistant" && cite.test(e.text));
+  const plain = new RegExp(String.raw`(?<![\w/-])(?:D|/?dec\s+)${d.id}(?!\d)`);
+  const reply = entries.find((e) => e.kind === "assistant" && (cite.test(e.text) || (e.unmarked === true && plain.test(e.text))));
   if (reply) return reply.id;
   const start = d.text.slice(0, 40);
   return entries.find((e) => e.kind === "tool" && /\bdec\b.*\badd\b/.test(e.text) && e.text.includes(start))?.id;

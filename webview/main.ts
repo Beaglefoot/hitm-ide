@@ -85,9 +85,15 @@ let thinking = false;
 
 const isSide = () => view.kind === "side";
 const thisSide = () => (view.kind === "side" ? view.side : undefined);
+/** A session opened read-only from the picker. */
+const thisSession = () => (view.kind === "session" ? view.session : undefined);
 
 function saveState(): void {
-  vscode.setState({ draft: input.value, ...(thisSide() ? { sideId: thisSide()!.id } : {}) });
+  vscode.setState({
+    draft: input.value,
+    ...(thisSide() ? { sideId: thisSide()!.id } : {}),
+    ...(thisSession() ? { sessionId: thisSession()!.id } : {}),
+  });
 }
 
 /** Names the extension has checked: the path to open, or null when there is no such file. */
@@ -183,7 +189,8 @@ function entryElement(entry: Entry): HTMLElement {
   } else if (entry.kind === "error" || entry.kind === "status") {
     el.textContent = entry.text;
   } else {
-    el.innerHTML = markup.render(entry.text, snapshot, { spelling: entry.kind === "user" });
+    // Claude cites terms only where it had the markup instructions; elsewhere they are found by spelling.
+    el.innerHTML = markup.render(entry.text, snapshot, { spelling: entry.kind === "user" || entry.unmarked, plain: entry.unmarked });
   }
   if (entry.n !== undefined) {
     const badge = document.createElement("button");
@@ -293,7 +300,9 @@ function renderAll(): void {
   if (!entries.length) {
     log.innerHTML = isSide()
       ? `<p class="empty">Ask about the passage above. The main discussion does not see this one unless you bring it back.</p>`
-      : `<p class="empty">Ask Claude something. References like [[T1]] and [[D3]] in replies get hover cards. Select text in a reply to discuss it on the side.</p>`;
+      : thisSession()
+        ? `<p class="empty">This session has no messages to show.</p>`
+        : `<p class="empty">Ask Claude something. References like [[T1]] and [[D3]] in replies get hover cards. Select text in a reply to discuss it on the side.</p>`;
   }
   placeThinking();
   log.scrollTop = stick ? log.scrollHeight : top;
@@ -368,13 +377,17 @@ function renderBar(): void {
   const session = snapshot.sessionId ? snapshot.sessionId.slice(0, 8) : "new";
   const folder = (snapshot.project ?? "").split("/").filter(Boolean).pop() ?? "";
   const side = thisSide();
-  barInfo.innerHTML =
-    (side
-      ? `<span class="project">S${side.id} · side discussion · read-only · ${side.mode}</span>`
+  const opened = thisSession();
+  const where = side
+    ? `<span class="project">S${side.id} · side discussion · read-only · ${side.mode}</span>`
+    : opened
+      ? `<span class="project" title="Session ${escapeHtml(opened.id)}">session ${escapeHtml(opened.id.slice(0, 8))} · read-only · ${opened.source === "panel" ? "kept by the panel" : "from its transcript"}</span>`
       : snapshot.noFolder
         ? `<span class="project warn" title="${escapeHtml(snapshot.project)}">no folder open: using ~</span>`
         : `<span class="project" title="${escapeHtml(snapshot.project)}">${escapeHtml(folder)}</span>` +
-          `<span class="session" title="Session ${escapeHtml(snapshot.sessionId)}">session ${escapeHtml(session)}</span>`) +
+          `<span class="session" title="Session ${escapeHtml(snapshot.sessionId)}">session ${escapeHtml(session)}</span>`;
+  barInfo.innerHTML =
+    where +
     `<span class="count${openDecisions ? " open" : ""}">dec: ${openDecisions} open · ${decided} decided</span>` +
     `<span class="count${openTerms ? " open" : ""}">terms: ${openTerms} open · ${settled} settled</span>` +
     `<span class="busy"${working ? "" : " hidden"}>${escapeHtml(working ?? "")}</span>`;
@@ -382,6 +395,15 @@ function renderBar(): void {
 
 /** The side panel's strip: the passage, and Bring back and Merge with their costs. */
 function renderSidebar(): void {
+  const opened = thisSession();
+  if (opened) {
+    sidebar.hidden = false;
+    sidebar.innerHTML =
+      `<p class="session-title">${escapeHtml(opened.title)}</p>` +
+      `<div class="side-actions"><button type="button" id="continue" title="Make this session the main conversation. The current main conversation stays in Open session.">Continue this session</button></div>`;
+    composer.hidden = true;
+    return;
+  }
   const side = thisSide();
   sidebar.hidden = !side;
   if (!side) return;
@@ -399,7 +421,7 @@ function renderSidebar(): void {
 }
 
 function renderAttachments(): void {
-  attachmentsEl.hidden = isSide() || !attachments.length;
+  attachmentsEl.hidden = view.kind !== "main" || !attachments.length;
   attachmentsEl.replaceChildren();
   for (const a of attachments) {
     const box = document.createElement("div");
@@ -464,7 +486,7 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "message") {
     const n = Number(key.slice(1));
     const at = entries.findIndex((e) => e.n === n);
-    if (at < 0) return `<p>${escapeHtml(key)} is not in ${isSide() ? "this side discussion" : "the panel's history"}.</p>`;
+    if (at < 0) return `<p>${escapeHtml(key)} is not in ${isSide() ? "this side discussion" : thisSession() ? "this session" : "the panel's history"}.</p>`;
     // The answer: Claude's first reply after the message, before the next one.
     let answer: Entry | undefined;
     for (const e of entries.slice(at + 1)) {
@@ -583,6 +605,7 @@ document.addEventListener("click", (e) => {
   if (anchor && window.getSelection()?.isCollapsed) return vscode.postMessage({ type: "openSide", id: Number(anchor.dataset.side) });
   if (target.id === "bring-back") return vscode.postMessage({ type: "bringBack" });
   if (target.id === "merge") return vscode.postMessage({ type: "merge" });
+  if (target.id === "continue") return vscode.postMessage({ type: "continue" });
   const diagram = target.closest?.(".mermaid:not(.broken)") as HTMLElement | null;
   if (diagram) {
     diagram.classList.toggle("fit");
@@ -620,7 +643,8 @@ let selected: { entryId: string; quote: string } | undefined;
 function onSelection(): void {
   discussButton.hidden = true;
   selected = undefined;
-  if (isSide()) return;
+  // Side discussions start from the main conversation only.
+  if (view.kind !== "main") return;
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return;
   const range = sel.getRangeAt(0);

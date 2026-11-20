@@ -1,0 +1,126 @@
+// Turns a Claude Code transcript, as the Agent SDK reads it back, into the entries
+// the panel shows. For sessions the panel has no history of, such as ones run in
+// the CLI: what the user typed, Claude's replies, and a line per tool call.
+// Thinking, tool output and subagents' messages stay out.
+
+import { toolSummary } from "./activity.ts";
+import type { Entry } from "./types.ts";
+
+/** The fields of the SDK's SessionMessage this reads; the rest of a transcript line comes along untyped. */
+export interface TranscriptMessage {
+  type: string;
+  uuid: string;
+  message?: unknown;
+  parent_tool_use_id: string | null;
+  isCompactSummary?: boolean;
+  is_meta?: boolean;
+  isMeta?: boolean;
+  origin?: { kind?: string };
+}
+
+export interface Transcript {
+  entries: Entry[];
+  /** The number the next message would get. */
+  next: number;
+  /**
+   * Each message's uuid to the entry that shows it, or to the last one before it
+   * when it shows as nothing (a tool result, thinking): where "at a message" lands.
+   */
+  anchors: Map<string, string>;
+}
+
+type Block = { type?: string; text?: string; id?: string; name?: string; input?: unknown };
+
+const tag = (text: string, name: string) => text.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1];
+const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
+/** The panel sends a message as "[M7] text", so Claude can cite it. */
+const NUMBERED = /^\[M(\d+)\] /;
+
+/** What the user's side of the transcript says: plain text, or text blocks. */
+function userText(content: unknown): string | undefined {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return undefined;
+  const blocks = content as Block[];
+  // Tool results are Claude's tools answering, not the user.
+  if (blocks.some((b) => b.type === "tool_result")) return undefined;
+  const parts = blocks.map((b) => (b.type === "text" ? (b.text ?? "") : b.type === "image" ? "[image]" : ""));
+  return parts.filter(Boolean).join("\n\n");
+}
+
+export function transcriptEntries(messages: TranscriptMessage[]): Transcript {
+  const entries: Entry[] = [];
+  const anchors = new Map<string, string>();
+  let next = 1;
+  const last = () => entries[entries.length - 1];
+  const add = (e: Entry) => {
+    entries.push(e);
+    return e;
+  };
+
+  // The panel numbers every message it sends; without numbers, Claude wrote with no markup instructions.
+  const fromPanel = messages.some((m) => {
+    const content = (m.message as { content?: unknown } | undefined)?.content;
+    return m.type === "user" && typeof content === "string" && NUMBERED.test(content);
+  });
+  const plain = fromPanel ? {} : { unmarked: true as const };
+
+  for (const m of messages) {
+    if (m.parent_tool_use_id) continue;
+    const content = (m.message as { content?: unknown } | undefined)?.content;
+    if (m.type === "assistant" && Array.isArray(content)) {
+      let texts = 0;
+      for (const b of content as Block[]) {
+        if (b.type === "text" && b.text?.trim()) {
+          add({ id: texts ? `${m.uuid}:${texts}` : m.uuid, kind: "assistant", text: b.text, ...plain });
+          texts++;
+        } else if (b.type === "tool_use" && b.id && b.name) {
+          add({ id: b.id, kind: "tool", tool: b.name, text: toolSummary(b.name, (b.input ?? {}) as Record<string, unknown>) });
+        }
+      }
+    } else if (m.type === "user" && !m.isMeta && !m.is_meta) {
+      userEntry(m, content);
+    }
+    const at = last();
+    if (at) anchors.set(m.uuid, at.id);
+  }
+  return { entries, next, anchors };
+
+  function userEntry(m: TranscriptMessage, content: unknown): void {
+    if (m.isCompactSummary) {
+      add({ id: m.uuid, kind: "status", text: "The conversation was compacted here: Claude went on from a summary of what came before." });
+      return;
+    }
+    const raw = userText(content);
+    if (raw === undefined) return;
+    const text = raw.replace(REMINDER, "").trim();
+    if (!text) return;
+    if (m.origin?.kind === "task-notification" || text.startsWith("<task-notification>")) {
+      add({ id: m.uuid, kind: "status", text: tag(text, "summary") ?? "A background task finished." });
+      return;
+    }
+    if (text.startsWith("[Request interrupted by user")) {
+      add({ id: m.uuid, kind: "status", text: "Stopped by the user." });
+      return;
+    }
+    // A slash command, or a shell command typed with `!`.
+    const name = tag(text, "command-name");
+    const shell = tag(text, "bash-input");
+    if (name !== undefined || shell !== undefined) {
+      const args = tag(text, "command-args")?.trim();
+      add({ id: m.uuid, kind: "command", text: shell !== undefined ? `! ${shell}` : `${name}${args ? ` ${args}` : ""}` });
+      return;
+    }
+    // What a command printed comes as a message of its own, after the command.
+    const output = tag(text, "local-command-stdout") ?? tag(text, "bash-stdout");
+    if (output !== undefined || text.startsWith("<local-command-") || text.startsWith("<bash-")) {
+      const prev = last();
+      const out = (output ?? tag(text, "local-command-stderr") ?? tag(text, "bash-stderr") ?? "").trim();
+      if (prev?.kind === "command" && out) prev.output = prev.output ? `${prev.output}\n${out}` : out;
+      return;
+    }
+    const numbered = text.match(NUMBERED);
+    const n = numbered ? Number(numbered[1]) : next;
+    next = Math.max(next, n + 1);
+    add({ id: m.uuid, kind: "user", text: numbered ? text.slice(numbered[0].length) : text, n, ...plain });
+  }
+}

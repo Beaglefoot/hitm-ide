@@ -87,6 +87,11 @@ export interface Entry {
   attached?: Attachment[];
   /** The kind of work the turn this user message started was, once labelled. */
   phase?: PhaseKind;
+  /**
+   * Read from a transcript written without the panel's markup instructions, as in
+   * the CLI: references come in plain forms (dec 3, D3, T6) and terms are not cited.
+   */
+  unmarked?: boolean;
 }
 
 /** Something a session has going on, counted by the activity spinner and listed in its hover card. */
@@ -133,7 +138,15 @@ export interface Costs {
   merge?: string;
 }
 
-export type View = { kind: "main" } | { kind: "side"; side: SideInfo };
+/** A session opened read-only from the picker: not the main conversation. */
+export interface SessionHead {
+  id: string;
+  title: string;
+  /** "panel" when the panel has its history; otherwise it was read from the transcript. */
+  source: "panel" | "transcript";
+}
+
+export type View = { kind: "main" } | { kind: "side"; side: SideInfo } | { kind: "session"; session: SessionHead };
 
 export type ToWebview =
   | {
@@ -173,6 +186,8 @@ export type ToWebview =
 export type ToSidebar = {
   type: "state";
   open: boolean;
+  /** Which conversation the lists are for: the main one, or a session open read-only. */
+  title: string;
   snapshot: Snapshot;
   /** Keys this conversation cites, newest first. */
   ticketKeys: string[];
@@ -217,6 +232,8 @@ export interface OutlinePhase {
 export type ToOutline = {
   type: "state";
   open: boolean;
+  /** What a phase not labelled is called: the main conversation labels turns as they finish; a session open read-only does not. */
+  unlabelled: string;
   phases: OutlinePhase[];
   snapshot: Snapshot;
   tickets: TicketCard[];
@@ -254,5 +271,7 @@ export type FromWebview =
   | { type: "ticketGraph"; key: string }
   | { type: "bringBack" }
   | { type: "merge" }
+  /** Make the session open read-only the main conversation. */
+  | { type: "continue" }
   | { type: "editAttachment"; sideId: number; text: string }
   | { type: "dropAttachment"; sideId: number };

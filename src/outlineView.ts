@@ -1,18 +1,21 @@
 // The conversation outline: a view in the Explorer, where VS Code's own Outline
-// sits, shown while the conversation panel is the active tab, and the same outline
+// sits, shown while the conversation panel or a session open read-only is the
+// active tab, and the same outline
 // as a quick pick on Go to Symbol in Editor (Cmd+Shift+O). VS Code's Outline cannot
 // be fed from a webview, so HITM has its own.
 
 import * as vscode from "vscode";
 import { outline } from "./core/outline.ts";
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
-import { ConversationPanel, settings } from "./panel.ts";
+import { listedChanged, type Listed } from "./listed.ts";
+import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
 import { listPageHtml } from "./webviewHtml.ts";
 
 export const OUTLINE_VIEW = "hitm.outline";
 
-function phasesOf(panel: ConversationPanel): OutlinePhase[] {
+function phasesOf(panel: Listed): OutlinePhase[] {
   return outline(panel.history, panel.snapshot, settings());
 }
 
@@ -35,10 +38,12 @@ class OutlineView implements vscode.WebviewViewProvider {
 
   post(): void {
     if (!this.view?.visible) return;
-    const panel = ConversationPanel.current;
+    const panel = listedPanel();
     const message: ToOutline = {
       type: "state",
       open: Boolean(panel),
+      // Only the main conversation labels its turns; a session gets labels once continued.
+      unlabelled: panel instanceof ConversationPanel ? "Not labelled yet" : "Not labelled",
       phases: panel ? phasesOf(panel) : [],
       snapshot: panel?.snapshot ?? { sessionId: "", project: "", terms: [], decisions: [] },
       tickets: tickets.cards(),
@@ -49,7 +54,7 @@ class OutlineView implements vscode.WebviewViewProvider {
   }
 
   private async receive(m: FromOutline): Promise<void> {
-    const panel = ConversationPanel.current;
+    const panel = listedPanel();
     switch (m.type) {
       case "ready":
         return this.post();
@@ -57,14 +62,14 @@ class OutlineView implements vscode.WebviewViewProvider {
         panel?.revealEntry(m.entryId);
         return;
       case "send":
-        // What a card sends: `/dec N …` or `/terms N …`, run as if typed in the conversation.
+        // What a card sends: `/dec N …` or `/terms N …`, run against the conversation's ledger.
         if (panel) await panel.run(m.text);
         return;
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;
       case "ticketGraph":
-        panel?.showTicketGraph(m.key);
+        showTicketGraph(this.context, m.key);
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
@@ -78,7 +83,7 @@ interface Pick extends vscode.QuickPickItem {
 }
 
 /** What an item's quick pick row says after its key: the question, the term, the ticket's title. */
-function itemText(panel: ConversationPanel, i: OutlineItem): string | undefined {
+function itemText(panel: Listed, i: OutlineItem): string | undefined {
   const id = Number(i.key.slice(1));
   if (i.kind === "decision") return panel.snapshot.decisions.find((d) => d.id === id)?.text;
   if (i.kind === "ticket") return tickets.get(i.key)?.title?.value;
@@ -90,7 +95,7 @@ const ICONS = { decision: "$(question)", term: "$(symbol-key)", ticket: "$(issue
 
 /** The outline as a quick pick: phases as separators, messages and what they brought in as items. */
 async function goToOutline(): Promise<void> {
-  const panel = ConversationPanel.current;
+  const panel = listedPanel();
   if (!panel) return;
   const items: Pick[] = [];
   for (const p of phasesOf(panel)) {
@@ -110,6 +115,7 @@ export function registerOutline(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(OUTLINE_VIEW, view),
     vscode.commands.registerCommand("hitm.goToOutline", goToOutline),
     ConversationPanel.changed.event(() => view.post()),
+    listedChanged.event(() => view.post()),
     tickets.onDidChange(() => view.post()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("hitm")) view.post();

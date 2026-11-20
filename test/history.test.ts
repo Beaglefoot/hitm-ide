@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { numberMessages, replaceEntry, type Saved } from "../src/core/history.ts";
+import { addArchived, ago, mustFork, numberMessages, replaceEntry, sessionTitle, STILL_OPEN_MS, type Saved } from "../src/core/history.ts";
 import type { Entry } from "../src/core/types.ts";
 
 const entry = (kind: Entry["kind"], n?: number): Entry => ({ id: `${kind}${n ?? ""}`, kind, text: "x", n });
@@ -33,4 +33,37 @@ test("an entry that comes again takes its old place; a new one does not", () => 
   assert.deepEqual(entries.map((e) => e.text), ["x", "One.\n\nTwo.", "x"]);
   assert.equal(replaceEntry(entries, { id: "new", kind: "assistant", text: "y" }), false);
   assert.equal(entries.length, 3);
+});
+
+test("the archive keeps a conversation once, newest first, and drops the oldest beyond the cap", () => {
+  const a = (id: string) => ({ sessionId: id, at: 0, sides: [] });
+  const first = addArchived([a("b"), a("c")], a("a"), 3);
+  assert.deepEqual(first.index.map((x) => x.sessionId), ["a", "b", "c"]);
+  assert.deepEqual(first.dropped, []);
+  const again = addArchived(first.index, a("c"), 3);
+  assert.deepEqual(again.index.map((x) => x.sessionId), ["c", "a", "b"]);
+  const over = addArchived(again.index, a("d"), 3);
+  assert.deepEqual(over.dropped, ["b"]);
+});
+
+test("Continue forks only a transcript something else wrote in the last few minutes", () => {
+  const now = 10 * 60_000;
+  assert.equal(mustFork(now - 60_000, now), true, "changed a minute ago, not the panel's");
+  assert.equal(mustFork(now - STILL_OPEN_MS - 1, now), false, "quiet for longer");
+  assert.equal(mustFork(now - 60_000, now, now - 61_000), false, "the panel put it away as it last changed");
+  assert.equal(mustFork(now - 60_000, now, now - 120_000), true, "written after the panel put it away");
+});
+
+test("times read as how long ago", () => {
+  const now = 100 * 86_400_000;
+  assert.equal(ago(now - 10_000, now), "just now");
+  assert.equal(ago(now - 60_000, now), "1 minute ago");
+  assert.equal(ago(now - 3 * 3_600_000, now), "3 hours ago");
+  assert.equal(ago(now - 2 * 86_400_000, now), "2 days ago");
+});
+
+test("a session's title loses the panel's message number", () => {
+  assert.equal(sessionTitle("[M1] Take a look at P14"), "Take a look at P14");
+  assert.equal(sessionTitle("P14"), "P14");
+  assert.equal(sessionTitle(""), "(no title)");
 });

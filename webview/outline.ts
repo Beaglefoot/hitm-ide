@@ -63,7 +63,7 @@ function phaseRows(p: OutlinePhase): string {
       {
         twisty: shut ? "▸" : "▾",
         icon: "none",
-        label: p.phase ? phaseTitle(p.phase) : `<span class="unlabelled">${phaseTitle()}</span>`,
+        label: p.phase ? phaseTitle(p.phase) : `<span class="unlabelled">${escapeHtml(state?.unlabelled ?? phaseTitle())}</span>`,
         desc: span(p),
       },
     ) + (shut ? "" : p.messages.map(messageRows).join(""))

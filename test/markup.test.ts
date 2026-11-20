@@ -148,3 +148,12 @@ test("mermaid fences become diagram placeholders, and HTML is escaped", () => {
   assert.match(html, /<div class="mermaid" data-src="graph LR; A--&#62;B\n">/);
   assert.doesNotMatch(html, /<script>/);
 });
+
+test("text written without the markup instructions is read for plain forms of items that exist", () => {
+  const html = markup.render("Settle dec 3, D3 and /dec 3; see T1 and the hover card. Not dec 9, D7, T2, d3 or t1.", snapshot, { spelling: true, plain: true });
+  assert.equal(html.match(/data-kind="decision" data-key="D3"/g)?.length, 3);
+  assert.match(html, /data-kind="term" data-key="T1"[^>]*>T1</);
+  assert.match(html, /data-kind="term" data-key="T1"[^>]*>hover card</);
+  for (const missing of ["D9", "D7", "T2"]) assert.doesNotMatch(html, new RegExp(`data-key="${missing}"`));
+  assert.doesNotMatch(render("Settle dec 3 and D3; see T1."), /data-kind/);
+});

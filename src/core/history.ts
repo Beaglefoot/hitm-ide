@@ -46,3 +46,50 @@ export function replaceEntry(entries: Entry[], entry: Entry): boolean {
   }
   return false;
 }
+
+/**
+ * A conversation the panel kept when another took its place, so the session
+ * picker can open it with its numbers, side discussions and outline labels.
+ */
+export interface Archived {
+  sessionId: string;
+  /** When it was put away, in milliseconds since the epoch. */
+  at: number;
+  /** Its side discussions' sessions, which the picker leaves out. */
+  sides: string[];
+}
+
+/** Puts a conversation first in the archive index; the oldest beyond max are dropped. */
+export function addArchived(index: Archived[], item: Archived, max: number): { index: Archived[]; dropped: string[] } {
+  const rest = index.filter((a) => a.sessionId !== item.sessionId);
+  const all = [item, ...rest];
+  return { index: all.slice(0, max), dropped: all.slice(max).map((a) => a.sessionId) };
+}
+
+/** How recently a transcript must have changed for Continue to copy it rather than resume it. */
+export const STILL_OPEN_MS = 5 * 60_000;
+
+/**
+ * Whether Continue should fork the session rather than resume it: its transcript
+ * changed in the last few minutes, so a terminal may still have it open, and two
+ * processes writing one transcript would garble it. A conversation the panel put
+ * away itself is safe unless something wrote it after that.
+ */
+export function mustFork(lastModified: number, now: number, archivedAt?: number): boolean {
+  if (now - lastModified > STILL_OPEN_MS) return false;
+  return archivedAt === undefined || lastModified > archivedAt + 5_000;
+}
+
+/** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
+export function ago(then: number, now: number): string {
+  const minutes = Math.floor((now - then) / 60_000);
+  if (minutes < 1) return "just now";
+  const say = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (minutes < 60) return say(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return say(hours, "hour");
+  return say(Math.floor(hours / 24), "day");
+}
+
+/** A session's title for the picker, without the "[M1] " the panel puts before a message. */
+export const sessionTitle = (title: string) => title.replace(/^\[M\d+\] /, "").trim() || "(no title)";

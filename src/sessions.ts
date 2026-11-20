@@ -1,0 +1,372 @@
+// Opening an existing session, CLI ones included: the picker, a read-only panel
+// for a session that is not the main conversation, and Continue, which makes it
+// the main one. Opening at a message is here for links, Go to origin and search.
+
+import * as vscode from "vscode";
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
+import { handleCommand, needsClaude, parseCommand } from "./core/commands.ts";
+import { sessionTitle, ago, mustFork, type Saved } from "./core/history.ts";
+import { forkSession, loadSdk } from "./core/session.ts";
+import { sideInfo } from "./core/side.ts";
+import { copyLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
+import { transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
+import { FileResolver } from "./core/files.ts";
+import type { Entry, FromWebview, SessionHead, Snapshot, ToWebview, View } from "./core/types.ts";
+import { Conversations } from "./conversations.ts";
+import { activated, closed, listedChanged, type Listed } from "./listed.ts";
+import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
+import { showTicketGraph } from "./ticketGraph.ts";
+import { editorThemes } from "./theme.ts";
+import { tickets } from "./tickets.ts";
+import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
+
+export const SESSION_VIEW_TYPE = "hitm.session";
+
+/** A session as the read-only panel shows it, and where "at a message" lands in it. */
+interface Loaded {
+  saved: Saved;
+  head: SessionHead;
+  /** Transcript message uuid to entry id, when read from the transcript. */
+  anchors?: Map<string, string>;
+}
+
+const short = (id: string) => id.slice(0, 8);
+
+async function load(cwd: string, sessionId: string): Promise<Loaded | undefined> {
+  const { getSessionInfo, getSessionMessages } = await loadSdk();
+  const info = await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined);
+  const title = sessionTitle(info?.customTitle ?? info?.summary ?? short(sessionId));
+  const kept = new Conversations(globalState(), cwd).archived(sessionId);
+  if (kept) return { saved: kept, head: { id: sessionId, title, source: "panel" } };
+  const messages = (await getSessionMessages(sessionId, { dir: cwd })) as unknown as TranscriptMessage[];
+  if (!messages.length) return undefined;
+  const t = transcriptEntries(messages);
+  return {
+    saved: { sessionId, started: true, entries: t.entries, next: t.next },
+    head: { id: sessionId, title, source: "transcript" },
+    anchors: t.anchors,
+  };
+}
+
+/** The entry to show for a message: itself, or for a transcript message, the entry that shows it. */
+async function target(cwd: string, loaded: Loaded, messageId: string): Promise<string | undefined> {
+  const { saved } = loaded;
+  if (saved.entries.some((e) => e.id === messageId)) return messageId;
+  if (loaded.anchors) return loaded.anchors.get(messageId);
+  // History the panel kept: its ids are its own, so match the transcript's message by number.
+  const { getSessionMessages } = await loadSdk();
+  const t = transcriptEntries((await getSessionMessages(saved.sessionId, { dir: cwd })) as unknown as TranscriptMessage[]);
+  const shown = t.anchors.get(messageId);
+  const at = t.entries.findIndex((e) => e.id === shown);
+  const n = t.entries.slice(0, at + 1).reverse().find((e) => e.n !== undefined)?.n;
+  return n === undefined ? undefined : saved.entries.find((e) => e.n === n)?.id;
+}
+
+let context: vscode.ExtensionContext;
+const globalState = () => context.globalState;
+
+export function registerSessions(ctx: vscode.ExtensionContext): void {
+  context = ctx;
+  ctx.subscriptions.push(
+    vscode.commands.registerCommand("hitm.openSession", () => pickSession()),
+    vscode.window.registerWebviewPanelSerializer(SESSION_VIEW_TYPE, {
+      async deserializeWebviewPanel(panel, state: { sessionId?: string } | undefined) {
+        if (state?.sessionId) await openSession(state.sessionId, undefined, panel);
+        else panel.dispose();
+      },
+    }),
+  );
+}
+
+/** Lists the project's sessions, newest first, and opens the one picked. */
+export async function pickSession(): Promise<void> {
+  const cwd = projectDir();
+  const { listSessions } = await loadSdk();
+  const conversations = new Conversations(globalState(), cwd);
+  const sides = conversations.sideSessions();
+  const main = ConversationPanel.current?.mainSessionId ?? conversations.main()?.sessionId;
+  const now = Date.now();
+  const items = (await listSessions({ dir: cwd }))
+    .filter((s) => !sides.has(s.sessionId))
+    .sort((a, b) => b.lastModified - a.lastModified)
+    .map((s) => ({
+      label: sessionTitle(s.customTitle ?? s.summary),
+      description: [ago(s.lastModified, now), s.gitBranch].filter(Boolean).join(" · "),
+      detail: `session ${short(s.sessionId)}${s.sessionId === main ? " · the main conversation" : conversations.archived(s.sessionId) ? " · kept by the panel" : ""}`,
+      sessionId: s.sessionId,
+    }));
+  if (!items.length) {
+    void vscode.window.showInformationMessage("No Claude Code sessions in this project yet.");
+    return;
+  }
+  const picked = await vscode.window.showQuickPick(items, {
+    title: "Open a session",
+    placeHolder: "Sessions in this project, from the panel and the CLI",
+    matchOnDescription: true,
+    matchOnDetail: true,
+  });
+  if (picked) await openSession(picked.sessionId);
+}
+
+/**
+ * Opens a session at a message (a transcript uuid or a panel entry id). The main
+ * conversation shows in its panel; any other session opens read-only beside it.
+ */
+export async function openSession(sessionId: string, messageId?: string, revived?: vscode.WebviewPanel): Promise<void> {
+  const cwd = projectDir();
+  const main = ConversationPanel.current;
+  if (main?.mainSessionId === sessionId || (!main && new Conversations(globalState(), cwd).main()?.sessionId === sessionId)) {
+    revived?.dispose();
+    const panel = ConversationPanel.show(context);
+    if (messageId) panel.revealEntry(messageId);
+    return;
+  }
+  const open = SessionView.views.get(sessionId);
+  if (open) {
+    revived?.dispose();
+    open.reveal(messageId);
+    return;
+  }
+  const loaded = await load(cwd, sessionId).catch((err: Error) => {
+    log(`could not read session ${sessionId}: ${err.message}`);
+    return undefined;
+  });
+  if (!loaded) {
+    revived?.dispose();
+    void vscode.window.showWarningMessage(`No transcript for session ${short(sessionId)}: Claude Code may have cleaned it up.`);
+    return;
+  }
+  const view = new SessionView(cwd, loaded, revived);
+  if (messageId) view.reveal(messageId);
+}
+
+/** A session open read-only: what it said, its ledger's decisions, and Continue. */
+class SessionView implements Listed {
+  static readonly views = new Map<string, SessionView>();
+
+  private readonly cwd: string;
+  private readonly loaded: Loaded;
+  private readonly panel: vscode.WebviewPanel;
+  private readonly files: FileResolver;
+  private snapshotNow: Snapshot;
+  private stopWatching?: () => void;
+  private ready = false;
+  /** Where to scroll once the page has drawn the conversation. */
+  private pending?: string;
+  private disposed = false;
+  private readonly disposables: vscode.Disposable[] = [];
+
+  constructor(cwd: string, loaded: Loaded, revived?: vscode.WebviewPanel) {
+    this.cwd = cwd;
+    this.loaded = loaded;
+    this.files = new FileResolver(cwd);
+    const id = loaded.head.id;
+    this.snapshotNow = { sessionId: id, project: cwd, terms: [], decisions: [] };
+    const title = `${short(id)}: ${loaded.head.title.slice(0, 30)}${loaded.head.title.length > 30 ? "…" : ""}`;
+    this.panel = revived ?? vscode.window.createWebviewPanel(SESSION_VIEW_TYPE, title, vscode.ViewColumn.Beside, webviewOptions(context.extensionUri));
+    if (revived) this.panel.webview.options = webviewOptions(context.extensionUri);
+    this.panel.title = title;
+    this.panel.webview.html = webviewHtml(this.panel.webview, context.extensionUri, title);
+    this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
+    this.panel.onDidChangeViewState((e) => e.webviewPanel.active && activated(this), null, this.disposables);
+    this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
+    tickets.onDidChange(() => this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() }), null, this.disposables);
+    editorThemes.onDidChange(() => void this.postTheme(), null, this.disposables);
+    SessionView.views.set(id, this);
+    // Opened by the user, it is the one they look at; brought back on a restart, only if active.
+    if (!revived || this.panel.active) activated(this);
+    void this.watch();
+  }
+
+  // --- what the sidebar reads and does ------------------------------------------
+
+  get snapshot(): Snapshot {
+    return this.snapshotNow;
+  }
+
+  get history(): Entry[] {
+    return this.loaded.saved.entries;
+  }
+
+  get sessions(): Set<string> {
+    return new Set([this.loaded.head.id, ...(this.loaded.saved.sides ?? []).map((s) => s.sessionId)]);
+  }
+
+  get listTitle(): string {
+    return `Session ${short(this.loaded.head.id)}: ${this.loaded.head.title}`;
+  }
+
+  run(text: string): Promise<void> {
+    return this.answer(text.trim());
+  }
+
+  revealEntry(entryId: string): void {
+    this.reveal(entryId);
+  }
+
+  openSide(id: number): void {
+    void vscode.window.showInformationMessage(`Continue this session to open S${id}: side discussions open from the main conversation.`);
+  }
+
+  reveal(entryOrMessage?: string): void {
+    this.panel.reveal();
+    if (!entryOrMessage) return;
+    void target(this.cwd, this.loaded, entryOrMessage).then((entryId) => {
+      if (!entryId) return;
+      if (this.ready) this.post({ type: "reveal", entryId });
+      else this.pending = entryId;
+    });
+  }
+
+  /** The session's own ledger, so its decisions get hover cards. */
+  private async watch(): Promise<void> {
+    const id = this.loaded.head.id;
+    const where = await locate(this.cwd, id);
+    if (this.disposed) return;
+    // Ticket records sit beside the ledgers; the main panel points the store there too.
+    if (!ConversationPanel.current) tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
+    // The tickets it cites, for the sidebar's list. Fetches nothing.
+    const { saved } = this.loaded;
+    for (const e of saved.entries) citeTickets(e, saved.sessionId, undefined, false);
+    for (const side of saved.sides ?? []) for (const e of side.entries) citeTickets(e, side.sessionId, side.id, false);
+    const apply = (s: Snapshot) => {
+      this.snapshotNow = s;
+      this.post({ type: "snapshot", snapshot: s });
+      listedChanged.fire();
+    };
+    apply(await readSnapshot(id, this.cwd, where));
+    if (!this.disposed) this.stopWatching = watchSnapshot(id, this.cwd, where, apply);
+  }
+
+  private view(): View {
+    return { kind: "session", session: this.loaded.head };
+  }
+
+  private sendInit(): void {
+    const { saved } = this.loaded;
+    this.post({
+      type: "init",
+      view: this.view(),
+      entries: saved.entries,
+      snapshot: this.snapshotNow,
+      settings: settings(),
+      busy: false,
+      activity: [],
+      sides: (saved.sides ?? []).map((s) => sideInfo(s)),
+      attachments: [],
+      costs: {},
+    });
+    this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
+    void this.postTheme();
+    this.ready = true;
+    if (this.pending) {
+      this.post({ type: "reveal", entryId: this.pending });
+      this.pending = undefined;
+    }
+  }
+
+  private async postTheme(): Promise<void> {
+    this.post({ type: "theme", theme: await editorThemes.current() });
+  }
+
+  private post(message: ToWebview): void {
+    if (this.disposed) return;
+    void this.panel.webview.postMessage(message);
+  }
+
+  private async receive(m: FromWebview): Promise<void> {
+    switch (m.type) {
+      case "ready":
+        this.sendInit();
+        return;
+      case "continue":
+        await this.continue();
+        return;
+      case "send":
+        await this.answer(m.text.trim());
+        return;
+      case "openUrl":
+        if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "openFile":
+        await openProjectFile(this.cwd, m.path, m.line);
+        return;
+      case "resolveFiles":
+        this.post({ type: "files", found: await this.files.resolveAll(m.names.slice(0, 200)) });
+        return;
+      case "openSide":
+        this.openSide(m.id);
+        return;
+      case "fetchTicket":
+        await tickets.fetch(m.key);
+        return;
+      case "ticketGraph":
+        showTicketGraph(context, m.key);
+        return;
+    }
+  }
+
+  /**
+   * An answer from a hover card: `/dec N …` or `/terms N …`, run against this
+   * session's ledger and the project's term list. The cards update from the files.
+   */
+  private async answer(text: string): Promise<void> {
+    const c = parseCommand(text);
+    // Nothing here talks to Claude, so `sync` and `scan` wait for Continue.
+    if (!c || needsClaude(c)) return;
+    const done = await handleCommand(c, this.cwd, this.loaded.head.id);
+    log(`${text} in session ${short(this.loaded.head.id)}: ${done.output.trim()}`);
+  }
+
+  /**
+   * Makes this session the main conversation. It resumes the same session, so
+   * its ledger and message numbers carry on, unless something else wrote the
+   * transcript in the last few minutes: then it continues a copy, with a copy of
+   * the ledger, and says why.
+   */
+  private async continue(): Promise<void> {
+    const main = ConversationPanel.show(context);
+    if (main.isBusy) {
+      void vscode.window.showWarningMessage("Claude is working in the main conversation. Stop it or let it finish, then Continue.");
+      return;
+    }
+    const conversations = main.conversations;
+    const id = this.loaded.head.id;
+    let saved: Saved = structuredClone(this.loaded.saved);
+    let forked = false;
+    const { getSessionInfo } = await loadSdk();
+    const info = await getSessionInfo(id, { dir: this.cwd }).catch(() => undefined);
+    const now = Date.now();
+    if (info && mustFork(info.lastModified, now, conversations.archivedAt(id))) {
+      try {
+        const copy = await forkSession(id, this.cwd);
+        const [from, to] = await Promise.all([locate(this.cwd, id), locate(this.cwd, copy)]);
+        copyLedger(from.decisions, to.decisions, copy);
+        saved = { ...saved, sessionId: copy, started: true };
+        forked = true;
+        saved.entries.push({
+          id: randomUUID(),
+          kind: "status",
+          text: `Continued as a copy, session ${short(copy)}: session ${short(id)} changed ${ago(info.lastModified, now)}, so it may still be open in a terminal, and two writers would garble its transcript. Its decisions were copied too.`,
+        });
+        log(`continued session ${id} as a copy ${copy}: it changed ${ago(info.lastModified, now)}`);
+      } catch (err) {
+        void vscode.window.showErrorMessage(`Could not copy session ${short(id)}: ${(err as Error).message}`);
+        return;
+      }
+    } else log(`continued session ${id}`);
+    // A copy leaves the original as it was, kept or not.
+    if (!forked) await conversations.take(id);
+    this.panel.dispose();
+    await main.adopt(saved);
+  }
+
+  private dispose(): void {
+    this.disposed = true;
+    SessionView.views.delete(this.loaded.head.id);
+    closed(this);
+    this.stopWatching?.();
+    for (const d of this.disposables) d.dispose();
+  }
+}

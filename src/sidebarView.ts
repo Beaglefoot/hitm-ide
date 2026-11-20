@@ -1,16 +1,20 @@
-// The HITM sidebar: one webview showing the open conversation's decisions, the
-// project's terms and the tickets the conversation cites. Its hover cards are the
-// conversation's own; answers and settled terms run through the panel, so they
-// show in the conversation as if typed there.
+// The HITM sidebar: one webview showing a conversation's decisions, the project's
+// terms and the tickets the conversation cites. It lists the conversation whose
+// panel was last active: the main one, or a session open read-only. Its hover cards
+// are the conversation's own; answers and settled terms run through that panel, so
+// in the main conversation they show as if typed there.
 
 import * as vscode from "vscode";
 import { ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import type { FromSidebar, ToSidebar } from "./core/types.ts";
-import { ConversationPanel, settings } from "./panel.ts";
+import { listedChanged } from "./listed.ts";
+import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
 import { listPageHtml } from "./webviewHtml.ts";
 
 export const SIDEBAR_VIEW = "hitm.sidebar";
+
 
 class SidebarView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
@@ -30,11 +34,12 @@ class SidebarView implements vscode.WebviewViewProvider {
 
   post(): void {
     if (!this.view) return;
-    const panel = ConversationPanel.current;
+    const panel = listedPanel();
     const cited = panel ? ticketRows(tickets.all().values(), panel.sessions).map((r) => r.key) : [];
     const message: ToSidebar = {
       type: "state",
       open: Boolean(panel),
+      title: panel?.listTitle ?? "",
       snapshot: panel?.snapshot ?? { sessionId: "", project: "", terms: [], decisions: [] },
       ticketKeys: cited,
       unmentionedKeys: unmentionedTickets(tickets.all(), cited),
@@ -46,7 +51,7 @@ class SidebarView implements vscode.WebviewViewProvider {
   }
 
   private async receive(m: FromSidebar): Promise<void> {
-    const panel = ConversationPanel.current;
+    const panel = listedPanel();
     switch (m.type) {
       case "ready":
         return this.post();
@@ -54,14 +59,14 @@ class SidebarView implements vscode.WebviewViewProvider {
         ConversationPanel.show(this.context);
         return;
       case "send":
-        // What a card sends: `/dec N …`, run as if typed in the conversation.
+        // What a card sends: `/dec N …`, run against the listed conversation's ledger.
         if (panel) await panel.run(m.text);
         return;
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;
       case "ticketGraph":
-        panel?.showTicketGraph(m.key);
+        showTicketGraph(this.context, m.key);
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
@@ -92,6 +97,7 @@ export function registerSidebar(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW, sidebar),
     ConversationPanel.changed.event(() => sidebar.post()),
+    listedChanged.event(() => sidebar.post()),
     tickets.onDidChange(() => sidebar.post()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("hitm")) sidebar.post();

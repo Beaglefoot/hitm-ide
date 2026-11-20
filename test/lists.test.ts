@@ -62,3 +62,11 @@ test("a decision was raised in the first reply citing it, else its dec add call"
   assert.equal(whereRaised(entries.slice(0, 2), d(1, "open", "Where the lists live")), "1");
   assert.equal(whereRaised(entries, d(7, "open")), undefined);
 });
+
+test("a reply written without the markup instructions raises a decision by citing it plainly", () => {
+  const cli = (id: string, text: string): Entry => ({ id, kind: "assistant", text, unmarked: true });
+  const entries = [cli("1", "See D12 and dec 30"), cli("2", "Open: D3, and dec 1"), { id: "3", kind: "assistant" as const, text: "D2 here" }];
+  assert.equal(whereRaised(entries, d(3, "open")), "2");
+  assert.equal(whereRaised(entries, d(1, "open")), "2");
+  assert.equal(whereRaised(entries, d(2, "open")), undefined);
+});

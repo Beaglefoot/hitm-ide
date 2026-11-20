@@ -19,6 +19,8 @@ import { labelPrompt, parseLabels, turns } from "./core/outline.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
 import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, SideMode, Snapshot, ToWebview } from "./core/types.ts";
+import { Conversations } from "./conversations.ts";
+import { activated, closed, lastActive, type Listed } from "./listed.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { editorThemes } from "./theme.ts";
@@ -26,8 +28,6 @@ import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const VIEW_TYPE = "hitm.conversation";
-/** History is kept per project folder in global state, so it survives windows without a folder. */
-const stateKey = (project: string) => `hitm.conversation:${project}`;
 const MAX_ENTRIES = 400;
 /** Turns labelled in one call to the summary model. */
 const LABEL_BATCH = 20;
@@ -41,6 +41,23 @@ function workspaceDir(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? (process.env.HITM_PROJECT || undefined);
 }
 
+/** The folder Claude works in, or the home folder when the window has none. */
+export const projectDir = () => workspaceDir() ?? homedir();
+
+/** Opens a file a reply names, relative to the project, at a line. */
+export async function openProjectFile(cwd: string, path: string, line?: number): Promise<void> {
+  const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(cwd, path);
+  if (!existsSync(full)) {
+    void vscode.window.showWarningMessage(`No such file: ${path}`);
+    return;
+  }
+  const at = line ? new vscode.Position(Math.max(0, line - 1), 0) : undefined;
+  await vscode.window.showTextDocument(vscode.Uri.file(full), {
+    viewColumn: vscode.ViewColumn.One,
+    selection: at ? new vscode.Range(at, at) : undefined,
+  });
+}
+
 let output: vscode.OutputChannel | undefined;
 export function log(line: string): void {
   output ??= vscode.window.createOutputChannel("HITM");
@@ -52,7 +69,35 @@ export function settings(): MarkupSettings {
   return { ticketUrl: c.get("ticketUrl", ""), ticketPrefixes: c.get<string[]>("ticketPrefixes", []) };
 }
 
-export class ConversationPanel {
+/**
+ * Records the tickets an entry cites. A side discussion's entry carries its own
+ * session and number. `fetch` is false for history read back, so opening an old
+ * conversation does not fetch everything it ever cited.
+ */
+export function citeTickets(entry: Entry, sessionId: string, side?: number, fetch = true): void {
+  if (entry.kind !== "user" && entry.kind !== "assistant") return;
+  const s = settings();
+  for (const key of findTickets(entry.text, s)) {
+    tickets.cite(
+      key,
+      {
+        at: new Date().toISOString(),
+        session: sessionId,
+        entry: entry.id,
+        ...(side ? { side } : {}),
+        ...(entry.n ? { n: entry.n } : {}),
+        quote: quoteAround(entry.text, key),
+      },
+      s,
+      fetch,
+    );
+  }
+}
+
+/** The conversation the sidebar and the outline show: the last active panel's, else the main one. */
+export const listedPanel = (): Listed | undefined => lastActive() ?? ConversationPanel.current;
+
+export class ConversationPanel implements Listed {
   static current: ConversationPanel | undefined;
   /** Fires when the open panel's decisions, terms, entries or side discussions change, or it opens or closes. */
   static readonly changed = new vscode.EventEmitter<void>();
@@ -62,6 +107,8 @@ export class ConversationPanel {
   private readonly folder = workspaceDir();
   readonly cwd = this.folder ?? homedir();
   private readonly files = new FileResolver(this.cwd);
+  /** History is kept per project folder in global state, so it survives windows without a folder. */
+  readonly conversations: Conversations;
   private saved: Saved;
   private session!: ClaudeSession;
   private snapshotNow: Snapshot;
@@ -97,12 +144,15 @@ export class ConversationPanel {
   private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext) {
     this.panel = panel;
     this.context = context;
-    this.saved = context.globalState.get<Saved>(stateKey(this.cwd)) ?? { sessionId: randomUUID(), started: false, entries: [] };
+    this.conversations = new Conversations(context.globalState, this.cwd);
+    this.saved = this.conversations.main() ?? { sessionId: randomUUID(), started: false, entries: [] };
     numberMessages(this.saved);
     this.snapshotNow = this.emptySnapshot();
     this.session = this.newSession();
     panel.webview.html = webviewHtml(panel.webview, context.extensionUri, "Conversation");
     panel.onDidDispose(() => this.dispose(), null, this.disposables);
+    panel.onDidChangeViewState((e) => e.webviewPanel.active && activated(this), null, this.disposables);
+    if (panel.active) activated(this);
     panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     vscode.workspace.onDidChangeConfiguration(
       (e) => {
@@ -130,12 +180,21 @@ export class ConversationPanel {
     return this.session.id;
   }
 
+  /** True while Claude works on a turn of the main conversation. */
+  get isBusy(): boolean {
+    return this.busy;
+  }
+
   get contextUsage(): ContextUsage | undefined {
     return this.usage;
   }
 
   get history(): Entry[] {
     return this.saved.entries;
+  }
+
+  get listTitle(): string {
+    return "Main conversation";
   }
 
   /** The main session and its side discussions' sessions: whose citations make the ticket list. */
@@ -157,31 +216,6 @@ export class ConversationPanel {
   /** Brings the panel forward. */
   reveal(): void {
     this.panel.reveal();
-  }
-
-  /**
-   * Records the tickets an entry cites. A side discussion's entry carries its own
-   * session and number. `fetch` is false for history read back, so opening an old
-   * conversation does not fetch everything it ever cited.
-   */
-  citeTickets(entry: Entry, sessionId: string, side?: number, fetch = true): void {
-    if (entry.kind !== "user" && entry.kind !== "assistant") return;
-    const s = settings();
-    for (const key of findTickets(entry.text, s)) {
-      tickets.cite(
-        key,
-        {
-          at: new Date().toISOString(),
-          session: sessionId,
-          entry: entry.id,
-          ...(side ? { side } : {}),
-          ...(entry.n ? { n: entry.n } : {}),
-          quote: quoteAround(entry.text, key),
-        },
-        s,
-        fetch,
-      );
-    }
   }
 
   /** Keeps a tracker read Claude made: the input must name exactly one ticket. */
@@ -224,17 +258,8 @@ export class ConversationPanel {
     this.sidePanels.delete(id);
   }
 
-  async openFile(path: string, line?: number): Promise<void> {
-    const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(this.cwd, path);
-    if (!existsSync(full)) {
-      void vscode.window.showWarningMessage(`No such file: ${path}`);
-      return;
-    }
-    const at = line ? new vscode.Position(Math.max(0, line - 1), 0) : undefined;
-    await vscode.window.showTextDocument(vscode.Uri.file(full), {
-      viewColumn: vscode.ViewColumn.One,
-      selection: at ? new vscode.Range(at, at) : undefined,
-    });
+  openFile(path: string, line?: number): Promise<void> {
+    return openProjectFile(this.cwd, path, line);
   }
 
   resolveFiles(names: string[]): Promise<Record<string, string | null>> {
@@ -261,9 +286,24 @@ export class ConversationPanel {
 
   /** Starts a fresh conversation with a new session and an empty ledger. */
   async reset(): Promise<void> {
+    await this.replace({ sessionId: randomUUID(), started: false, entries: [] });
+  }
+
+  /**
+   * Makes another conversation the main one, such as a session continued from the
+   * picker. The one it replaces is put away for the picker.
+   */
+  adopt(saved: Saved): Promise<void> {
+    return this.replace(saved);
+  }
+
+  private async replace(saved: Saved): Promise<void> {
     this.session.close();
     for (const p of [...this.sidePanels.values()]) p.close();
-    this.saved = { sessionId: randomUUID(), started: false, entries: [] };
+    await this.conversations.archive(this.saved);
+    this.saved = saved;
+    numberMessages(this.saved);
+    this.notes = [];
     await this.save();
     this.session = this.newSession();
     this.busy = false;
@@ -274,6 +314,7 @@ export class ConversationPanel {
     await this.watch();
     ConversationPanel.changed.fire();
     this.panel.reveal();
+    void this.labelTurns();
   }
 
   private newSession(): ClaudeSession {
@@ -338,8 +379,8 @@ export class ConversationPanel {
 
   /** Citations for history from before ticket records, or written in another window. Fetches nothing. */
   private citeHistory(): void {
-    for (const e of this.saved.entries) this.citeTickets(e, this.saved.sessionId, undefined, false);
-    for (const side of this.saved.sides ?? []) for (const e of side.entries) this.citeTickets(e, side.sessionId, side.id, false);
+    for (const e of this.saved.entries) citeTickets(e, this.saved.sessionId, undefined, false);
+    for (const side of this.saved.sides ?? []) for (const e of side.entries) citeTickets(e, side.sessionId, side.id, false);
   }
 
   private postTickets(): void {
@@ -364,7 +405,7 @@ export class ConversationPanel {
     }
     void this.save();
     this.post({ type: "entry", entry });
-    this.citeTickets(entry, this.saved.sessionId);
+    citeTickets(entry, this.saved.sessionId);
     ConversationPanel.changed.fire();
     return entry;
   }
@@ -405,7 +446,7 @@ export class ConversationPanel {
   }
 
   private save(): Thenable<void> {
-    return this.context.globalState.update(stateKey(this.cwd), this.saved);
+    return this.conversations.saveMain(this.saved);
   }
 
   private post(message: ToWebview): void {
@@ -519,9 +560,10 @@ export class ConversationPanel {
     if (done.prompt) await this.sendToClaude([...this.notes.splice(0), done.prompt].join("\n\n"));
   }
 
-  private async sendToClaude(text: string): Promise<void> {
+  /** Sends text to Claude; a user message's transcript entry takes the id of its entry here. */
+  private async sendToClaude(text: string, uuid?: string): Promise<void> {
     try {
-      await this.session.send(text);
+      await this.session.send(text, uuid);
     } catch (err) {
       this.addEntry({ id: randomUUID(), kind: "error", text: `Could not start Claude: ${(err as Error).message}` });
       this.post({ type: "busy", busy: false });
@@ -539,7 +581,7 @@ export class ConversationPanel {
         if (!m.text.trim()) return;
         if (m.text.trim().startsWith("/")) return this.command(m.text.trim());
         const attached = this.saved.attachments?.length ? this.saved.attachments : undefined;
-        const { n } = this.addEntry({ id: randomUUID(), kind: "user", text: m.text, ...(attached ? { attached } : {}) });
+        const { id, n } = this.addEntry({ id: randomUUID(), kind: "user", text: m.text, ...(attached ? { attached } : {}) });
         // Claude sees the number, so it can cite this message as [[M<n>]].
         let text = `[M${n}] ${m.text}`;
         if (attached) {
@@ -549,7 +591,7 @@ export class ConversationPanel {
           this.post({ type: "attachments", attachments: [] });
         }
         if (this.notes.length) text += "\n\n" + this.notes.splice(0).join("\n\n");
-        await this.sendToClaude(text);
+        await this.sendToClaude(text, id);
         return;
       }
       case "interrupt":
@@ -611,6 +653,7 @@ export class ConversationPanel {
   private dispose(): void {
     this.disposed = true;
     ConversationPanel.current = undefined;
+    closed(this);
     ConversationPanel.changed.fire();
     this.session.close();
     for (const p of [...this.sidePanels.values()]) p.close();

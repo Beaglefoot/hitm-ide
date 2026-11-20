@@ -14,6 +14,7 @@
   "activationEvents": [
     "onWebviewPanel:hitm.conversation",
     "onWebviewPanel:hitm.side",
+    "onWebviewPanel:hitm.session",
     "onView:hitm.sidebar",
     "onView:hitm.outline"
   ],
@@ -30,6 +31,12 @@
         "category": "HITM"
       },
       {
+        "command": "hitm.openSession",
+        "title": "Open session…",
+        "category": "HITM",
+        "icon": "$(history)"
+      },
+      {
         "command": "hitm.goToOutline",
         "title": "Go to in conversation outline",
         "category": "HITM"
@@ -40,7 +47,7 @@
         "command": "hitm.goToOutline",
         "key": "ctrl+shift+o",
         "mac": "cmd+shift+o",
-        "when": "activeWebviewPanelId == 'hitm.conversation'"
+        "when": "activeWebviewPanelId == 'hitm.conversation' || activeWebviewPanelId == 'hitm.session'"
       }
     ],
     "configuration": {
@@ -112,7 +119,7 @@
           "type": "webview",
           "id": "hitm.outline",
           "name": "Conversation Outline",
-          "when": "activeWebviewPanelId == 'hitm.conversation'"
+          "when": "activeWebviewPanelId == 'hitm.conversation' || activeWebviewPanelId == 'hitm.session'"
         }
       ],
       "hitm": [
@@ -120,6 +127,15 @@
           "type": "webview",
           "id": "hitm.sidebar",
           "name": "Lists"
+        }
+      ]
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "hitm.openSession",
+          "when": "activeWebviewPanelId == 'hitm.conversation'",
+          "group": "navigation"
         }
       ]
     }

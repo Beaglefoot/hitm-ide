@@ -3,7 +3,7 @@
 // tools themselves, so this follows whatever project rules they use.
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFile, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFile, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { Decision, Snapshot, TermEntry } from "./types.ts";
@@ -48,6 +48,18 @@ export function ensureLedger(path: string, sessionId: string): void {
   const project = dirname(dirname(dirname(path)));
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify({ project, session: sessionId, next_id: 1, decisions: [] }, null, 2) + "\n", { flag: "wx" });
+}
+
+/**
+ * Copies a session's ledger to a session forked from it, so a conversation
+ * continued as a copy keeps its decisions. Leaves an existing ledger alone.
+ */
+export function copyLedger(from: string, to: string, sessionId: string): boolean {
+  if (!existsSync(from) || existsSync(to)) return false;
+  const data = JSON.parse(readFileSync(from, "utf8")) as Record<string, unknown>;
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, JSON.stringify({ ...data, session: sessionId }, null, 2) + "\n", { flag: "wx" });
+  return true;
 }
 
 function readJson(path: string): Promise<unknown> {

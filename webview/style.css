@@ -331,6 +331,7 @@ details.side-merged .entry { margin: 8px 0; max-width: none; }
 #sidebar[hidden] { display: none; }
 .side-quote { margin: 0 0 8px; max-height: 8em; overflow-y: auto; white-space: pre-wrap; }
 .side-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.session-title { margin: 0 0 8px; font-weight: 600; }
 button.secondary { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.link { margin-left: 8px; padding: 0; background: none; color: var(--link); font-size: 12px; }

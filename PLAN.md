@@ -24,7 +24,8 @@ never reused, even when its item is dropped.
 - [x] P11: Replies appear a finished paragraph at a time, not word by word ([panel](DESIGN.md#conversation-panel))
 - [x] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`) as errors, in red ([references](DESIGN.md#references-in-text))
 - [x] P13: Outline of the conversation: phases of work, and the decisions, terms and tickets each message brought in ([outline](DESIGN.md#outline))
-- [ ] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
+- [x] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
+- [x] P70: The sidebar and the outline follow the conversation whose panel was last active: the main one or a session open read-only ([panel](DESIGN.md#conversation-panel), [outline](DESIGN.md#outline))
 - [x] P53: Thinking indicator in the conversation, shown while Claude thinks
 - [ ] P54: In the composer, `@` completes files and other references; `/` completes skills and commands
 - [ ] P55: Commands Claude runs expand to show the full command, its description and output, for review
@@ -35,6 +36,7 @@ never reused, even when its item is dropped.
 - [x] P64: Your messages show as a band across the full width of the panel, as in Claude Code
 - [x] P65: Ctrl+C stops Claude while it works, Esc too from the composer; a selection still copies
 - [ ] P66: Copy buttons: your messages; replies as Markdown or plain text; code fences ([panel](DESIGN.md#conversation-panel))
+- [ ] P69: References to plan items (`[[P13]]`, plain `P13`): hover card with the item and its state, opens PLAN.md at the line ([references](DESIGN.md#references-in-text))
 
 ## [Side discussions](DESIGN.md#side-discussions)
 
@@ -74,7 +76,7 @@ never reused, even when its item is dropped.
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
 - [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there
-- [ ] P42: `vscode://` links to a message; read-only transcript view; Continue and Discuss
+- [ ] P42: `vscode://` links to a message, opened as P14 opens a session; Discuss from a session open read-only
 - [ ] P43: Archive origin transcripts so cleanup does not break their links
 - [ ] P44: Shared "not this idea here" dismissals next to `GLOSSARY.md`
 - [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message

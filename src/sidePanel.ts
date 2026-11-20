@@ -10,7 +10,8 @@ import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
 import type { Activity, Costs, Entry, FromWebview, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { replaceEntry } from "./core/history.ts";
-import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
+import { askQuestions, citeTickets, log, settings, type ConversationPanel } from "./panel.ts";
+import { activated } from "./listed.ts";
 import { tickets } from "./tickets.ts";
 import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -49,6 +50,8 @@ export class SidePanel {
     this.panel.title = title(side);
     this.panel.webview.html = webviewHtml(this.panel.webview, uri, title(side));
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
+    // A side discussion belongs to the main conversation: the sidebar lists that.
+    this.panel.onDidChangeViewState((e) => e.webviewPanel.active && activated(main), null, this.disposables);
     this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
     const c = vscode.workspace.getConfiguration("hitm");
@@ -177,7 +180,7 @@ export class SidePanel {
     this.main.sideChanged();
     this.post({ type: "entry", entry });
     this.postCosts();
-    this.main.citeTickets(entry, this.side.sessionId, this.side.id);
+    citeTickets(entry, this.side.sessionId, this.side.id);
   }
 
   private async receive(m: FromWebview): Promise<void> {

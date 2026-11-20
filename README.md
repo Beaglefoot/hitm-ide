@@ -95,6 +95,26 @@ panel. The main discussion does not move and does not see the side discussion.
   in the main discussion, and closes it.
 - Each button shows its cost in tokens. `[[S1]]` links to a side discussion.
 
+## Open a session
+
+**HITM: Open session…** (also the history icon on the conversation panel) lists the
+project's Claude Code sessions, from the panel and from the CLI, newest first. Side
+discussions are left out; they open from their main conversation.
+
+- The main conversation opens in its panel. Any other session opens read-only beside
+  it: the panel's own history when it kept one, otherwise the session's transcript
+  (your messages, Claude's replies, a line per tool call; no thinking or tool
+  output). Its decisions come from its own ledger. Claude in the CLI writes `dec 3`,
+  `D3` and `T6` rather than `[[D3]]`, and cites no terms, so those forms get hover
+  cards too, and terms are found by spelling. Answering a decision from its card
+  answers it in that session's ledger.
+- **Continue this session** makes it the main conversation, resuming the same session,
+  so its ledger and message numbers carry on. If the transcript changed in the last
+  few minutes, a terminal may still have it open, so Continue copies the session and
+  its ledger instead, and says so in the conversation.
+- The conversation it replaces, like one **New conversation** replaces, is kept for the
+  picker (the last 100 per project) with its numbers, side discussions and outline labels.
+
 ## Run it
 
 ```bash
@@ -133,6 +153,11 @@ starts a fresh session with its own ledger.
 - `src/core/side.ts` holds what side discussions send: the first message, the handoff
   digest, transcripts for Bring back and Merge, token estimates, and the `dec` rewrite.
 - `src/sidePanel.ts` is a side discussion's panel and its read-only session.
+- `src/core/transcript.ts` turns a session's transcript, as the Agent SDK reads it
+  back, into the panel's entries, and maps each message to the entry that shows it.
+- `src/sessions.ts` is **Open session**: the picker, the read-only panel, Continue, and
+  opening a session at a message. `src/conversations.ts` keeps the main conversation
+  and the ones it replaced in global state.
 - `src/panel.ts` is the main webview panel, and owns the side discussions' state: permission dialogs, AskUserQuestion as quick
   picks, opening files and links, and history kept per project folder in global
   state, so it survives restarts even in a window with no folder open.
@@ -140,7 +165,9 @@ starts a fresh session with its own ledger.
 - `src/core/answer.ts` turns an answer typed in a decision's hover card into its
   `/dec` line.
 - `src/core/lists.ts` sorts the sidebar's rows; `src/sidebarView.ts` hosts the sidebar
-  page (`webview/sidebar.ts`) and runs its buttons through the panel.
+  page (`webview/sidebar.ts`) and runs its buttons through the panel it lists.
+  `src/listed.ts` tracks which conversation that is, for the outline too: the last
+  active panel, the main one or a session open read-only.
 - `src/core/outline.ts` builds the outline (turns, phases, what each turn brought
   in) and the prompt that labels turns; `src/panel.ts` labels finished turns, and
   `src/outlineView.ts` hosts the outline page (`webview/outline.ts`) and its quick

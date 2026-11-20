@@ -99,6 +99,17 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   appears, earlier mentions included, without drawing the conversation again. This
   holds in a side discussion's panel too: it is sent the session's side
   discussions, so `[[S5]]` there is red until S5 is opened.
+- A session written without the markup instructions, such as one run in the CLI,
+  has no citations, so its messages and replies are read as the user's messages
+  are: terms by spelling, and the plain forms the CLI writes (`dec 3`, `/dec 3`,
+  `D3`, `T6`) as references, only where that decision or term exists, so a plain
+  `D7` meaning something else is never shown as an error.
+
+**Open**
+- References to items in the project's documents, such as plan items (`P13`): read
+  only this repo's PLAN.md, or let each project declare its own forms (a prefix and
+  the file whose lines define them), since `P1` elsewhere often means a priority.
+  Sections of DESIGN.md may belong here too.
 
 ## Conversation panel
 
@@ -117,7 +128,7 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   project's terms and the tickets the conversation cites (see **Decided** below).
 - Replies show a finished paragraph at a time (see **Decided** below).
 - An outline of the conversation in the Explorer (see [Outline](#outline)).
-- Later: opening an existing session, CLI ones included, at a message (see
+- **Open session** opens an existing session, CLI ones included (see
   [Index and navigation](#index-and-navigation)).
 
 Gaps against Claude Code's own panel and CLI:
@@ -166,9 +177,14 @@ Gaps against Claude Code's own panel and CLI:
 - Each panel's spinner counts its own session: the main panel the main discussion,
   a side discussion panel that side discussion.
 - The sidebar is one webview filling HITM's activity bar container, with its own
-  folding sections: Decisions, Terms, Tickets. It shows the open conversation, and
-  the main ledger when a side discussion is open; with no conversation open it offers
-  to open one. A webview rather than VS Code's tree views, so that hovering a row
+  folding sections: Decisions, Terms, Tickets. It lists the conversation whose panel
+  was last active: the main one, or a session open read-only, with that session's
+  ledger and the tickets it cites; a side discussion's panel counts as the main
+  conversation. Focus moving to an editor keeps the list; closing the listed panel
+  goes back to the main conversation. A line above the sections names the
+  conversation listed ("Main conversation", or "Session 5bffda77: its title"), and a
+  card's answer goes to that conversation's ledger. With no conversation open it
+  offers to open one. A webview rather than VS Code's tree views, so that hovering a row
   shows the conversation's own hover card, with the same buttons and answer box; a
   tree view's tooltip cannot hold a text box. One
   webview rather than three, because a card cannot reach outside its webview and
@@ -285,10 +301,10 @@ what each of the user's messages brought in.
 - VS Code's own Outline view is filled only by symbol providers for text documents;
   a webview cannot feed it. So HITM adds its own view, Conversation Outline, to the
   Explorer, where the built-in Outline sits, shown only while the conversation panel
-  is the active tab. The built-in one stays and says it has nothing to show; the user
-  can collapse it.
+  or a session open read-only is the active tab, and outlining that one. The built-in
+  one stays and says it has nothing to show; the user can collapse it.
 - Cmd+Shift+O (Ctrl+Shift+O), Go to Symbol in Editor, opens the outline as a quick
-  pick while the conversation panel is active; elsewhere the key works as before.
+  pick while either panel is active; elsewhere the key works as before.
 - A topic is a phase: back-to-back turns in the same activity, merged into one row
   that shows the messages it spans ("Designing M1–M4"). The user's messages sit under
   it, each by number and first line.
@@ -296,9 +312,14 @@ what each of the user's messages brought in.
   from the user's message, the tools Claude ran and the start of the reply, with one
   of a fixed list: designing, building, debugging, reviewing, testing, deploying,
   researching. A wrong label is harmless, since the outline never interrupts. Turns
-  not yet labelled join the phase before them. Labels are kept in history.
+  not yet labelled join the phase before them. Labels are kept in history. Only the
+  main conversation labels turns: a session open read-only shows the labels its
+  kept history has, and a CLI session's turns read "Not labelled" until it is
+  continued.
 - Under each message: the decisions raised, the terms proposed and the tickets cited
-  for the first time in the conversation, in that turn. Their rows show the usual
+  for the first time in the conversation, in that turn. In a session written without
+  the markup instructions, a decision is raised where a reply first cites it plainly
+  (`D3`, `dec 3`). Their rows show the usual
   hover cards; clicking one scrolls the panel to where it came up, and clicking a
   message scrolls to the message.
 
@@ -483,6 +504,20 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 - A term or decision records its origin as session id + message id, filled in by
   `terms propose`, `dec add` and HITM, plus a short gist quoted from the conversation
   so it stands alone for teammates without the transcript.
+- **Open session** lists the project's sessions, from the panel and the CLI, newest
+  first, without side discussions. Opening one at a message is a single internal
+  entry point that the session link, Go to origin and conversation search all use.
+- A session that is not the main conversation opens read-only in its own panel
+  beside the main one: the panel's history when it kept one, otherwise the
+  transcript (the user's messages numbered as typed, Claude's replies, a line per
+  tool call). **Continue this session** makes it the main conversation, and the
+  conversation it replaces is kept for the picker, as one New conversation replaces is.
+- Continue resumes the same session id, so the ledger and M numbers carry on. When
+  the transcript changed in the last few minutes, a terminal may still have it open
+  and two writers would garble it, so Continue forks the session, copies its ledger,
+  and says why in the conversation.
+- The panel sends each message under its entry's id, so a link to a message the
+  panel sent finds it in the transcript and in the panel's history alike.
 - `vscode://local.hitm-ide/session/<id>?message=<uuid>` opens that transcript
   read-only in the panel at the message, CLI sessions included; it works from any
   file, the terminal or a browser. The panel offers Continue this session, and

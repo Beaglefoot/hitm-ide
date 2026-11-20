@@ -175,7 +175,8 @@ export class ClaudeSession {
     }
   }
 
-  async send(text: string): Promise<void> {
+  /** Sends a user message; uuid becomes its id in the transcript, for links to it. */
+  async send(text: string, uuid: string = randomUUID()): Promise<void> {
     if (!this.inbox) await this.start();
     this.busyNow = true;
     this.on.busy(true);
@@ -185,7 +186,7 @@ export class ClaudeSession {
       message: { role: "user", content: text },
       parent_tool_use_id: null,
       session_id: this.sessionId,
-      uuid: randomUUID(),
+      uuid,
     } as SDKUserMessage);
   }
 

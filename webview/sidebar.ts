@@ -1,4 +1,4 @@
-// The sidebar page: the open conversation's decisions, the project's terms and the
+// The sidebar page: the listed conversation's decisions, the project's terms and the
 // tickets the conversation cites, in folding sections. Hovering a row shows the same
 // card as in the conversation, at once; its buttons work the same way.
 
@@ -114,6 +114,7 @@ function render(): void {
   const d = decisionRows(state.snapshot);
   const t = termRows(state.snapshot);
   lists.innerHTML =
+    `<div class="list-title" title="${escapeHtml(state.title)}">${escapeHtml(state.title)}</div>` +
     section(
       "decisions",
       "Decisions",

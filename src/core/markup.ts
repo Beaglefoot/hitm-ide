@@ -3,7 +3,9 @@
 // messages only, settled or retired term words found by spelling. Claude knows
 // what it means, so in its replies a term is marked only where it cites one.
 // Inline code holding exactly a retired word is that word mentioned as a word,
-// so it is marked as retired everywhere.
+// so it is marked as retired everywhere. Text written without the markup
+// instructions, as in a CLI session, is read for plain forms too (dec 3, D3, T6)
+// where they name an item that exists, and for terms by spelling.
 // ```mermaid fences become diagrams; other fences are coloured by the highlight
 // function the page passes in (src/core/highlight.ts).
 // Runs in the webview; kept free of DOM and VS Code so tests run in Node.
@@ -31,6 +33,8 @@ const NAME = String.raw`(?:[\w@-][\w.@-]*\.[A-Za-z]\w{0,7}|\.[A-Za-z_](?:[\w.@-]
 const FILE = String.raw`(?:~\/|\.{1,2}\/|\/)?(?:[\w.@-]+\/)*${NAME}`;
 const PATH = String.raw`(${FILE}):(\d+)(?::\d+)?`;
 const TICKET = String.raw`([A-Z][A-Z0-9]{1,9})-(\d{1,7})`;
+/** How the CLI writes a decision or a term without the markup instructions; the case is checked after. */
+const PLAIN = String.raw`\/?dec\s+\d{1,5}|[DT]\d{1,5}`;
 const NOT_WORD_BEFORE = String.raw`(?<![\p{L}\p{N}_/.~-])`;
 const NOT_WORD_AFTER = String.raw`(?![\p{L}\p{N}_])`;
 const WHOLE_PATH = new RegExp(`^${PATH}$`, "u");
@@ -127,7 +131,7 @@ class Scanner {
   private readonly snapshot: Snapshot;
   private readonly settings: MarkupSettings;
 
-  constructor(snapshot: Snapshot, settings: MarkupSettings, spelling: boolean) {
+  constructor(snapshot: Snapshot, settings: MarkupSettings, spelling: boolean, plain: boolean) {
     this.snapshot = snapshot;
     this.settings = settings;
     const all = wordRules(snapshot);
@@ -137,6 +141,7 @@ class Scanner {
       .map((rule) => ({ whole: new RegExp(`^${rule.pattern}$`, "iu"), entry: rule.entry }));
     const parts = [
       `(?<wiki>${WIKI})`,
+      ...(plain ? [`${NOT_WORD_BEFORE}(?<plain>${PLAIN})${NOT_WORD_AFTER}`] : []),
       `${NOT_WORD_BEFORE}(?<path>${PATH})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<ticket>${TICKET})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<file>${FILE})(?![\p{L}\p{N}_]|:\d)`,
@@ -176,6 +181,22 @@ class Scanner {
     return hit ? hit[0].length : 0;
   }
 
+  /**
+   * `dec 3`, `/dec 3` or `D3` for a decision, `T6` for a term: only when the item
+   * exists, since without the markup instructions these may mean something else.
+   */
+  private plainRef(raw: string): RefMeta | undefined {
+    const decision = /^(?:\/?dec\s+|D)(\d+)$/.exec(raw);
+    if (decision) {
+      const id = Number(decision[1]);
+      return this.snapshot.decisions.some((d) => d.id === id) ? { kind: "decision", key: `D${id}`, label: raw } : undefined;
+    }
+    const term = /^T(\d+)$/.exec(raw);
+    if (!term) return undefined;
+    const id = Number(term[1]);
+    return this.snapshot.terms.some((t) => t.id === id) ? { kind: "term", key: `T${id}`, label: raw } : undefined;
+  }
+
   /** A retired word mentioned as a word, in inline code. */
   retiredWord(code: string): RefMeta | undefined {
     const text = code.trim();
@@ -186,6 +207,7 @@ class Scanner {
   private toRef(m: RegExpExecArray): RefMeta | undefined {
     const g = m.groups ?? {};
     if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot);
+    if (g.plain) return this.plainRef(g.plain);
     if (g.path) {
       const parts = WHOLE_PATH.exec(g.path)!;
       return { kind: "path", key: parts[1], label: g.path, line: Number(parts[2]) };
@@ -314,6 +336,8 @@ function codeRef(content: string): RefMeta | undefined {
 export interface RenderOptions {
   /** Mark settled and retired term words by spelling: for the user's messages, not Claude's. */
   spelling?: boolean;
+  /** Written without the markup instructions, as in a CLI session: read plain forms (dec 3, D3, T6) too. */
+  plain?: boolean;
 }
 
 export interface Markup {
@@ -347,15 +371,17 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
     return fence(tokens, idx, options, env, self);
   };
 
-  let cached: { snapshot: Snapshot; scanners: Map<boolean, Scanner> } | undefined;
+  let cached: { snapshot: Snapshot; scanners: Map<string, Scanner> } | undefined;
   return {
     render(text, snapshot, options = {}) {
       if (cached?.snapshot !== snapshot) cached = { snapshot, scanners: new Map() };
       const spelling = options.spelling ?? false;
-      let scanner = cached.scanners.get(spelling);
+      const plain = options.plain ?? false;
+      const key = `${spelling}:${plain}`;
+      let scanner = cached.scanners.get(key);
       if (!scanner) {
-        scanner = new Scanner(snapshot, settings, spelling);
-        cached.scanners.set(spelling, scanner);
+        scanner = new Scanner(snapshot, settings, spelling, plain);
+        cached.scanners.set(key, scanner);
       }
       const env: Env = { scanner };
       return md.render(text, env);
