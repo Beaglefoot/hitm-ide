@@ -492,6 +492,12 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   copies a transcript into a local archive once a term or decision names it as its
   origin. Other transcripts are cleaned up as usual.
 
+**Open**
+- Hover cards in Markdown files: which forms count as a reference in a document a
+  person wrote. The `[[…]]` forms Claude writes, and also a bare `D3`, a ticket key
+  or a file path? Editor hovers cannot hold the panel's buttons or answer box, so an
+  open decision's card there links to answering it.
+
 ## Tickets
 
 Keys matching `hitm.ticketPrefixes` are links to `hitm.ticketUrl`. Every key the

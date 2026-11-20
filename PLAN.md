@@ -77,6 +77,8 @@ never reused, even when its item is dropped.
 - [ ] P42: `vscode://` links to a message; read-only transcript view; Continue and Discuss
 - [ ] P43: Archive origin transcripts so cleanup does not break their links
 - [ ] P44: Shared "not this idea here" dismissals next to `GLOSSARY.md`
+- [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message
+- [ ] P68: Hover cards in Markdown files on terms, decisions, tickets and file paths, from the same language server
 
 ## [Tickets](DESIGN.md#tickets)
 
