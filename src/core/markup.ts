@@ -32,6 +32,13 @@ const WIKI = String.raw`\[\[([^\[\]\n]{1,80})\]\]`;
 const NAME = String.raw`(?:[\w@-][\w.@-]*\.[A-Za-z]\w{0,7}|\.[A-Za-z_](?:[\w.@-]*[\w@-])?)`;
 const FILE = String.raw`(?:~\/|\.{1,2}\/|\/)?(?:[\w.@-]+\/)*${NAME}`;
 const PATH = String.raw`(${FILE}):(\d+)(?::\d+)?`;
+/** A folder or file name in an `@` mention: may start with a dot, never ends with one, so a full stop stays outside. */
+const SEGMENT = String.raw`\.?[\w@-](?:[\w.@-]*[\w@-])?`;
+/**
+ * `@path` as Claude Code reads it, quoted when the path has a space: a file or a
+ * folder the message brings along. A folder needs no extension and may end in `/`.
+ */
+const MENTION = String.raw`@(?:"[^"\n]{1,200}"|(?:~\/|\.{1,2}\/|\/)?${SEGMENT}(?:\/${SEGMENT})*\/?)`;
 const TICKET = String.raw`([A-Z][A-Z0-9]{1,9})-(\d{1,7})`;
 /** How the CLI writes a decision or a term without the markup instructions; the case is checked after. */
 const PLAIN = String.raw`\/?dec\s+\d{1,5}|[DT]\d{1,5}`;
@@ -142,6 +149,7 @@ class Scanner {
     const parts = [
       `(?<wiki>${WIKI})`,
       ...(plain ? [`${NOT_WORD_BEFORE}(?<plain>${PLAIN})${NOT_WORD_AFTER}`] : []),
+      `${NOT_WORD_BEFORE}(?<mention>${MENTION})(?![\p{L}\p{N}_]|:\d)`,
       `${NOT_WORD_BEFORE}(?<path>${PATH})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<ticket>${TICKET})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<file>${FILE})(?![\p{L}\p{N}_]|:\d)`,
@@ -162,6 +170,22 @@ class Scanner {
       if (start > last) out.push(text.slice(last, start));
       if (start < m.index) ref.label = text.slice(start, m.index).trimEnd();
       out.push(ref);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+
+  /** Like scan, but each reference keeps its text exactly as typed, brackets and all. */
+  scanAsTyped(text: string): Array<string | { ref: RefMeta; raw: string }> {
+    const out: Array<string | { ref: RefMeta; raw: string }> = [];
+    let last = 0;
+    this.regex.lastIndex = 0;
+    for (let m = this.regex.exec(text); m; m = this.regex.exec(text)) {
+      const ref = this.toRef(m);
+      if (!ref) continue;
+      if (m.index > last) out.push(text.slice(last, m.index));
+      out.push({ ref, raw: m[0] });
       last = m.index + m[0].length;
     }
     if (last < text.length) out.push(text.slice(last));
@@ -208,6 +232,8 @@ class Scanner {
     const g = m.groups ?? {};
     if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot);
     if (g.plain) return this.plainRef(g.plain);
+    // The `@` and quotes stay in the text; the file is looked up without them.
+    if (g.mention) return { kind: "file", key: g.mention.slice(1).replace(/^"(.*)"$/, "$1"), label: g.mention };
     if (g.path) {
       const parts = WHOLE_PATH.exec(g.path)!;
       return { kind: "path", key: parts[1], label: g.path, line: Number(parts[2]) };
@@ -342,6 +368,12 @@ export interface RenderOptions {
 
 export interface Markup {
   render(text: string, snapshot: Snapshot, options?: RenderOptions): string;
+  /**
+   * The composer's text as HTML with its references marked and nothing else: no
+   * markdown, every character where it was typed, so it can be drawn behind the
+   * text box and line up with it. Terms are not found by spelling here.
+   */
+  marks(text: string, snapshot: Snapshot): string;
 }
 
 /**
@@ -372,19 +404,26 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
   };
 
   let cached: { snapshot: Snapshot; scanners: Map<string, Scanner> } | undefined;
+  const scannerFor = (snapshot: Snapshot, spelling: boolean, plain: boolean) => {
+    if (cached?.snapshot !== snapshot) cached = { snapshot, scanners: new Map() };
+    const key = `${spelling}:${plain}`;
+    let scanner = cached.scanners.get(key);
+    if (!scanner) {
+      scanner = new Scanner(snapshot, settings, spelling, plain);
+      cached.scanners.set(key, scanner);
+    }
+    return scanner;
+  };
   return {
     render(text, snapshot, options = {}) {
-      if (cached?.snapshot !== snapshot) cached = { snapshot, scanners: new Map() };
-      const spelling = options.spelling ?? false;
-      const plain = options.plain ?? false;
-      const key = `${spelling}:${plain}`;
-      let scanner = cached.scanners.get(key);
-      if (!scanner) {
-        scanner = new Scanner(snapshot, settings, spelling, plain);
-        cached.scanners.set(key, scanner);
-      }
-      const env: Env = { scanner };
+      const env: Env = { scanner: scannerFor(snapshot, options.spelling ?? false, options.plain ?? false) };
       return md.render(text, env);
+    },
+    marks(text, snapshot) {
+      return scannerFor(snapshot, false, false)
+        .scanAsTyped(text)
+        .map((part) => (typeof part === "string" ? escapeHtml(part) : refHtml({ ...part.ref, label: part.raw }, settings)))
+        .join("");
     },
   };
 }

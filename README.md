@@ -14,6 +14,7 @@ coloured with your editor's colour theme.
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
 | Ticket | `PLT-123` | Title, type, status and where it came from, a gist, links; **Fetch**, **Show graph**, **Open** | Opens `hitm.ticketUrl` |
 | File | `path:line`, `dir/file.ext` or a bare `name.ext`, linked only when the file exists | Path | Opens it in the editor |
+| File or folder you attached | `@path`, `@dir/`, as `@` completion inserts them; linked only when it exists | Path | Opens the file, or shows the folder in the Explorer |
 
 Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
 
@@ -24,6 +25,13 @@ Cards read the project's term list (`terms path`) and this session's decision le
 tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 `/terms scan` go to Claude with the skill's instructions. Other slash commands go to
 Claude as typed.
+
+In the message box, `/` at the start lists skills and commands, and `@` lists
+files, folders, decisions, terms, tickets, messages and side discussions. A file goes
+in as `@path`, which Claude Code reads as the file itself, as in the CLI; anything
+else goes in as its reference (`[[D3]]`, `[[hover card]]`, `PLT-123`). Up and Down
+(or Ctrl+N and Ctrl+P) pick, Enter or Tab takes, Esc closes. References in the box are tinted as you type,
+red if they point at nothing; once sent, a folder's link shows it in the Explorer.
 
 ## Sidebar
 
@@ -148,6 +156,10 @@ starts a fresh session with its own ledger.
   each grammar, and each Mermaid diagram type, loads only when first needed.
 - `src/core/commands.ts` runs `/dec` and `/terms` for the panels, and expands their
   skills for `sync` and `scan`.
+- `src/core/complete.ts` is `@` and `/` completion in the composer: what is being
+  typed, matching and ranking, and what a row inserts. `src/completion.ts` keeps the
+  `/` list, which `listCommands()` in `src/core/session.ts` asks Claude Code for; files
+  come from `FileResolver` in `src/core/files.ts`.
 - `src/core/passage.ts` finds a side discussion's passage in the reply it was
   selected in, so the page can highlight it.
 - `src/core/side.ts` holds what side discussions send: the first message, the handoff

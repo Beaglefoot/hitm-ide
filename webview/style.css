@@ -260,25 +260,101 @@ a { color: var(--link); }
 
 /* composer */
 #composer {
+  position: relative;
   display: flex;
   gap: 8px;
   padding: 10px 16px 14px;
   border-top: 1px solid var(--border);
 }
+/* The text box is transparent over #input-marks, which draws the references behind the text. */
+.input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  background: var(--vscode-input-background, transparent);
+  border-radius: var(--radius);
+}
 #input {
+  position: relative;
+  z-index: 1;
   flex: 1;
   resize: vertical;
   min-height: 44px;
   max-height: 40vh;
   padding: 6px 8px;
   color: var(--vscode-input-foreground, inherit);
-  background: var(--vscode-input-background, transparent);
+  background: transparent;
   border: 1px solid var(--vscode-input-border, var(--border));
   border-radius: var(--radius);
   font: inherit;
+  line-height: 1.4;
+}
+/* Laid out exactly as the text box: same box, font and wrapping; its own text is invisible. */
+#input-marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+/* Nothing a reference has elsewhere may move the text: no padding, border or bolder font. */
+#input-marks * {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  font: inherit !important;
+  color: transparent !important;
+}
+#input-marks .ref {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--link) 22%, transparent);
+  box-shadow: inset 0 -1px 0 var(--link);
 }
 #input:focus { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
 .actions { display: flex; flex-direction: column; gap: 6px; }
+/* `@` and `/` completion, above the composer */
+#complete {
+  position: absolute;
+  z-index: 5;
+  left: 16px;
+  right: 16px;
+  bottom: calc(100% - 6px);
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+  padding: 4px 0;
+  color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--border));
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+#complete[hidden] { display: none; }
+.complete-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.complete-row[aria-selected="true"] {
+  color: var(--vscode-editorSuggestWidget-selectedForeground, var(--vscode-list-activeSelectionForeground, inherit));
+  background: var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground, var(--code-bg)));
+}
+.complete-row .badge { flex: none; min-width: 52px; text-align: center; }
+.complete-row .label { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-family: var(--vscode-editor-font-family, monospace); }
+.complete-row .detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.complete-row[aria-selected="true"] .detail { color: inherit; opacity: 0.8; }
 button {
   padding: 4px 14px;
   color: var(--vscode-button-foreground, #fff);

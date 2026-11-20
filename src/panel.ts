@@ -4,7 +4,7 @@
 
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
@@ -12,6 +12,8 @@ import { toolSummary } from "./core/activity.ts";
 import { ask, ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
+import type { Completion } from "./core/complete.ts";
+import { commandsFor } from "./completion.ts";
 import { findTickets } from "./core/markup.ts";
 import { KEY, quoteAround } from "./core/tickets.ts";
 import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
@@ -49,6 +51,11 @@ export async function openProjectFile(cwd: string, path: string, line?: number):
   const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(cwd, path);
   if (!existsSync(full)) {
     void vscode.window.showWarningMessage(`No such file: ${path}`);
+    return;
+  }
+  // A folder is shown where it is, in the Explorer.
+  if (statSync(full).isDirectory()) {
+    await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(full));
     return;
   }
   const at = line ? new vscode.Position(Math.max(0, line - 1), 0) : undefined;
@@ -266,6 +273,11 @@ export class ConversationPanel implements Listed {
     return this.files.resolveAll(names.slice(0, 200));
   }
 
+  /** Files and folders for `@…` in a composer, this panel's or a side discussion's. */
+  completeFiles(query: string): Promise<Completion[]> {
+    return this.files.complete(query);
+  }
+
   /** Opens a side panel for a saved side discussion, or brings its panel forward. */
   openSide(id: number, panel?: vscode.WebviewPanel): void {
     const side = this.side(id);
@@ -480,6 +492,7 @@ export class ConversationPanel implements Listed {
     });
     this.postTickets();
     this.postTheme();
+    void commandsFor(this.cwd).then((commands) => this.post({ type: "commands", commands }));
   }
 
   private async postTheme(): Promise<void> {
@@ -608,6 +621,12 @@ export class ConversationPanel implements Listed {
         return;
       case "resolveFiles":
         this.post({ type: "files", found: await this.resolveFiles(m.names) });
+        return;
+      case "completeFiles":
+        this.post({ type: "fileCompletions", id: m.id, items: await this.completeFiles(m.query) });
+        return;
+      case "listCommands":
+        this.post({ type: "commands", commands: await commandsFor(this.cwd) });
         return;
       case "discuss":
         await this.discuss(m.entryId, m.quote);

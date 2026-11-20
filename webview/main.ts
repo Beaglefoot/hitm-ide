@@ -6,6 +6,10 @@ import mermaid from "mermaid";
 import { findPassage } from "../src/core/passage.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { stopsTurn } from "../src/core/stopKey.ts";
+import {
+  applyCompletion, commandCompletions, listStep, mergeCompletions, refCompletions, triggerAt,
+  type CommandInfo, type Completion, type Trigger,
+} from "../src/core/complete.ts";
 import { createMarkup, missingSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
@@ -37,6 +41,8 @@ const sidebar = $<HTMLElement>("sidebar");
 const attachmentsEl = $<HTMLElement>("attachments");
 const card = $<HTMLDivElement>("card");
 const input = $<HTMLTextAreaElement>("input");
+/** Behind the text box: its text with the references marked, so they show as references while typed. */
+const inputMarks = $<HTMLElement>("input-marks");
 const composer = $<HTMLFormElement>("composer");
 const stop = $<HTMLButtonElement>("stop");
 const discussButton = $<HTMLButtonElement>("discuss");
@@ -71,11 +77,13 @@ function markMissing(): void {
     side: sides.map((s) => `S${s.id}`),
   };
   const missingTickets = Array.from(tickets.values()).filter((t) => t.missing).map((t) => t.key);
-  missingStyle.textContent = `${missingSelector(known, missingTickets)} {
+  const selector = missingSelector(known, missingTickets);
+  missingStyle.textContent = `${selector} {
   color: var(--error);
   text-decoration: underline wavy var(--error);
   text-underline-offset: 3px;
-}`;
+}
+#input-marks :is(${selector}) { background: none; box-shadow: none; }`;
 }
 let working: string | null = null;
 let busy = false;
@@ -525,9 +533,12 @@ function cardHtml(el: HTMLElement): string {
     });
   }
   if (kind === "path") {
+    // The extension gives a folder a trailing slash.
+    const folder = key.endsWith("/");
     return (
-      `<div class="card-head"><span class="badge">file</span></div>` +
-      `<p><code>${escapeHtml(key)}${line ? `:${line}` : ""}</code></p><p class="muted">Click to open it in the editor.</p>`
+      `<div class="card-head"><span class="badge">${folder ? "folder" : "file"}</span></div>` +
+      `<p><code>${escapeHtml(key)}${line ? `:${line}` : ""}</code></p>` +
+      `<p class="muted">${folder ? "Click to show it in the Explorer." : "Click to open it in the editor."}</p>`
     );
   }
   return `<p>No term or decision named <strong>${escapeHtml(key)}</strong>.</p>`;
@@ -592,6 +603,7 @@ function cite(n: number): void {
   const caret = at + pad.length + ref.length;
   input.focus();
   input.setSelectionRange(caret, caret);
+  drawMarks();
   saveState();
 }
 
@@ -705,13 +717,169 @@ function recallKey(e: KeyboardEvent): "up" | "down" | undefined {
   return undefined;
 }
 
+// `@` completes files, folders and references; `/` at the start, skills and commands.
+const completeEl = $<HTMLElement>("complete");
+/** The skills and commands `/` offers, from the extension. */
+let commands: CommandInfo[] = [];
+/** What the popup shows, for which `@…` or `/…`, and the row picked; undefined while it is closed. */
+let completing: { trigger: Trigger; items: Completion[]; at: number } | undefined;
+/** The extension's answer to the latest `@…`: files and folders. Kept until the next answer, so the list does not flicker. */
+let fileItems: Completion[] = [];
+let fileRequest = 0;
+/** Where Esc closed the popup: it stays closed until a new `@` or `/` is typed. */
+let dismissed: number | undefined;
+
+const KIND_LABEL: Record<Completion["kind"], string> = {
+  file: "file", folder: "folder", command: "command", decision: "decision",
+  term: "term", ticket: "ticket", message: "message", side: "side",
+};
+
+function refSource() {
+  return {
+    decisions: snapshot.decisions,
+    terms: snapshot.terms,
+    entries,
+    sides,
+    tickets: Array.from(tickets.values()).filter((t) => !t.missing).map((t) => ({ key: t.key, title: t.title?.value })),
+  };
+}
+
+/**
+ * Opens, refreshes or closes the popup for what the caret is in now. With ask, the
+ * extension is asked for the files and commands to match; without, the popup is
+ * drawn from what has come so far.
+ */
+function updateCompletion(ask = true): void {
+  const caret = input.selectionStart ?? 0;
+  const trigger = input.selectionStart === input.selectionEnd ? triggerAt(input.value, caret) : undefined;
+  if (!trigger || trigger.start === dismissed) return closeCompletion(trigger ? undefined : "forget");
+  dismissed = undefined;
+  const fresh = !completing || completing.trigger.char !== trigger.char || completing.trigger.start !== trigger.start;
+  if (trigger.char === "/") {
+    // New skills show without reopening the panel.
+    if (fresh && ask) vscode.postMessage({ type: "listCommands" });
+    return showCompletions(trigger, commandCompletions(commands, trigger.query), fresh);
+  }
+  if (fresh && ask) fileItems = [];
+  if (ask) vscode.postMessage({ type: "completeFiles", id: ++fileRequest, query: trigger.query });
+  showCompletions(trigger, mergeCompletions(refCompletions(refSource(), trigger.query), fileItems), fresh);
+}
+
+function showCompletions(trigger: Trigger, items: Completion[], fresh: boolean): void {
+  if (!items.length) return closeCompletion();
+  const at = fresh || !completing ? 0 : Math.min(completing.at, items.length - 1);
+  completing = { trigger, items, at };
+  completeEl.replaceChildren(
+    ...items.map((c, i) => {
+      const row = document.createElement("div");
+      row.className = "complete-row";
+      row.id = `complete-${i}`;
+      row.setAttribute("role", "option");
+      row.dataset.i = String(i);
+      row.innerHTML =
+        `<span class="badge">${KIND_LABEL[c.kind]}</span><span class="label">${escapeHtml(c.label)}</span>` +
+        (c.detail ? `<span class="detail">${escapeHtml(c.detail)}</span>` : "");
+      row.title = c.detail ? `${c.label}  ${c.detail}` : c.label;
+      return row;
+    }),
+  );
+  completeEl.hidden = false;
+  selectCompletion(at);
+}
+
+function selectCompletion(at: number): void {
+  if (!completing) return;
+  completing.at = at;
+  for (const row of Array.from(completeEl.children)) row.setAttribute("aria-selected", String(row.id === `complete-${at}`));
+  input.setAttribute("aria-activedescendant", `complete-${at}`);
+  completeEl.children[at]?.scrollIntoView({ block: "nearest" });
+}
+
+function closeCompletion(forget?: "forget"): void {
+  if (forget) dismissed = undefined;
+  completing = undefined;
+  completeEl.hidden = true;
+  completeEl.replaceChildren();
+  input.removeAttribute("aria-activedescendant");
+}
+
+function acceptCompletion(at: number): void {
+  if (!completing) return;
+  const chosen = completing.items[at];
+  const next = applyCompletion(input.value, input.selectionStart ?? 0, completing.trigger, chosen.insert);
+  input.value = next.text;
+  input.focus();
+  input.setSelectionRange(next.caret, next.caret);
+  drawMarks();
+  recall = { at: null, draft: "" };
+  saveState();
+  closeCompletion();
+  // A folder goes on to what is in it.
+  updateCompletion();
+}
+
+/** The popup's keys: Up and Down (or Ctrl+N and Ctrl+P) pick, Enter and Tab take, Esc closes. True when the key was the popup's. */
+function completionKey(e: KeyboardEvent): boolean {
+  if (!completing || e.isComposing) return false;
+  const n = completing.items.length;
+  const dir = listStep(e);
+  if (dir) {
+    selectCompletion((completing.at + dir + n) % n);
+  } else if (e.altKey || e.ctrlKey || e.metaKey) {
+    return false;
+  } else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
+    acceptCompletion(completing.at);
+  } else if (e.key === "Escape") {
+    dismissed = completing.trigger.start;
+    closeCompletion();
+    // Not also a Stop.
+    e.stopPropagation();
+  } else return false;
+  e.preventDefault();
+  return true;
+}
+
+// Keep the caret in the composer while a row is clicked.
+completeEl.addEventListener("mousedown", (e) => e.preventDefault());
+completeEl.addEventListener("click", (e) => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>(".complete-row");
+  if (row) acceptCompletion(Number(row.dataset.i));
+});
+input.addEventListener("blur", () => closeCompletion());
+input.addEventListener("click", () => updateCompletion());
+input.addEventListener("keyup", (e) => {
+  if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) updateCompletion();
+});
+
+/** Draws the references in the composer's text again, behind it. */
+function drawMarks(): void {
+  // A last empty line takes no height in the layer unless something is on it.
+  inputMarks.innerHTML = markup.marks(input.value, snapshot) + (input.value.endsWith("\n") ? " " : "");
+  linkFiles(inputMarks);
+  fitMarks();
+}
+
+/** Sizes the layer to the text box's inside, which a scrollbar narrows, and scrolls it with the text. */
+function fitMarks(): void {
+  inputMarks.style.width = `${input.clientWidth + input.clientLeft * 2}px`;
+  inputMarks.style.height = `${input.clientHeight + input.clientTop * 2}px`;
+  inputMarks.scrollTop = input.scrollTop;
+}
+
+input.addEventListener("scroll", () => (inputMarks.scrollTop = input.scrollTop));
+new ResizeObserver(fitMarks).observe(input);
+
 input.value = vscode.getState()?.draft ?? "";
+drawMarks();
 input.addEventListener("input", () => {
+  drawMarks();
   recall = { at: null, draft: "" };
   if (suggestion) setSuggestion("");
   saveState();
+  updateCompletion();
 });
 input.addEventListener("keydown", (e) => {
+  if (completionKey(e)) return;
   // isComposing: Enter that confirms an IME word must not send.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -722,6 +890,7 @@ input.addEventListener("keydown", (e) => {
     e.preventDefault();
     input.value = suggestion;
     input.setSelectionRange(input.value.length, input.value.length);
+    drawMarks();
     setSuggestion("");
     saveState();
     return;
@@ -736,6 +905,7 @@ input.addEventListener("keydown", (e) => {
   // Up leaves the caret at the start and Down at the end, so holding the key keeps stepping.
   const caret = dir === "up" ? 0 : input.value.length;
   input.setSelectionRange(caret, caret);
+  drawMarks();
   saveState();
 });
 composer.addEventListener("submit", (e) => {
@@ -744,6 +914,8 @@ composer.addEventListener("submit", (e) => {
   if (!text.trim()) return;
   vscode.postMessage({ type: "send", text });
   input.value = "";
+  drawMarks();
+  closeCompletion("forget");
   recall = { at: null, draft: "" };
   setSuggestion("");
   saveState();
@@ -786,6 +958,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       attachments = m.attachments;
       costs = m.costs;
       markup = createMarkup(settings, colourCode);
+      drawMarks();
       setBusy(m.busy);
       renderSidebar();
       renderAttachments();
@@ -813,6 +986,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       snapshot = m.snapshot;
       renderBar();
       renderAll();
+      drawMarks();
       markMissing();
       break;
     case "busy":
@@ -829,6 +1003,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       for (const [name, path] of Object.entries(m.found)) files.set(name, path);
       linkFiles(log);
       linkFiles(attachmentsEl);
+      linkFiles(inputMarks);
       break;
     case "sides":
       sides = m.sides;
@@ -860,6 +1035,16 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       if (target) flashEntry(target);
       break;
     }
+    case "commands":
+      commands = m.commands;
+      if (completing?.trigger.char === "/") updateCompletion(false);
+      break;
+    case "fileCompletions":
+      // An answer to an older `@…` is dropped: the latest one is on its way.
+      if (m.id !== fileRequest) break;
+      fileItems = m.items;
+      if (document.activeElement === input) updateCompletion(false);
+      break;
     case "theme":
       editorTheme = m.theme;
       if (highlighter) recolour(highlighter);

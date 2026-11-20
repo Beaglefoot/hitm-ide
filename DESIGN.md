@@ -76,6 +76,7 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 | `[[S2]]` | Side discussion 2 |
 | `PLT-123` | Ticket, from `hitm.ticketPrefixes`, opened with `hitm.ticketUrl` |
 | `path:line`, `dir/file.ext`, bare `name.ext` | File, linked only when it exists |
+| `@path`, `@"path with spaces"`, `@dir/` | A file or folder the message brings along, as Claude Code reads it; linked only when it exists, `@` and quotes kept. A folder link shows the folder in the Explorer |
 | ```` ```mermaid ```` | Diagram |
 
 Claude learns the markup from `src/core/prompt.ts`, appended to the system prompt.
@@ -130,12 +131,11 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - An outline of the conversation in the Explorer (see [Outline](#outline)).
 - **Open session** opens an existing session, CLI ones included (see
   [Index and navigation](#index-and-navigation)).
+- In the composer, `@` completes files, folders and references, and `/` skills and
+  commands (see **Decided** below).
 
 Gaps against Claude Code's own panel and CLI:
 
-- **`@` and `/` in the composer.** The composer is a plain text box. `@` should
-  complete files (and, likely, terms, decisions, tickets and messages); `/` should
-  complete skills and slash commands, including the panel's own `/dec` and `/terms`.
 - **Reviewing commands.** A tool call shows as one line: `toolSummary()` keeps the
   first line of the command, cut at 160 characters, and never the output. A command
   should expand to its full text, Claude's description of it, and its output, so the
@@ -273,10 +273,45 @@ Gaps against Claude Code's own panel and CLI:
   `[[D3]]` as typed, for pasting where Markdown renders; the other copies the plain
   text the panel shows, for pasting where it does not. Each code fence has its own
   button that copies only the code, without the fence lines.
+- `/` as the first word of a message lists the skills and commands Claude Code offers
+  in the folder, with the panel's own `/dec` and `/terms` added if their skills are
+  missing; each row has the argument hint and the description. The list comes from a
+  Claude Code process started only to ask for it: no message is sent, hooks are off
+  and no transcript is saved, so it is there before the first message and costs no
+  tokens. It is kept for a minute per folder and asked for again when a `/` is typed,
+  so new skills show without reopening the panel.
+- `@`, at the start or after a space, lists in one list, best match first: files,
+  folders, decisions, terms, tickets, messages and side discussions. A file inserts
+  `@path` (quoted when it has a space), which Claude Code expands into the file as in
+  the CLI. A folder inserts `@dir/` and goes on to list what is in it. A reference
+  inserts its `[[…]]` form: `[[D3]]`, `[[M5]]`, `[[S1]]`; a settled term by name
+  (`[[hover card]]`), an open one by number (`[[T6]]`). A ticket inserts its key.
+- The files are the project's git file list (tracked and untracked, not ignored), as
+  for file links; outside git, `@` offers no files. A match in a file's name comes
+  before one in its path, and letters typed with gaps match only within the name:
+  across a whole path they match nearly anything.
+- A reference matches by its key (D3, PLT-12), and a term by its name and retired
+  words; the text of a question, message or passage counts only where the typed
+  letters appear together, and below a key. With nothing typed after `@`: open
+  decisions and terms and the last five messages, then the top level of the project,
+  then the rest.
+- While the list shows, Up and Down move in it, and so do Ctrl+N and Ctrl+P, as in
+  Emacs and shells (Ctrl on every platform, so Cmd+N and Cmd+P keep their meaning on
+  macOS). Enter and Tab take a row, and a click takes one. Esc closes it without stopping Claude, and it stays closed until the next
+  `@` or `/`. Side discussions get the same lists.
+- References in the composer show as references while the message is typed, picked
+  from the list or typed by hand: a tint in the link colour behind `[[D3]]`, `[[hover
+  card]]`, `PLT-12`, and `@path` once the file or folder is found; a reference to
+  nothing gets the red wavy underline instead. Hover cards and clicks come only once
+  the message is sent. Terms are not found by spelling there, so ordinary typing is
+  not marked.
+- The composer stays a plain text box, drawn transparent over a layer that repeats
+  its text, every character in place, with the references marked; only the marks
+  show. So Up and Down, Tab, pasting and the caret work as before, and if the layer
+  is ever off by a little, a tint moves, never the text. Chips, as Cursor shows them,
+  were turned down: an editable rich-text box would mean redoing all of that.
 
 **Open**
-- `@`: which references it completes beyond files, and what it inserts (a path, or a
-  `[[…]]` reference).
 - Commands: only Bash, or every tool call (edits as diffs, reads, searches)? Output
   kept in history, or only for the current session?
 - Copy: do side discussions get the same buttons?

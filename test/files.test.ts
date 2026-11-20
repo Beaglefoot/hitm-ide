@@ -25,3 +25,8 @@ test("names resolve to files that exist, and nothing else", async () => {
     ".gitignore": ".gitignore",
   });
 });
+
+test("a folder resolves only as written, ending in a slash", async () => {
+  const found = await resolver.resolveAll(["src/core", "src/core/", ".vscode", "core"]);
+  assert.deepEqual(found, { "src/core": "src/core/", "src/core/": "src/core/", ".vscode": ".vscode/", core: null });
+});

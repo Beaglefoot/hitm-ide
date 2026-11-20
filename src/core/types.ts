@@ -1,6 +1,7 @@
 // Shapes shared by the extension host and the webview.
 
 import type { EditorTheme } from "./theme.ts";
+import type { CommandInfo, Completion } from "./complete.ts";
 
 export type TermStatus = "open" | "settled" | "dismissed";
 
@@ -180,7 +181,11 @@ export type ToWebview =
   /** Bring back is writing its summary. */
   | { type: "working"; label: string | null }
   /** The editor's colour theme for code fences; null leaves them plain. */
-  | { type: "theme"; theme: EditorTheme | null };
+  | { type: "theme"; theme: EditorTheme | null }
+  /** The skills and commands `/` completes. */
+  | { type: "commands"; commands: CommandInfo[] }
+  /** Files and folders matching what the composer asked for with `@`; id is the request's. */
+  | { type: "fileCompletions"; id: number; items: Completion[] };
 
 /** To the sidebar page: the open conversation's lists; open is false when no conversation is open. */
 export type ToSidebar = {
@@ -262,6 +267,10 @@ export type FromWebview =
   | { type: "openFile"; path: string; line?: number }
   | { type: "openUrl"; url: string }
   | { type: "resolveFiles"; names: string[] }
+  /** Files and folders for `@…` typed in the composer. */
+  | { type: "completeFiles"; id: number; query: string }
+  /** The skills and commands for `/`, sent again when a `/` is typed, so new skills show. */
+  | { type: "listCommands" }
   /** Start a side discussion about text selected in an entry of the main one. */
   | { type: "discuss"; entryId: string; quote: string }
   | { type: "openSide"; id: number }

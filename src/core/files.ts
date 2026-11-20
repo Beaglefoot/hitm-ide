@@ -5,11 +5,15 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
+import { fileCompletions, type Completion } from "./complete.ts";
 
 const run = promisify(execFile);
 const LIST_TTL_MS = 10_000;
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
+const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory();
+/** A folder's name as the page links it: with a trailing slash, which tells it from a file. */
+const asFolder = (name: string) => (name.endsWith("/") ? name : `${name}/`);
 
 /** Resolves names against one project folder, with its git file list cached briefly. */
 export class FileResolver {
@@ -39,18 +43,28 @@ export class FileResolver {
   /**
    * The path to open for a name, or null. A path with a folder must exist as
    * written; a bare name matches the project root, else exactly one file of
-   * that name anywhere in the project.
+   * that name anywhere in the project. A folder, such as one an `@` mention names,
+   * resolves only as written, and comes back ending in `/`.
    */
   async resolve(name: string): Promise<string | null> {
-    if (name.startsWith("~/")) return isFile(join(homedir(), name.slice(2))) ? name : null;
-    if (isAbsolute(name)) return isFile(name) ? name : null;
+    if (name.startsWith("~/")) {
+      const full = join(homedir(), name.slice(2));
+      return isFile(full) ? name : isDir(full) ? asFolder(name) : null;
+    }
+    if (isAbsolute(name)) return isFile(name) ? name : isDir(name) ? asFolder(name) : null;
     if (isFile(join(this.cwd, name))) return name;
+    if (isDir(join(this.cwd, name))) return asFolder(name);
     if (name.includes("/")) {
       const matches = (await this.files()).filter((f) => f === name || f.endsWith(`/${name}`));
       return matches.length === 1 ? matches[0] : null;
     }
     const matches = (await this.files()).filter((f) => basename(f) === name);
     return matches.length === 1 ? matches[0] : null;
+  }
+
+  /** Files and folders for `@` in the composer, best match first. */
+  async complete(query: string): Promise<Completion[]> {
+    return fileCompletions(await this.files(), query);
   }
 
   async resolveAll(names: string[]): Promise<Record<string, string | null>> {

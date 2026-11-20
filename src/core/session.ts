@@ -2,7 +2,7 @@
 // the session stays open between messages, and each message the user sends is
 // one more input. Free of VS Code, so it can be driven from a plain Node script.
 
-import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
 import type { Activity, Entry } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
@@ -110,6 +110,22 @@ export async function forkSession(sessionId: string, cwd: string, upTo?: string)
   const { forkSession: fork } = await loadSdk();
   const { sessionId: id } = await fork(sessionId, { dir: cwd, ...(upTo ? { upToMessageId: upTo } : {}) });
   return id;
+}
+
+/**
+ * The skills and commands Claude Code offers in a folder, for `/` in the composer.
+ * Starts a process that is never sent a message, with hooks off and nothing saved,
+ * so the list is there before the first message and costs no tokens.
+ */
+export async function listCommands(cwd: string): Promise<SlashCommand[]> {
+  const { query } = await loadSdk();
+  const never: AsyncIterable<SDKUserMessage> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
+  const q = query({ prompt: never, options: { cwd, persistSession: false, settings: { disableAllHooks: true } } });
+  try {
+    return await q.supportedCommands();
+  } finally {
+    q.close();
+  }
 }
 
 /** One answer to one prompt, with no tools, hooks or saved transcript. */

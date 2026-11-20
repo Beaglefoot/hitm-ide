@@ -13,6 +13,7 @@ import { replaceEntry } from "./core/history.ts";
 import { askQuestions, citeTickets, log, settings, type ConversationPanel } from "./panel.ts";
 import { activated } from "./listed.ts";
 import { tickets } from "./tickets.ts";
+import { commandsFor } from "./completion.ts";
 import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -148,6 +149,7 @@ export class SidePanel {
     });
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
     void this.postTheme();
+    void commandsFor(this.main.cwd).then((commands) => this.post({ type: "commands", commands }));
   }
 
   private async postTheme(): Promise<void> {
@@ -213,6 +215,12 @@ export class SidePanel {
         return;
       case "resolveFiles":
         this.post({ type: "files", found: await this.main.resolveFiles(m.names) });
+        return;
+      case "completeFiles":
+        this.post({ type: "fileCompletions", id: m.id, items: await this.main.completeFiles(m.query) });
+        return;
+      case "listCommands":
+        this.post({ type: "commands", commands: await commandsFor(this.main.cwd) });
         return;
       case "openSide":
         this.main.openSide(m.id);

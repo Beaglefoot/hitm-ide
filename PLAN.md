@@ -27,7 +27,8 @@ never reused, even when its item is dropped.
 - [x] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
 - [x] P70: The sidebar and the outline follow the conversation whose panel was last active: the main one or a session open read-only ([panel](DESIGN.md#conversation-panel), [outline](DESIGN.md#outline))
 - [x] P53: Thinking indicator in the conversation, shown while Claude thinks
-- [ ] P54: In the composer, `@` completes files and other references; `/` completes skills and commands
+- [x] P54: In the composer, `@` completes files and other references; `/` completes skills and commands ([panel](DESIGN.md#conversation-panel))
+- [x] P72: References in the composer show as references while typed, coloured behind the text; `@dir/` links show the folder in the Explorer ([panel](DESIGN.md#conversation-panel))
 - [ ] P55: Commands Claude runs expand to show the full command, its description and output, for review
 - [x] P56: Activity spinner in the top bar: counts thinking, tool calls and background tasks; hover card lists them, Stop for background tasks
 - [x] P57: Up and Down in the composer step through what you sent, like a shell

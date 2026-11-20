@@ -83,6 +83,22 @@ test("bare file names become candidates for the extension to check", () => {
   assert.doesNotMatch(html, /data-key="Created/);
 });
 
+test("@path mentions keep the @ in the text and are looked up without it, quotes too", () => {
+  const html = render('Read @src/panel.ts, @README.md and @"docs/my notes.md"; mail me@example.com.');
+  assert.match(html, /class="maybe-file" data-key="src\/panel.ts">@src\/panel.ts<\/span>,/);
+  assert.match(html, /data-key="README.md">@README.md</);
+  assert.match(html, /data-key="docs\/my notes.md">@&#34;docs\/my notes.md&#34;</);
+  assert.doesNotMatch(html, /data-key="@/);
+});
+
+test("@ mentions of folders are candidates too, with or without the slash, a full stop left out", () => {
+  const html = render("See @src/core/ and @webview. Ask @alice.");
+  assert.match(html, /data-key="src\/core\/">@src\/core\/</);
+  assert.match(html, /data-key="webview">@webview<\/span>\./);
+  // The extension finds no such folder, so @alice stays text.
+  assert.match(html, /data-key="alice">@alice<\/span>\./);
+});
+
 test("dotfiles are file candidates, without a trailing full stop", () => {
   const html = render("Add it to `.gitignore` or .env.local, and see ./.claude/terms.json and .gitignore.");
   assert.match(html, /class="maybe-file" data-key=".gitignore"><code>.gitignore<\/code>/);
@@ -156,4 +172,21 @@ test("text written without the markup instructions is read for plain forms of it
   assert.match(html, /data-kind="term" data-key="T1"[^>]*>hover card</);
   for (const missing of ["D9", "D7", "T2"]) assert.doesNotMatch(html, new RegExp(`data-key="${missing}"`));
   assert.doesNotMatch(render("Settle dec 3 and D3; see T1."), /data-kind/);
+});
+
+const asText = (html: string) =>
+  html.replace(/<[^>]+>/g, "").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+
+test("the composer's marks keep every character where it was typed, brackets too", () => {
+  const typed = 'Per [[hover card]] and [[D3]], fix PLT-12 in @src/panel.ts\n\n- not *markdown* <b>here</b> & @"a b.md"\n';
+  const html = markup.marks(typed, snapshot);
+  assert.equal(asText(html), typed);
+  assert.match(html, /data-key="T1"[^>]*>\[\[hover card\]\]</);
+  assert.match(html, /data-key="D3"[^>]*>\[\[D3\]\]</);
+  assert.match(html, /class="maybe-file" data-key="src\/panel.ts">@src\/panel.ts</);
+  assert.doesNotMatch(html, /<em>|<li>|<p>/);
+});
+
+test("the composer's marks do not find terms by spelling", () => {
+  assert.doesNotMatch(markup.marks("a hover card here", snapshot), /ref-term/);
 });
