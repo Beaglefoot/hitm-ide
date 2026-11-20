@@ -18,7 +18,7 @@ const host = {
 };
 
 const page = {
-  entryPoints: { graph: "webview/graph.ts", sidebar: "webview/sidebar.ts" },
+  entryPoints: { graph: "webview/graph.ts", sidebar: "webview/sidebar.ts", outline: "webview/outline.ts" },
   outdir: "dist",
   bundle: true,
   platform: "browser",

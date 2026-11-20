@@ -1,4 +1,5 @@
-// The page both panels load: the main conversation and side discussions share it.
+// The pages HITM's webviews load: the conversation page both panels share, and the
+// list page the sidebar and the outline view share.
 
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
@@ -48,6 +49,36 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, t
 <button type="button" id="discuss" hidden></button>
 <div id="card" role="tooltip" hidden></div>
 <script type="module" nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
+}
+
+/** A list page, such as the sidebar or the outline: one script, the card styles and the list styles. Sets the webview's options to match. */
+export function listPageHtml(webview: vscode.Webview, extensionUri: vscode.Uri, script: string, title: string): string {
+  const dist = vscode.Uri.joinPath(extensionUri, "dist");
+  webview.options = { enableScripts: true, localResourceRoots: [dist] };
+  const nonce = randomBytes(16).toString("base64");
+  const csp = [
+    "default-src 'none'",
+    `font-src ${webview.cspSource}`,
+    `style-src ${webview.cspSource} 'unsafe-inline'`,
+    `script-src 'nonce-${nonce}'`,
+  ].join("; ");
+  const uri = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(dist, name));
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${uri("webview.css")}">
+<link rel="stylesheet" href="${uri("sidebar.css")}">
+<title>${title}</title>
+</head>
+<body>
+<div id="lists" role="tree"></div>
+<div id="card" role="tooltip" hidden></div>
+<script nonce="${nonce}" src="${uri(script)}"></script>
 </body>
 </html>`;
 }

@@ -14,7 +14,8 @@
   "activationEvents": [
     "onWebviewPanel:hitm.conversation",
     "onWebviewPanel:hitm.side",
-    "onView:hitm.sidebar"
+    "onView:hitm.sidebar",
+    "onView:hitm.outline"
   ],
   "contributes": {
     "commands": [
@@ -27,6 +28,19 @@
         "command": "hitm.newConversation",
         "title": "New conversation",
         "category": "HITM"
+      },
+      {
+        "command": "hitm.goToOutline",
+        "title": "Go to in conversation outline",
+        "category": "HITM"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "hitm.goToOutline",
+        "key": "ctrl+shift+o",
+        "mac": "cmd+shift+o",
+        "when": "activeWebviewPanelId == 'hitm.conversation'"
       }
     ],
     "configuration": {
@@ -79,7 +93,7 @@
         "hitm.summaryModel": {
           "type": "string",
           "default": "claude-haiku-5-5",
-          "description": "Model that writes the Bring back summary of a side discussion. Empty uses your Claude Code default."
+          "description": "Model that writes the Bring back summary of a side discussion, reads tickets, and labels turns for the conversation outline. Empty uses your Claude Code default."
         }
       }
     },
@@ -93,6 +107,14 @@
       ]
     },
     "views": {
+      "explorer": [
+        {
+          "type": "webview",
+          "id": "hitm.outline",
+          "name": "Conversation Outline",
+          "when": "activeWebviewPanelId == 'hitm.conversation'"
+        }
+      ],
       "hitm": [
         {
           "type": "webview",

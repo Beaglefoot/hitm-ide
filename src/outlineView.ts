@@ -1,0 +1,118 @@
+// The conversation outline: a view in the Explorer, where VS Code's own Outline
+// sits, shown while the conversation panel is the active tab, and the same outline
+// as a quick pick on Go to Symbol in Editor (Cmd+Shift+O). VS Code's Outline cannot
+// be fed from a webview, so HITM has its own.
+
+import * as vscode from "vscode";
+import { outline } from "./core/outline.ts";
+import { phaseTitle, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
+import { ConversationPanel, settings } from "./panel.ts";
+import { tickets } from "./tickets.ts";
+import { listPageHtml } from "./webviewHtml.ts";
+
+export const OUTLINE_VIEW = "hitm.outline";
+
+function phasesOf(panel: ConversationPanel): OutlinePhase[] {
+  return outline(panel.history, panel.snapshot, settings());
+}
+
+class OutlineView implements vscode.WebviewViewProvider {
+  private view?: vscode.WebviewView;
+  private readonly context: vscode.ExtensionContext;
+
+  constructor(context: vscode.ExtensionContext) {
+    this.context = context;
+  }
+
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    view.webview.html = listPageHtml(view.webview, this.context.extensionUri, "outline.js", "Conversation Outline");
+    view.webview.onDidReceiveMessage((m: FromOutline) => this.receive(m));
+    // A hidden view drops its page; it asks again with "ready" when shown.
+    view.onDidDispose(() => (this.view = undefined));
+    view.onDidChangeVisibility(() => this.post());
+  }
+
+  post(): void {
+    if (!this.view?.visible) return;
+    const panel = ConversationPanel.current;
+    const message: ToOutline = {
+      type: "state",
+      open: Boolean(panel),
+      phases: panel ? phasesOf(panel) : [],
+      snapshot: panel?.snapshot ?? { sessionId: "", project: "", terms: [], decisions: [] },
+      tickets: tickets.cards(),
+      fetchCost: tickets.fetchCost(),
+      ticketUrl: settings().ticketUrl,
+    };
+    void this.view.webview.postMessage(message);
+  }
+
+  private async receive(m: FromOutline): Promise<void> {
+    const panel = ConversationPanel.current;
+    switch (m.type) {
+      case "ready":
+        return this.post();
+      case "revealEntry":
+        panel?.revealEntry(m.entryId);
+        return;
+      case "send":
+        // What a card sends: `/dec N …` or `/terms N …`, run as if typed in the conversation.
+        if (panel) await panel.run(m.text);
+        return;
+      case "fetchTicket":
+        await tickets.fetch(m.key);
+        return;
+      case "ticketGraph":
+        panel?.showTicketGraph(m.key);
+        return;
+      case "openUrl":
+        if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+    }
+  }
+}
+
+interface Pick extends vscode.QuickPickItem {
+  entryId?: string;
+}
+
+/** What an item's quick pick row says after its key: the question, the term, the ticket's title. */
+function itemText(panel: ConversationPanel, i: OutlineItem): string | undefined {
+  const id = Number(i.key.slice(1));
+  if (i.kind === "decision") return panel.snapshot.decisions.find((d) => d.id === id)?.text;
+  if (i.kind === "ticket") return tickets.get(i.key)?.title?.value;
+  const t = panel.snapshot.terms.find((x) => x.id === id);
+  return t?.status === "settled" ? t.term : t?.rec || t?.idea;
+}
+
+const ICONS = { decision: "$(question)", term: "$(symbol-key)", ticket: "$(issues)" };
+
+/** The outline as a quick pick: phases as separators, messages and what they brought in as items. */
+async function goToOutline(): Promise<void> {
+  const panel = ConversationPanel.current;
+  if (!panel) return;
+  const items: Pick[] = [];
+  for (const p of phasesOf(panel)) {
+    items.push({ label: phaseTitle(p.phase), kind: vscode.QuickPickItemKind.Separator });
+    for (const m of p.messages) {
+      items.push({ label: `$(comment) M${m.n}`, description: m.text, entryId: m.entryId });
+      for (const i of m.items) items.push({ label: `${ICONS[i.kind]} ${i.key}`, description: itemText(panel, i), entryId: i.entryId });
+    }
+  }
+  const picked = await vscode.window.showQuickPick(items, { title: "Conversation outline", matchOnDescription: true, placeHolder: "Go to a message, decision, term or ticket" });
+  if (picked?.entryId) panel.revealEntry(picked.entryId);
+}
+
+export function registerOutline(context: vscode.ExtensionContext): void {
+  const view = new OutlineView(context);
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(OUTLINE_VIEW, view),
+    vscode.commands.registerCommand("hitm.goToOutline", goToOutline),
+    ConversationPanel.changed.event(() => view.post()),
+    tickets.onDidChange(() => view.post()),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("hitm")) view.post();
+    }),
+  );
+}

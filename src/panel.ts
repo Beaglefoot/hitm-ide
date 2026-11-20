@@ -9,12 +9,13 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { toolSummary } from "./core/activity.ts";
-import { ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
+import { ask, ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
 import { findTickets } from "./core/markup.ts";
 import { KEY, quoteAround } from "./core/tickets.ts";
 import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
+import { labelPrompt, parseLabels, turns } from "./core/outline.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
 import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, SideMode, Snapshot, ToWebview } from "./core/types.ts";
@@ -28,6 +29,8 @@ export const VIEW_TYPE = "hitm.conversation";
 /** History is kept per project folder in global state, so it survives windows without a folder. */
 const stateKey = (project: string) => `hitm.conversation:${project}`;
 const MAX_ENTRIES = 400;
+/** Turns labelled in one call to the summary model. */
+const LABEL_BATCH = 20;
 
 /**
  * The folder Claude works in: the window's first folder, else HITM_PROJECT. The
@@ -72,6 +75,9 @@ export class ConversationPanel {
   /** Commands run in the panel since Claude last heard from the user; they go with the next message. */
   private notes: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
+  /** Labelling turns for the outline; asked again while it runs, it goes round once more. */
+  private labelling = false;
+  private labelAgain = false;
 
   static show(context: vscode.ExtensionContext): ConversationPanel {
     if (ConversationPanel.current) {
@@ -111,6 +117,7 @@ export class ConversationPanel {
     tickets.onDidChange(() => this.postTickets(), null, this.disposables);
     editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
     void this.watch();
+    void this.labelTurns();
   }
 
   // --- what side panels and the sidebar read ----------------------------------------
@@ -285,7 +292,10 @@ export class ConversationPanel {
         busy: (busy) => {
           this.busy = busy;
           this.post({ type: "busy", busy });
-          if (!busy) void this.refreshUsage();
+          if (!busy) {
+            void this.refreshUsage();
+            void this.labelTurns();
+          }
         },
         activity: (activity) => {
           this.activity = activity;
@@ -357,6 +367,41 @@ export class ConversationPanel {
     this.citeTickets(entry, this.saved.sessionId);
     ConversationPanel.changed.fire();
     return entry;
+  }
+
+  /**
+   * Labels finished turns with their kind of work, for the outline: the summary
+   * model reads each turn's message, tools and the start of its reply.
+   */
+  private async labelTurns(): Promise<void> {
+    if (this.labelling) {
+      this.labelAgain = true;
+      return;
+    }
+    this.labelling = true;
+    const model = vscode.workspace.getConfiguration("hitm").get<string>("summaryModel") || undefined;
+    try {
+      do {
+        this.labelAgain = false;
+        const all = turns(this.saved.entries);
+        const todo = all.filter((t) => !t.message.phase && t.message.n);
+        // The turn Claude is still working on is not finished.
+        if (this.busy && todo[todo.length - 1] === all[all.length - 1]) todo.pop();
+        while (todo.length && !this.disposed) {
+          const batch = todo.splice(0, LABEL_BATCH);
+          const before = all.slice(0, all.indexOf(batch[0])).reverse().find((t) => t.message.phase)?.message.phase;
+          const labels = parseLabels(await ask(labelPrompt(batch, before), this.cwd, model), batch.map((t) => t.message.n!));
+          for (const t of batch) t.message.phase = labels.get(t.message.n!) ?? t.message.phase;
+          if (labels.size < batch.length) log(`labelled ${labels.size} of ${batch.length} turns for the outline`);
+          await this.save();
+          ConversationPanel.changed.fire();
+        }
+      } while (this.labelAgain && !this.disposed);
+    } catch (err) {
+      log(`could not label turns for the outline: ${(err as Error).message}`);
+    } finally {
+      this.labelling = false;
+    }
   }
 
   private save(): Thenable<void> {

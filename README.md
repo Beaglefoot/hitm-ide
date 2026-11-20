@@ -45,6 +45,20 @@ pointer across text or a list does not open them.
 Up and Down move between rows, Enter acts, Right and Left open and close a ticket.
 Answering and settling run `/dec N …` and `/terms N …` in the panel, as if typed.
 
+## Outline
+
+While the conversation is the active tab, **Conversation Outline** shows in the
+Explorer, next to VS Code's own Outline, which has nothing to show for it. The
+conversation is grouped into phases of work (Designing, Building, Debugging, …),
+each spanning a run of your messages; under each message are the decisions raised,
+terms proposed and tickets first cited in its turn. Click a phase to fold it, and
+anything else to scroll the panel there; rows have the usual cards.
+
+Cmd+Shift+O (Ctrl+Shift+O) in the conversation opens the same outline as a quick
+pick. When a turn finishes, the `hitm.summaryModel` model (Haiku by default) labels
+it from your message, the tools Claude ran and the start of the reply; a turn not
+labelled yet joins the phase before it.
+
 ## Tickets
 
 Each cited key gets a record in `.claude/tickets/<KEY>.md` (local; the folder ignores
@@ -127,6 +141,10 @@ starts a fresh session with its own ledger.
   `/dec` line.
 - `src/core/lists.ts` sorts the sidebar's rows; `src/sidebarView.ts` hosts the sidebar
   page (`webview/sidebar.ts`) and runs its buttons through the panel.
+- `src/core/outline.ts` builds the outline (turns, phases, what each turn brought
+  in) and the prompt that labels turns; `src/panel.ts` labels finished turns, and
+  `src/outlineView.ts` hosts the outline page (`webview/outline.ts`) and its quick
+  pick. `webview/rows.ts` has the rows and cards both list pages share.
 - `webview/cards.ts` and `webview/ticketCard.ts` write the hover cards, and
   `webview/hover.ts` shows them and handles their buttons, for every page.
 - `src/core/tickets.ts` is the ticket record: its file format, merging a tracker read

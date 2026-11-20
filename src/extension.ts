@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { ConversationPanel, log, VIEW_TYPE } from "./panel.ts";
+import { registerOutline } from "./outlineView.ts";
 import { registerSidebar } from "./sidebarView.ts";
 import { SIDE_VIEW_TYPE } from "./sidePanel.ts";
 import { tickets } from "./tickets.ts";
@@ -9,6 +10,7 @@ export function activate(context: vscode.ExtensionContext): void {
   tickets.init(context, log);
   editorThemes.init(context, log);
   registerSidebar(context);
+  registerOutline(context);
   context.subscriptions.push(
     { dispose: () => tickets.dispose() },
     vscode.commands.registerCommand("hitm.openConversation", () => ConversationPanel.show(context)),

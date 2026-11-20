@@ -116,8 +116,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - The HITM activity bar container lists the open conversation's decisions, the
   project's terms and the tickets the conversation cites (see **Decided** below).
 - Replies show a finished paragraph at a time (see **Decided** below).
-- Later: an outline of the conversation; opening an existing session, CLI ones
-  included, at a message (see [Index and navigation](#index-and-navigation)).
+- An outline of the conversation in the Explorer (see [Outline](#outline)).
+- Later: opening an existing session, CLI ones included, at a message (see
+  [Index and navigation](#index-and-navigation)).
 
 Gaps against Claude Code's own panel and CLI:
 
@@ -263,6 +264,43 @@ Gaps against Claude Code's own panel and CLI:
 - Commands: only Bash, or every tool call (edits as diffs, reads, searches)? Output
   kept in history, or only for the current session?
 - Copy: do side discussions get the same buttons?
+
+## Outline
+
+The conversation's flow at a glance: what kind of work each stretch of it was, and
+what each of the user's messages brought in.
+
+```text
+▾ Designing        M1–M4
+    M1 Check P13
+      D1 P13 outline: where does it show?
+    M3 But can we replace built-in outline view…
+▾ Building         M5–M9
+    M5 …
+      T7 …
+      PLT-123 …
+```
+
+**Decided**
+- VS Code's own Outline view is filled only by symbol providers for text documents;
+  a webview cannot feed it. So HITM adds its own view, Conversation Outline, to the
+  Explorer, where the built-in Outline sits, shown only while the conversation panel
+  is the active tab. The built-in one stays and says it has nothing to show; the user
+  can collapse it.
+- Cmd+Shift+O (Ctrl+Shift+O), Go to Symbol in Editor, opens the outline as a quick
+  pick while the conversation panel is active; elsewhere the key works as before.
+- A topic is a phase: back-to-back turns in the same activity, merged into one row
+  that shows the messages it spans ("Designing M1–M4"). The user's messages sit under
+  it, each by number and first line.
+- Each finished turn is labelled by the `hitm.summaryModel` model (Haiku by default),
+  from the user's message, the tools Claude ran and the start of the reply, with one
+  of a fixed list: designing, building, debugging, reviewing, testing, deploying,
+  researching. A wrong label is harmless, since the outline never interrupts. Turns
+  not yet labelled join the phase before them. Labels are kept in history.
+- Under each message: the decisions raised, the terms proposed and the tickets cited
+  for the first time in the conversation, in that turn. Their rows show the usual
+  hover cards; clicking one scrolls the panel to where it came up, and clicking a
+  message scrolls to the message.
 
 ## Side discussions
 

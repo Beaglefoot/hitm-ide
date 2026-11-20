@@ -70,3 +70,10 @@ body {
 .empty { margin: 2px 0 6px 22px; text-align: left; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
 .welcome { padding: 12px 16px; line-height: 1.4; }
 .welcome button { width: 100%; margin-top: 8px; }
+
+/* A label with nothing after it takes the whole row. */
+.row .label:last-child { flex: 1 1 auto; min-width: 0; max-width: none; }
+
+/* The outline page: phases and messages have no dot. */
+.icon.none { display: none; }
+.unlabelled { color: var(--muted); font-style: italic; }

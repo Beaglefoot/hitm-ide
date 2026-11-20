@@ -4,11 +4,11 @@
 // show in the conversation as if typed there.
 
 import * as vscode from "vscode";
-import { randomBytes } from "node:crypto";
 import { ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import type { FromSidebar, ToSidebar } from "./core/types.ts";
 import { ConversationPanel, settings } from "./panel.ts";
 import { tickets } from "./tickets.ts";
+import { listPageHtml } from "./webviewHtml.ts";
 
 export const SIDEBAR_VIEW = "hitm.sidebar";
 
@@ -22,34 +22,8 @@ class SidebarView implements vscode.WebviewViewProvider {
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    const dist = vscode.Uri.joinPath(this.context.extensionUri, "dist");
-    const webview = view.webview;
-    webview.options = { enableScripts: true, localResourceRoots: [dist] };
-    const nonce = randomBytes(16).toString("base64");
-    const csp = [
-      "default-src 'none'",
-      `font-src ${webview.cspSource}`,
-      `style-src ${webview.cspSource} 'unsafe-inline'`,
-      `script-src 'nonce-${nonce}'`,
-    ].join("; ");
-    const css = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(dist, name));
-    webview.html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="${css("webview.css")}">
-<link rel="stylesheet" href="${css("sidebar.css")}">
-<title>HITM</title>
-</head>
-<body>
-<div id="lists" role="tree"></div>
-<div id="card" role="tooltip" hidden></div>
-<script nonce="${nonce}" src="${webview.asWebviewUri(vscode.Uri.joinPath(dist, "sidebar.js"))}"></script>
-</body>
-</html>`;
-    webview.onDidReceiveMessage((m: FromSidebar) => this.receive(m));
+    view.webview.html = listPageHtml(view.webview, this.context.extensionUri, "sidebar.js", "HITM");
+    view.webview.onDidReceiveMessage((m: FromSidebar) => this.receive(m));
     // A hidden view drops its page; it asks again with "ready" when shown.
     view.onDidDispose(() => (this.view = undefined));
   }

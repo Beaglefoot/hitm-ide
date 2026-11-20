@@ -23,7 +23,7 @@ never reused, even when its item is dropped.
 - [x] P10: Sidebar lists: open decisions, terms, tickets; answer, settle and fetch from them
 - [x] P11: Replies appear a finished paragraph at a time, not word by word ([panel](DESIGN.md#conversation-panel))
 - [x] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`) as errors, in red ([references](DESIGN.md#references-in-text))
-- [ ] P13: Outline of the conversation: topics, terms introduced, decisions raised
+- [x] P13: Outline of the conversation: phases of work, and the decisions, terms and tickets each message brought in ([outline](DESIGN.md#outline))
 - [ ] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
 - [x] P53: Thinking indicator in the conversation, shown while Claude thinks
 - [ ] P54: In the composer, `@` completes files and other references; `/` completes skills and commands

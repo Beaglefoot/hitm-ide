@@ -3,11 +3,11 @@
 // card as in the conversation, at once; its buttons work the same way.
 
 import { decisionRows, termRows } from "../src/core/lists.ts";
-import { neighbours, statusClass, type GraphTicket } from "../src/core/tickets.ts";
+import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
 import type { Decision, FromSidebar, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
-import { decisionCard, escapeHtml, plain, termCard } from "./cards.ts";
+import { escapeHtml, plain } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
-import { ticketCardHtml } from "./ticketCard.ts";
+import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
 
 interface PageState {
   /** Sections and groups folded by the user, and ticket rows opened. */
@@ -33,25 +33,9 @@ const folded = new Set<string>(saved?.folded ?? ["decided", "settled"]);
 const expanded = new Set<string>(saved?.expanded ?? []);
 const save = () => vscode.setState({ folded: [...folded], expanded: [...expanded] });
 
-const urlOf = (key: string) => (state?.ticketUrl ? state.ticketUrl.replace("{key}", encodeURIComponent(key)) : tickets.get(key)?.url);
+const urlOf = (key: string) => (state ? ticketUrlOf({ ...state, tickets }, key) : undefined);
 
 // --- rows -------------------------------------------------------------------------
-
-function row(
-  attrs: { kind: string; key: string; path: string; depth?: number; cited?: boolean },
-  parts: { twisty?: string; icon: string; label: string; desc?: string; error?: boolean },
-): string {
-  const pad = attrs.depth ? ` style="padding-left:${8 + attrs.depth * 14}px"` : "";
-  return (
-    `<div class="row ref" tabindex="-1" data-kind="${attrs.kind}" data-key="${escapeHtml(attrs.key)}" data-path="${escapeHtml(attrs.path)}"` +
-    `${attrs.cited ? ` data-cited="1"` : ""}${pad}>` +
-    `<span class="twisty">${parts.twisty ?? ""}</span>` +
-    `<span class="icon ${parts.icon}"></span>` +
-    `<span class="label">${parts.label}</span>` +
-    (parts.desc ? `<span class="desc${parts.error ? " missing" : ""}">${parts.desc}</span>` : "") +
-    `</div>`
-  );
-}
 
 function decisionRow(d: Decision): string {
   const open = d.status === "open";
@@ -83,18 +67,12 @@ function ticketRows(key: string, path: string, depth: number, link: string, seen
   const t = tickets.get(key);
   const links = neighbours(tickets as Map<string, GraphTicket>, key).filter((l) => !seen.has(l.key));
   const open = expanded.has(path);
-  const status = t?.status?.value;
-  const desc = t?.fetching
-    ? "fetching…"
-    : [t?.title?.value, status].filter(Boolean).map((x) => escapeHtml(x!)).join(" · ") || (t?.missing ? "not in the tracker" : "not fetched");
   let html = row(
     { kind: "ticket", key, path, depth, cited: depth === 0 && cited },
     {
+      ...ticketLook(t),
       twisty: links.length ? (open ? "▾" : "▸") : "",
-      icon: t?.missing ? "missing" : `status-${statusClass(status)}${t?.fetched ? "" : " stub"}`,
       label: `${link ? `<span class="link-kind">${escapeHtml(link)}</span> ` : ""}<span class="key">${escapeHtml(key)}</span>`,
-      desc,
-      error: t?.missing,
     },
   );
   if (open) {
@@ -175,27 +153,7 @@ function render(): void {
 // --- cards ------------------------------------------------------------------------
 
 function content(el: HTMLElement): string {
-  if (!state) return "";
-  const { kind, key = "" } = el.dataset;
-  if (kind === "decision") {
-    const d = state.snapshot.decisions.find((x) => `D${x.id}` === key);
-    return d ? decisionCard(d) : "";
-  }
-  if (kind === "term") {
-    const t = state.snapshot.terms.find((x) => `T${x.id}` === key);
-    return t ? termCard(t) : "";
-  }
-  if (kind === "ticket") {
-    return ticketCardHtml(key, tickets.get(key), {
-      fetchCost: state.fetchCost,
-      url: urlOf(key),
-      fetchLabel: "Fetch",
-      graph: "show",
-      linked: neighbours(tickets as Map<string, GraphTicket>, key).length > 0,
-      goto: el.dataset.cited === "1",
-    });
-  }
-  return "";
+  return state ? rowCard(el, { ...state, tickets }) : "";
 }
 
 const rowOf = (node: EventTarget | null) => (node as HTMLElement | null)?.closest?.<HTMLElement>(".row") ?? undefined;

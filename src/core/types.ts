@@ -63,6 +63,13 @@ export interface MarkupSettings {
   ticketPrefixes: string[];
 }
 
+/** The kinds of work a turn can be, for the outline. */
+export const PHASES = ["designing", "building", "debugging", "reviewing", "testing", "deploying", "researching"] as const;
+export type PhaseKind = (typeof PHASES)[number];
+
+/** A phase's name in the outline: "Designing", or that it has no label yet. */
+export const phaseTitle = (phase?: PhaseKind) => (phase ? phase[0].toUpperCase() + phase.slice(1) : "Not labelled yet");
+
 export type EntryKind = "user" | "assistant" | "tool" | "status" | "error" | "command";
 
 /** One item in the conversation as the panel shows it. */
@@ -78,6 +85,8 @@ export interface Entry {
   n?: number;
   /** What a user message carried from side discussions. */
   attached?: Attachment[];
+  /** The kind of work the turn this user message started was, once labelled. */
+  phase?: PhaseKind;
 }
 
 /** Something a session has going on, counted by the activity spinner and listed in its hover card. */
@@ -180,6 +189,43 @@ export type FromSidebar =
   | { type: "openConversation" }
   | { type: "revealDecision"; id: number }
   | { type: "revealTicket"; key: string };
+
+/** Something a message's turn brought in: a decision raised, a term proposed, a ticket first cited. */
+export interface OutlineItem {
+  kind: "decision" | "term" | "ticket";
+  /** D3, T7 or PLT-123. */
+  key: string;
+  /** Where it came up. */
+  entryId: string;
+}
+
+export interface OutlineMessage {
+  n: number;
+  entryId: string;
+  /** The message's first line. */
+  text: string;
+  items: OutlineItem[];
+}
+
+/** Back-to-back turns in one kind of work; unlabelled while its first turn has no label yet. */
+export interface OutlinePhase {
+  phase?: PhaseKind;
+  messages: OutlineMessage[];
+}
+
+/** To the outline page: the open conversation's outline; open is false when no conversation is open. */
+export type ToOutline = {
+  type: "state";
+  open: boolean;
+  phases: OutlinePhase[];
+  snapshot: Snapshot;
+  tickets: TicketCard[];
+  fetchCost: string;
+  ticketUrl: string;
+};
+
+/** From the outline page: what its cards send, and scrolling the panel to where a row came up. */
+export type FromOutline = FromWebview | { type: "revealEntry"; entryId: string };
 
 /** To the ticket graph page. */
 export type ToGraph = { type: "graph"; center: string; tickets: TicketCard[]; fetchCost: string; ticketUrl: string };
