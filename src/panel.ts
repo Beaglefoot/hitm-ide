@@ -17,7 +17,7 @@ import { KEY, quoteAround } from "./core/tickets.ts";
 import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
-import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideMode, Snapshot, ToWebview } from "./core/types.ts";
+import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, SideMode, Snapshot, ToWebview } from "./core/types.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { editorThemes } from "./theme.ts";
@@ -368,8 +368,15 @@ export class ConversationPanel {
     void this.panel.webview.postMessage(message);
   }
 
+  /** The session's side discussions, without their entries: what a side panel is sent. */
+  get sideList(): SideInfo[] {
+    return (this.saved.sides ?? []).map((s) => sideInfo(s, false));
+  }
+
   private postSides(): void {
     this.post({ type: "sides", sides: (this.saved.sides ?? []).map((s) => sideInfo(s)), view: { kind: "main" } });
+    // Side panels too, so their [[S2]] is checked against the session's side discussions.
+    for (const p of this.sidePanels.values()) p.postSides(this.sideList);
   }
 
   private sendInit(): void {

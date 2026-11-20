@@ -92,6 +92,13 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   the Stop hook asks. Inline code holding exactly a retired word is marked as retired,
   in replies and in the user's messages, and shown as plain text: the underline
   already marks it as a word.
+- A reference to an item that does not exist is an error, underlined in red like
+  other errors: `[[M9]]` before message 9, `[[D42]]` or `[[T42]]` with no such
+  entry, `[[S5]]` with no such side discussion, `[[name]]` naming no term, and a
+  ticket the tracker says does not exist. It is fixed in place when the item
+  appears, earlier mentions included, without drawing the conversation again. This
+  holds in a side discussion's panel too: it is sent the session's side
+  discussions, so `[[S5]]` there is red until S5 is opened.
 
 ## Conversation panel
 

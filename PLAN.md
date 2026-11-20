@@ -22,7 +22,7 @@ never reused, even when its item is dropped.
 - [x] P9: Answer a decision from its hover card, not with `/dec N` ([panel](DESIGN.md#conversation-panel))
 - [x] P10: Sidebar lists: open decisions, terms, tickets; answer, settle and fetch from them
 - [x] P11: Replies appear a finished paragraph at a time, not word by word ([panel](DESIGN.md#conversation-panel))
-- [ ] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`)
+- [x] P12: Mark references to missing items (`[[M9]]`, `[[D42]]`) as errors, in red ([references](DESIGN.md#references-in-text))
 - [ ] P13: Outline of the conversation: topics, terms introduced, decisions raised
 - [ ] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
 - [x] P53: Thinking indicator in the conversation, shown while Claude thinks

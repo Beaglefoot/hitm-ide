@@ -82,17 +82,19 @@ export function findTerm(snapshot: Snapshot, name: string): TermEntry | undefine
 function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
   const label = inner.trim();
   // Shown by name: the number is a local shortcut, and the card shows it.
+  // Numbers are read as numbers, so [[M07]] is M7 and is checked as M7.
   const term = /^T(\d+)$/i.exec(label);
   if (term) {
-    const entry = snapshot.terms.find((t) => t.id === Number(term[1]));
-    return { kind: "term", key: `T${term[1]}`, label: entry?.term || entry?.rec || `T${term[1]}` };
+    const id = Number(term[1]);
+    const entry = snapshot.terms.find((t) => t.id === id);
+    return { kind: "term", key: `T${id}`, label: entry?.term || entry?.rec || `T${id}` };
   }
   const message = /^M(\d+)$/i.exec(label);
-  if (message) return { kind: "message", key: `M${message[1]}`, label: `M${message[1]}` };
+  if (message) return { kind: "message", key: `M${Number(message[1])}`, label: `M${Number(message[1])}` };
   const side = /^S(\d+)$/i.exec(label);
-  if (side) return { kind: "side", key: `S${side[1]}`, label: `S${side[1]}` };
+  if (side) return { kind: "side", key: `S${Number(side[1])}`, label: `S${Number(side[1])}` };
   const decision = /^(?:D|#)(\d+)$/i.exec(label);
-  if (decision) return { kind: "decision", key: `D${decision[1]}`, label: `D${decision[1]}` };
+  if (decision) return { kind: "decision", key: `D${Number(decision[1])}`, label: `D${Number(decision[1])}` };
   const named = findTerm(snapshot, label);
   if (named) return { kind: "term", key: `T${named.id}`, label };
   return { kind: "unknown", key: label, label };
@@ -203,6 +205,27 @@ class Scanner {
     }
     return undefined;
   }
+}
+
+/** What references can point at, by kind: T1, D3, M7, S2. A kind left out is not checked. */
+export type Known = Partial<Record<"term" | "decision" | "message" | "side", Iterable<string>>>;
+
+/**
+ * A CSS selector for references to items that do not exist: [[M9]] before message 9,
+ * [[D42]] with no decision 42, [[nothing]] naming no term, tickets the tracker says
+ * do not exist. A selector rather than a class set when a reply is drawn, so a
+ * mention written before its item turns normal as soon as the item exists.
+ */
+export function missingSelector(known: Known, missingTickets: Iterable<string> = []): string {
+  const keys = (list: Iterable<string>) => [...list].map((k) => `[data-key="${k.replace(/["\\]/g, "\\$&")}"]`);
+  const parts = [".ref-unknown"];
+  for (const [kind, list] of Object.entries(known)) {
+    const present = keys(list);
+    parts.push(present.length ? `.ref-${kind}:not(${present.join(", ")})` : `.ref-${kind}`);
+  }
+  const tickets = keys(missingTickets);
+  if (tickets.length) parts.push(`.ref-ticket:is(${tickets.join(", ")})`);
+  return parts.join(",\n");
 }
 
 function escapeHtml(text: string): string {

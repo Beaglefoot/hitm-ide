@@ -8,7 +8,7 @@ import { handleCommand, parseCommand } from "./core/commands.ts";
 import { toolSummary } from "./core/activity.ts";
 import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
-import type { Activity, Costs, Entry, FromWebview, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Activity, Costs, Entry, FromWebview, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { replaceEntry } from "./core/history.ts";
 import { askQuestions, log, settings, type ConversationPanel } from "./panel.ts";
 import { tickets } from "./tickets.ts";
@@ -114,6 +114,10 @@ export class SidePanel {
     this.post({ type: "snapshot", snapshot });
   }
 
+  postSides(sides: SideInfo[]): void {
+    this.post({ type: "sides", sides, view: this.view() });
+  }
+
   postMessage(message: ToWebview): void {
     this.post(message);
   }
@@ -135,7 +139,7 @@ export class SidePanel {
       settings: settings(),
       busy: this.busy,
       activity: this.activity,
-      sides: [],
+      sides: this.main.sideList,
       attachments: [],
       costs: this.costs(),
     });
@@ -280,8 +284,8 @@ export class SidePanel {
     this.side.status = "merged";
     this.session.close();
     this.main.attach({ sideId: this.side.id, kind: "merge", text });
+    // Posts the side discussions to this panel too, with its view now merged.
     this.main.sideChanged();
-    this.post({ type: "sides", sides: [], view: this.view() });
   }
 
   private readonly canUseTool: CanUseTool = async (toolName, input) => {

@@ -6,7 +6,7 @@ import mermaid from "mermaid";
 import { findPassage } from "../src/core/passage.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { stopsTurn } from "../src/core/stopKey.ts";
-import { createMarkup, type Markup } from "../src/core/markup.ts";
+import { createMarkup, missingSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
 import { decisionCard, escapeHtml, excerpt, retiredCard, termCard } from "./cards.ts";
@@ -57,16 +57,25 @@ let costs: Costs = {};
 let tickets = new Map<string, TicketCard>();
 let fetchCost = "";
 /**
- * Marks references to tickets the tracker said do not exist, wherever they are
- * rendered: a rule per key, rewritten when the records change.
+ * Marks references to items that do not exist as errors, wherever they are
+ * rendered: one rule, rewritten when messages, terms, decisions, side discussions
+ * or ticket records change, so earlier mentions follow without a redraw.
  */
 const missingStyle = document.head.appendChild(document.createElement("style"));
 
 function markMissing(): void {
-  const keys = Array.from(tickets.values()).filter((t) => t.missing).map((t) => `[data-key="${CSS.escape(t.key)}"]`);
-  missingStyle.textContent = keys.length
-    ? `.ref-ticket:is(${keys.join(", ")}) { color: var(--error); text-decoration: underline wavy var(--error); text-underline-offset: 3px; }`
-    : "";
+  const known: Known = {
+    term: snapshot.terms.map((t) => `T${t.id}`),
+    decision: snapshot.decisions.map((d) => `D${d.id}`),
+    message: entries.flatMap((e) => (e.n === undefined ? [] : [`M${e.n}`])),
+    side: sides.map((s) => `S${s.id}`),
+  };
+  const missingTickets = Array.from(tickets.values()).filter((t) => t.missing).map((t) => t.key);
+  missingStyle.textContent = `${missingSelector(known, missingTickets)} {
+  color: var(--error);
+  text-decoration: underline wavy var(--error);
+  text-underline-offset: 3px;
+}`;
 }
 let working: string | null = null;
 let busy = false;
@@ -474,7 +483,7 @@ function cardHtml(el: HTMLElement): string {
   }
   if (kind === "side") {
     const s = sides.find((x) => `S${x.id}` === key) ?? (thisSide() && `S${thisSide()!.id}` === key ? thisSide() : undefined);
-    if (!s) return `<p>${escapeHtml(key)}: a side discussion. Click to open it.</p>`;
+    if (!s) return `<p>${escapeHtml(key)} is not a side discussion in this session.</p>`;
     // Over the passage itself, quoting it again would say nothing.
     const onPassage = el.matches("mark.side-anchor");
     return (
@@ -757,6 +766,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       renderSidebar();
       renderAttachments();
       renderAll();
+      markMissing();
       setActivity(m.activity);
       log.scrollTop = log.scrollHeight;
       break;
@@ -771,6 +781,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       if (!entries.length) log.replaceChildren();
       entries.push(m.entry);
       append(m.entry);
+      if (m.entry.n !== undefined) markMissing();
       if (isSide()) renderSidebar();
       break;
     }
@@ -778,6 +789,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       snapshot = m.snapshot;
       renderBar();
       renderAll();
+      markMissing();
       break;
     case "busy":
       setBusy(m.busy);
@@ -799,7 +811,10 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       setView(m.view);
       renderBar();
       renderSidebar();
-      renderAll();
+      // A side panel shows no side chips, so only its red marks change: no redraw
+      // each time a side discussion gets a message.
+      if (!isSide()) renderAll();
+      markMissing();
       break;
     case "attachments":
       attachments = m.attachments;
@@ -838,6 +853,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       attachments = [];
       renderAttachments();
       renderAll();
+      markMissing();
       break;
   }
 });

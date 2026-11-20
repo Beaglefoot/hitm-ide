@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMarkup } from "../src/core/markup.ts";
+import { createMarkup, missingSelector } from "../src/core/markup.ts";
 import type { Snapshot } from "../src/core/types.ts";
 
 const snapshot: Snapshot = {
@@ -27,6 +27,31 @@ test("wiki references to terms and decisions", () => {
 test("wiki references to messages and side discussions", () => {
   assert.match(render("As you said in [[M12]]."), /class="ref ref-message" data-kind="message" data-key="M12"[^>]*>M12</);
   assert.match(render("See [[S2]]."), /class="ref ref-side" data-kind="side" data-key="S2"[^>]*>S2</);
+});
+
+test("numbers in wiki references are read as numbers", () => {
+  assert.match(render("[[M07]] [[d003]] [[S02]]"), /data-key="M7"[^>]*>M7<.*data-key="D3"[^>]*>D3<.*data-key="S2"[^>]*>S2</);
+  assert.match(render("[[T01]]"), /data-key="T1"[^>]*>hover card</);
+});
+
+test("missing references: anything not known, by kind, plus unknown names and missing tickets", () => {
+  const selector = missingSelector(
+    { term: ["T1"], decision: [], message: ["M1", "M2"] },
+    ["PLT-9"],
+  );
+  assert.equal(
+    selector,
+    [
+      ".ref-unknown",
+      '.ref-term:not([data-key="T1"])',
+      ".ref-decision",
+      '.ref-message:not([data-key="M1"], [data-key="M2"])',
+      '.ref-ticket:is([data-key="PLT-9"])',
+    ].join(",\n"),
+  );
+  // A kind left out is not checked.
+  assert.doesNotMatch(selector, /ref-side/);
+  assert.equal(missingSelector({}), ".ref-unknown");
 });
 
 test("a wiki reference by term name resolves to its entry", () => {

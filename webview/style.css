@@ -175,7 +175,7 @@ a { color: var(--link); }
 .ref-ticket { color: var(--link); font-weight: 600; }
 .ref-path { color: var(--link); }
 .ref-path code { color: var(--link); }
-.ref-unknown { text-decoration: underline wavy var(--vscode-errorForeground, #f48771); }
+/* References to missing items are underlined in red by a rule webview/main.ts writes. */
 
 /* hover card */
 #card {
