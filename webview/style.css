@@ -96,6 +96,37 @@ body {
   cursor: pointer;
 }
 .msg-n:hover { color: var(--vscode-foreground); background: var(--code-bg); }
+/* Copy buttons: muted icons, as on VS Code's own toolbars, hidden until the pointer
+   is over what they copy or the keyboard reaches them. Hidden by opacity, so nothing
+   moves when they show and Tab still reaches them. */
+.copy {
+  opacity: 0;
+  display: inline-flex;
+  padding: 2px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.copy:hover { color: var(--vscode-foreground); background: var(--code-bg); }
+.entry.user:hover > .copy,
+.entry:hover > .reply-copy > .copy,
+.fence:hover > .copy,
+.copy:focus-visible,
+.copy.copied { opacity: 1; }
+.entry.user > .copy { float: right; margin: 0 0 4px 8px; }
+.reply-copy { display: flex; gap: 2px; margin-top: 6px; }
+/* In the fence's corner, outside the box that scrolls sideways. */
+.fence { position: relative; margin: 1em 0; }
+.tool-detail .fence { margin: 6px 0; }
+/* Room on the right, so a long line's end can scroll clear of the button. */
+.entry .fence > pre { margin: 0; padding-right: 36px; }
+.fence > .copy { position: absolute; top: 6px; right: 6px; background: var(--vscode-editor-background); }
+.fence > .copy:hover { background: var(--vscode-editor-background); }
+/* Where plainText lays out a copy of the replies to read their text. */
+.copy-scratch { position: fixed; left: -100000px; top: 0; width: 800px; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--link); } to { box-shadow: 0 0 0 2px transparent; } }
 .entry.flash { animation: flash 1.6s ease-out; border-radius: var(--radius); }
 .ref-message { padding: 0 5px; border: 1px dashed var(--border); font-size: 0.92em; font-weight: 600; }

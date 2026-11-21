@@ -135,15 +135,13 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   commands (see **Decided** below).
 - A tool call's row expands to the whole call and what it returned, for review (see
   **Decided** below).
+- Copy buttons on the user's messages, on replies and on code fences (see **Decided**
+  below).
 
 Gaps against Claude Code's own panel and CLI:
 
 - **Reviewing edits.** An edit or a write expands to its input as plain text, the
   old and new strings one after the other, where Claude Code shows a diff.
-- **Copying a message or a reply.** There is no copy button: the only way is to
-  select the text and press Cmd+C (Ctrl+C on Windows and Linux). Selecting a long
-  reply by hand is slow and picks up the rendered text, not the Markdown Claude
-  wrote. Copy buttons on messages, replies and code fences (see **Decided** below).
 
 **Decided**
 - An open decision's hover card has **Agree**, which records the recommendation as
@@ -267,12 +265,32 @@ Gaps against Claude Code's own panel and CLI:
   lazily, every language costs nothing until used. Highlight.js with colours picked from the theme was turned
   down: its tokens differ from the editor's, so the same code would still look
   different.
-- Copy buttons are always shown, not only on hover, so the user does not have to
-  hunt for them. Each of the user's messages has one that copies it as typed. Each of
-  Claude's replies has two: one copies the Markdown Claude wrote, references such as
-  `[[D3]]` as typed, for pasting where Markdown renders; the other copies the plain
-  text the panel shows, for pasting where it does not. Each code fence has its own
-  button that copies only the code, without the fence lines.
+- Copy buttons, because selecting a long reply by hand is slow and picks up the
+  rendered text, not the Markdown Claude wrote. They are hidden until the pointer is
+  over what they copy (the message, the reply that holds them, the fence) or the
+  keyboard reaches them, so a long conversation is not strewn with icons; they keep
+  their place while hidden, so nothing moves when they show. They are muted icons
+  from VS Code's own set (Codicons, inlined as SVG, so they follow the theme): the
+  copy icon, and the Markdown logo for the Markdown copy, so the two under a reply
+  tell themselves apart. Hovering one says what it copies; after a click it shows a
+  check mark for a moment.
+- Each of the user's messages has a copy button, beside its badge, which copies it
+  as typed, without the `[M7]` prefix or what it carried from side discussions.
+- A reply is copied by the turn: the text Claude wrote between the user's message
+  (or a command sent to Claude) and the next one, its text blocks a blank line apart
+  and the tool calls between them left out. One pair of buttons sits under the
+  turn's last text, and moves down as the turn grows; buttons under every text block
+  would put a pair under each one-line note between tool calls. The copy button
+  copies the plain text the panel shows, for pasting where Markdown does not render;
+  the Markdown button after it copies what Claude wrote, references such as `[[D3]]`
+  as typed, for pasting where Markdown renders. The plain text has references as
+  shown, list items with their bullets or numbers, a table's cells a tab apart, and a
+  diagram as its Mermaid source, since a drawing has no text.
+- Each code fence has a copy button in its top-right corner, outside the part that
+  scrolls sideways, which copies only the code, without the fence lines. The command
+  in an expanded tool row is a fence too, so it has one.
+- Side discussions and sessions open read-only have the same buttons, and so do
+  replies in a merged side discussion.
 - A tool call shows as one line, the command's first line (or the file, the pattern),
   and expands to the whole call when clicked. A Bash call shows Claude's description
   of it, the command coloured as shell, and its output; any other tool its input as
@@ -327,9 +345,6 @@ Gaps against Claude Code's own panel and CLI:
   show. So Up and Down, Tab, pasting and the caret work as before, and if the layer
   is ever off by a little, a tint moves, never the text. Chips, as Cursor shows them,
   were turned down: an editable rich-text box would mean redoing all of that.
-
-**Open**
-- Copy: do side discussions get the same buttons?
 
 ## Outline
 

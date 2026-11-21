@@ -12,9 +12,11 @@ import {
 } from "../src/core/complete.ts";
 import { createMarkup, missingSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
+import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
 import { decisionCard, escapeHtml, excerpt, retiredCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
+import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
 import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
 import type {
@@ -162,7 +164,7 @@ function highlight(el: HTMLElement, quote: string, id: number): boolean {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.parentElement?.closest(".msg-n, .mermaid, details.attached")) nodes.push(node as Text);
+    if (!node.parentElement?.closest(".msg-n, .copy, .mermaid, details.attached")) nodes.push(node as Text);
   }
   const found = findPassage(nodes.map((n) => n.data), quote);
   if (!found) return false;
@@ -214,6 +216,7 @@ function entryElement(entry: Entry): HTMLElement {
     // Claude cites terms only where it had the markup instructions; elsewhere they are found by spelling.
     el.innerHTML = markup.render(entry.text, snapshot, { spelling: entry.kind === "user" || entry.unmarked, plain: entry.unmarked });
   }
+  if (entry.kind === "user") el.prepend(copyButton("copy", "message", "Copy this message as typed", entry.id));
   if (entry.n !== undefined) {
     const badge = document.createElement("button");
     badge.type = "button";
@@ -285,6 +288,129 @@ function fillToolCall(d: HTMLDetailsElement): void {
   if (!body) return;
   if (!toolDetails.has(id)) vscode.postMessage({ type: "toolCall", id });
   body.innerHTML = toolDetailHtml(toolDetails.get(id));
+  addFenceCopy(body);
+}
+
+// --- copy buttons ----------------------------------------------------------------
+
+function copyButton(icon: IconName, kind: string, title: string, ids = ""): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "copy";
+  b.innerHTML = icons[icon];
+  b.dataset.icon = icon;
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.dataset.copy = kind;
+  if (ids) b.dataset.ids = ids;
+  return b;
+}
+
+/** Fence buttons under root, and each turn's pair under its last reply in the whole conversation. */
+function addCopyButtons(root: HTMLElement): void {
+  addFenceCopy(root);
+  placeReplyCopy();
+}
+
+/** A button in each code fence's corner, outside the box that scrolls sideways. */
+function addFenceCopy(root: HTMLElement): void {
+  for (const pre of Array.from(root.querySelectorAll<HTMLElement>("pre:has(> code)"))) {
+    if (pre.parentElement?.classList.contains("fence") || pre.closest(".mermaid")) continue;
+    const box = document.createElement("div");
+    box.className = "fence";
+    pre.replaceWith(box);
+    box.append(pre, copyButton("copy", "fence", "Copy the code"));
+  }
+}
+
+/** Every conversation shown: this one's entries, and each merged side discussion's. */
+const shownEntries = (): Entry[][] => [entries, ...sides.map((s) => s.entries ?? [])];
+
+/**
+ * Puts Markdown and Text under each turn's last reply, and takes them from a reply
+ * that is no longer last, as a turn grows.
+ */
+function placeReplyCopy(): void {
+  const turns = new Map<string, string[]>();
+  for (const list of shownEntries()) for (const [id, ids] of replyTurns(list)) turns.set(id, ids);
+  for (const el of Array.from(log.querySelectorAll<HTMLElement>("article.entry.assistant"))) {
+    const ids = turns.get(el.dataset.id ?? "");
+    let row = el.querySelector<HTMLElement>(":scope > .reply-copy");
+    if (!ids) {
+      row?.remove();
+      continue;
+    }
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "reply-copy";
+      el.insertBefore(row, el.querySelector(":scope > .side-chip, :scope > .side-merged"));
+    }
+    const joined = ids.join(" ");
+    if (row.dataset.ids === joined) continue;
+    row.dataset.ids = joined;
+    const what = ids.length > 1 ? "this turn's replies" : "this reply";
+    row.replaceChildren(
+      copyButton("copy", "text", `Copy ${what} as plain text, as the panel shows it`, joined),
+      copyButton("markdown", "markdown", `Copy ${what} as Markdown, as Claude wrote it`, joined),
+    );
+  }
+}
+
+function entryById(id: string): Entry | undefined {
+  for (const list of shownEntries()) {
+    const e = list.find((x) => x.id === id);
+    if (e) return e;
+  }
+}
+
+/**
+ * The text the panel shows for these replies: without buttons, badges and side
+ * discussion chips, a diagram as its source, list items with their bullets or
+ * numbers. Read from a laid-out copy, since only laid-out text keeps its line breaks.
+ */
+function plainText(articles: HTMLElement[]): string {
+  const scratch = document.createElement("div");
+  scratch.className = "copy-scratch";
+  for (const article of articles) {
+    const el = article.cloneNode(true) as HTMLElement;
+    for (const x of Array.from(el.querySelectorAll(".copy, .reply-copy, .msg-n, .side-chip, .side-merged, .diagram-hint, details.attached"))) x.remove();
+    for (const d of Array.from(el.querySelectorAll<HTMLElement>(".mermaid"))) {
+      const pre = document.createElement("pre");
+      pre.textContent = d.dataset.src ?? "";
+      d.replaceWith(pre);
+    }
+    for (const list of Array.from(el.querySelectorAll<HTMLOListElement | HTMLUListElement>("ol, ul"))) {
+      let n = list instanceof HTMLOListElement ? list.start : 0;
+      for (const li of Array.from(list.children)) if (li instanceof HTMLLIElement) li.prepend(n ? `${n++}. ` : "- ");
+    }
+    scratch.append(el);
+  }
+  document.body.append(scratch);
+  const parts = Array.from(scratch.children, (el) => (el as HTMLElement).innerText.trim());
+  scratch.remove();
+  return parts.filter(Boolean).join("\n\n").replace(/\n{3,}/g, "\n\n");
+}
+
+function copy(button: HTMLElement): void {
+  const ids = (button.dataset.ids ?? "").split(" ").filter(Boolean);
+  let text = "";
+  if (button.dataset.copy === "fence") text = fenceCode(button.parentElement?.querySelector("code")?.textContent ?? "");
+  else if (button.dataset.copy === "message") text = entryById(ids[0])?.text ?? "";
+  else if (button.dataset.copy === "markdown") text = turnMarkdown(ids.map(entryById).filter((e): e is Entry => !!e));
+  else {
+    const shown = Array.from(log.querySelectorAll<HTMLElement>("article.entry.assistant"));
+    text = plainText(ids.map((id) => shown.find((el) => el.dataset.id === id)).filter((el): el is HTMLElement => !!el));
+  }
+  vscode.postMessage({ type: "copy", text });
+  button.innerHTML = icons.check;
+  button.classList.add("copied");
+  clearTimeout(Number(button.dataset.timer));
+  button.dataset.timer = String(
+    setTimeout(() => {
+      button.innerHTML = icons[button.dataset.icon as IconName];
+      button.classList.remove("copied");
+    }, 1500),
+  );
 }
 
 /** The expanded rows showing this call, in the conversation and in merged side discussions. */
@@ -316,6 +442,7 @@ function append(entry: Entry): void {
   placeThinking();
   linkFiles(el);
   void drawDiagrams(el);
+  addCopyButtons(el);
   if (stick) log.scrollTop = log.scrollHeight;
 }
 
@@ -331,8 +458,8 @@ function grow(before: Entry, entry: Entry): void {
   if (entry.kind === "assistant" && entry.text.startsWith(before.text)) {
     const added = document.createElement("div");
     added.innerHTML = markup.render(entry.text.slice(before.text.length), snapshot);
-    // Before a side discussion's chip, if one is anchored to the paragraphs already shown.
-    const chip = el.querySelector(":scope > .side-chip, :scope > .side-merged");
+    // Before the copy buttons and a side discussion's chip, if one is anchored to the paragraphs already shown.
+    const chip = el.querySelector(":scope > .reply-copy, :scope > .side-chip, :scope > .side-merged");
     for (const node of Array.from(added.childNodes)) el.insertBefore(node, chip);
   } else {
     const fresh = entryElement(entry);
@@ -341,6 +468,7 @@ function grow(before: Entry, entry: Entry): void {
   }
   linkFiles(el);
   void drawDiagrams(el);
+  addCopyButtons(el);
   if (stick) log.scrollTop = log.scrollHeight;
 }
 
@@ -377,6 +505,7 @@ function renderAll(): void {
   log.replaceChildren(...entries.map(entryElement));
   linkFiles(log);
   void drawDiagrams(log);
+  addCopyButtons(log);
   if (!entries.length) {
     log.innerHTML = isSide()
       ? `<p class="empty">Ask about the passage above. The main discussion does not see this one unless you bring it back.</p>`
@@ -685,6 +814,8 @@ document.addEventListener("click", (e) => {
   if (ref) return activate(ref);
   const badge = target.closest?.(".msg-n") as HTMLElement | null;
   if (badge) return cite(Number(badge.dataset.n));
+  const copyTarget = target.closest?.("button.copy") as HTMLElement | null;
+  if (copyTarget) return copy(copyTarget);
   const anchor = target.closest?.("mark.side-anchor") as HTMLElement | null;
   if (anchor && window.getSelection()?.isCollapsed) return vscode.postMessage({ type: "openSide", id: Number(anchor.dataset.side) });
   if (target.id === "bring-back") return vscode.postMessage({ type: "bringBack" });

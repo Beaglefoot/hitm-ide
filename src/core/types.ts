@@ -288,6 +288,8 @@ export type FromWebview =
   | { type: "stopTask"; id: string }
   | { type: "openFile"; path: string; line?: number }
   | { type: "openUrl"; url: string }
+  /** A copy button: the extension writes the clipboard, which a webview may not. */
+  | { type: "copy"; text: string }
   | { type: "resolveFiles"; names: string[] }
   /** Files and folders for `@…` typed in the composer. */
   | { type: "completeFiles"; id: number; query: string }

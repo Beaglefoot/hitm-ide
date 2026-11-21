@@ -170,6 +170,9 @@ starts a fresh session with its own ledger.
 - `src/core/toolCall.ts` finds a tool call in full, with its result, in a transcript;
   `src/toolCalls.ts` answers the page when a row is expanded, from the running
   session's recent calls (`ClaudeSession.toolCall()`) or from the transcripts.
+- `src/core/copy.ts` says what the copy buttons copy: a turn's replies together,
+  under the last of them. The page writes the clipboard through the extension
+  (`vscode.env.clipboard`), since a webview may not.
 - `src/core/transcript.ts` turns a session's transcript, as the Agent SDK reads it
   back, into the panel's entries, and maps each message to the entry that shows it.
 - `src/sessions.ts` is **Open session**: the picker, the read-only panel, Continue, and

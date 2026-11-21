@@ -614,6 +614,9 @@ export class ConversationPanel implements Listed {
       case "stopTask":
         await this.session.stopTask(m.id);
         return;
+      case "copy":
+        await vscode.env.clipboard.writeText(m.text);
+        return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
         return;

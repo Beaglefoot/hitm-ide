@@ -287,6 +287,9 @@ class SessionView implements Listed {
       case "send":
         await this.answer(m.text.trim());
         return;
+      case "copy":
+        await vscode.env.clipboard.writeText(m.text);
+        return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
         return;
