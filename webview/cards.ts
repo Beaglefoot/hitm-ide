@@ -1,8 +1,8 @@
-// What hover cards say about terms, retired words and decisions, shared by the
-// conversation panel and the sidebar. Tickets have their own, in ticketCard.ts.
+// What hover cards say about terms, retired words, decisions and document
+// references, shared by the conversation panel and the sidebar. Tickets have their own, in ticketCard.ts.
 
 import { settleChoices } from "../src/core/lists.ts";
-import type { Decision, TermEntry } from "../src/core/types.ts";
+import type { Decision, DocItem, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
 
 export { escapeHtml };
@@ -83,4 +83,36 @@ export function decisionCard(d: Decision): string {
     (d.answer ? `<p><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
     answerControls(d)
   );
+}
+
+/** A document's text for a card: `code` as code, the rest plain. */
+const docText = (text: string) => escapeHtml(text.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")).replace(/`([^`\n]+)`/g, "<code>$1</code>");
+
+/** A place in a file, as a link that opens it there. */
+const fileLink = (at: { file: string; path: string; line: number }) =>
+  `<button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(at.path)}" data-line="${at.line}">${escapeHtml(at.file)}:${at.line}</button>`;
+
+/**
+ * A document reference: the item's text, whether a checklist item is done, and
+ * where it is; for a heading, the start of its section.
+ */
+export function documentCard(item: DocItem): string {
+  const heading = item.key.includes("#");
+  const state = item.done === undefined ? "" : `<span class="badge ${item.done ? "decided" : "open"}">${item.done ? "done" : "to do"}</span>`;
+  const where = heading ? "" : item.context ? `<p class="muted">Under ${docText(item.context)}</p>` : "";
+  return (
+    `<div class="card-head"><span class="card-key">${escapeHtml(heading ? item.file : item.key)}</span>${state}` +
+    `${heading ? `<span class="badge">section</span>` : `<span class="badge">${escapeHtml(item.file)}</span>`}</div>` +
+    `<div class="card-title">${docText(item.text)}</div>` +
+    (heading && item.context ? `<p class="muted">${docText(item.context)}</p>` : where) +
+    (item.also?.length ? `<p class="muted">Also defined in ${item.also.map(fileLink).join(", ")}.</p>` : "") +
+    `<p class="muted">Click to open ${escapeHtml(item.file)}:${item.line}.</p>`
+  );
+}
+
+/** A document reference to an item no file defines: where it was looked for. */
+export function missingDocumentCard(key: string, files: string[]): string {
+  const hash = key.indexOf("#");
+  const what = hash >= 0 ? `No heading <strong>#${escapeHtml(key.slice(hash + 1))}</strong>` : `No item <strong>${escapeHtml(key)}</strong>`;
+  return `<p>${what} in ${files.length ? files.map(escapeHtml).join(" or ") : "the project's Markdown files"}.</p>`;
 }

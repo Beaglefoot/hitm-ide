@@ -1,0 +1,207 @@
+// Document references: items the project's Markdown files define, found without
+// any setting. Every heading of every Markdown file is one (DESIGN.md#outline).
+// Numbered list items are too (`- [ ] P13: …` in PLAN.md), once a file has a few
+// with the same prefix, so a stray `- Q1: …` does not start a kind. This reads a
+// file's text into its items, and resolves what a reference names against them.
+// Free of Node and VS Code, so the webview uses it too.
+
+import type { DocItem } from "./types.ts";
+
+/** Prefixes the panel's own references use: decisions, terms, messages, side discussions. */
+const BUILT_IN = new Set(["D", "T", "M", "S"]);
+/** How many items with one prefix a file needs before the prefix counts as defined there. */
+export const MIN_ITEMS = 3;
+/** A heading's opening paragraph on its card, cut to this length. */
+const CONTEXT_LENGTH = 240;
+
+/** Markdown links read as their text: `[panel](DESIGN.md#panel)` is "panel". */
+const unlink = (text: string) => text.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1");
+
+/**
+ * A heading's anchor as GitHub makes it: lower case, punctuation dropped, spaces
+ * as hyphens. "References in text" is references-in-text.
+ */
+export function slug(heading: string): string {
+  return unlink(heading)
+    .replace(/`/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+}
+
+const HEADING = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** `- [ ] P13: text`, `* P13 — text`, `1. ADR4: text`. */
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?([A-Z]{1,6})(\d{1,5})\s*[:.–—-]\s+(.*)$/;
+
+/** The document's lines with those inside code fences blanked, so a `#` there is not a heading. */
+function outsideFences(text: string): string[] {
+  let fence = "";
+  return text.split(/\r?\n/).map((line) => {
+    const open = FENCE.exec(line);
+    if (fence) {
+      if (open && open[1][0] === fence[0] && open[1].length >= fence.length) fence = "";
+      return "";
+    }
+    if (open) {
+      fence = open[1];
+      return "";
+    }
+    return line;
+  });
+}
+
+/** The first paragraph under a heading, as one line: what the section is about. */
+function firstParagraph(lines: string[], from: number): string {
+  const out: string[] = [];
+  for (let i = from; i < lines.length; i++) {
+    const line = lines[i];
+    if (HEADING.test(line)) break;
+    if (!line.trim()) {
+      if (out.length) break;
+      continue;
+    }
+    // A table, a list or a quote is not the section's opening sentence.
+    if (!out.length && /^\s*(?:[|>]|[-*+]\s|\d+[.)]\s)/.test(line)) break;
+    out.push(line.trim());
+  }
+  const text = unlink(out.join(" "));
+  return text.length > CONTEXT_LENGTH ? `${text.slice(0, CONTEXT_LENGTH - 1)}…` : text;
+}
+
+/**
+ * The items one Markdown file defines: its headings, and its numbered list items
+ * for each prefix it uses at least MIN_ITEMS times. `file` is the path relative to
+ * the project, `path` the full one. A key defined twice in a file keeps its first line.
+ */
+export function parseMarkdown(file: string, path: string, text: string): DocItem[] {
+  const lines = outsideFences(text);
+  const headings: DocItem[] = [];
+  const items: DocItem[] = [];
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  // GitHub numbers a repeated anchor: outline, outline-1, outline-2.
+  const used = new Map<string, number>();
+  let section: string | undefined;
+  lines.forEach((line, i) => {
+    const heading = HEADING.exec(line);
+    if (heading) {
+      section = unlink(heading[2]).trim();
+      const stem = slug(heading[2]);
+      const n = used.get(stem) ?? 0;
+      used.set(stem, n + 1);
+      const context = firstParagraph(lines, i + 1);
+      headings.push({ key: `${file}#${n ? `${stem}-${n}` : stem}`, file, path, line: i + 1, text: section, ...(context ? { context } : {}) });
+      return;
+    }
+    const m = ITEM.exec(line);
+    if (!m || BUILT_IN.has(m[2])) return;
+    const key = `${m[2]}${Number(m[3])}`;
+    counts.set(m[2], (counts.get(m[2]) ?? 0) + 1);
+    if (seen.has(key)) return;
+    seen.add(key);
+    items.push({ key, file, path, line: i + 1, text: m[4].trim(), ...(m[1] ? { done: m[1] !== " " } : {}), ...(section ? { context: section } : {}) });
+  });
+  return [...headings, ...items.filter((item) => (counts.get(prefixOf(item.key)) ?? 0) >= MIN_ITEMS)];
+}
+
+/** P for P13; empty for a heading's key. */
+export const prefixOf = (key: string) => /^([A-Z]+)\d+$/.exec(key)?.[1] ?? "";
+
+/**
+ * Every file's items as one list. An item key defined in two files keeps the
+ * first file's, in the order given, and names the others in `also`.
+ */
+export function mergeItems(files: DocItem[][]): DocItem[] {
+  const out: DocItem[] = [];
+  const first = new Map<string, DocItem>();
+  for (const items of files) {
+    for (const item of items) {
+      const earlier = first.get(item.key);
+      if (earlier) {
+        if (earlier.file !== item.file) earlier.also = [...(earlier.also ?? []), { file: item.file, path: item.path, line: item.line }];
+        continue;
+      }
+      const copy = { ...item };
+      first.set(item.key, copy);
+      out.push(copy);
+    }
+  }
+  return out;
+}
+
+/** Each item prefix and the files that define it, for the prompt and for a missing item's card. */
+export function itemPrefixes(items: DocItem[]): Array<{ prefix: string; files: string[] }> {
+  const files = new Map<string, Set<string>>();
+  for (const item of items) {
+    const prefix = prefixOf(item.key);
+    if (!prefix) continue;
+    if (!files.has(prefix)) files.set(prefix, new Set());
+    files.get(prefix)!.add(item.file);
+  }
+  return [...files].map(([prefix, set]) => ({ prefix, files: [...set] }));
+}
+
+const MARKDOWN = /\.(?:md|markdown)$/i;
+const baseName = (file: string) => file.slice(file.lastIndexOf("/") + 1);
+
+/** What a reference can name, looked up fast: one per list of items. */
+export class DocumentIndex {
+  readonly items: DocItem[];
+  /** Item prefixes, longest first, so ADR is tried before A. */
+  readonly prefixes: string[];
+  private readonly byKey: Map<string, DocItem>;
+  /** The project's Markdown files with headings, relative to the project. */
+  private readonly files: Set<string>;
+
+  constructor(items: DocItem[] = []) {
+    this.items = items;
+    this.byKey = new Map(items.map((i) => [i.key, i]));
+    this.files = new Set(items.filter((i) => i.key.includes("#")).map((i) => i.file));
+    this.prefixes = [...new Set(items.map((i) => prefixOf(i.key)).filter(Boolean))].sort((a, b) => b.length - a.length);
+  }
+
+  get(key: string): DocItem | undefined {
+    return this.byKey.get(key);
+  }
+
+  /**
+   * The Markdown file a name means: its path (`docs/api.md`, `./DESIGN.md`), or its
+   * name alone, with or without `.md`, when only one file has it.
+   */
+  file(name: string): string | undefined {
+    const plain = name.replace(/^\.\//, "").replace(/\/+/g, "/");
+    const tries = MARKDOWN.test(plain) ? [plain] : [`${plain}.md`, `${plain}.markdown`];
+    for (const t of tries) if (this.files.has(t)) return t;
+    const wanted = new Set(tries.map((t) => baseName(t).toLowerCase()));
+    const matches = [...this.files].filter((f) => wanted.has(baseName(f).toLowerCase()));
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  /** P13 for [[P13]] or [[p013]], when P is a prefix some file defines. */
+  itemKey(text: string): string | undefined {
+    const m = /^([A-Za-z]+)(\d+)$/.exec(text);
+    const prefix = m && this.prefixes.find((p) => p === m[1].toUpperCase());
+    return prefix ? `${prefix}${Number(m![2])}` : undefined;
+  }
+
+  /**
+   * The key a heading reference names: DESIGN#outline, DESIGN.md#Outline and
+   * docs/DESIGN.md#outline are docs/DESIGN.md#outline. A file that does not resolve
+   * names nothing, unless it is written as a Markdown path, which is then missing.
+   */
+  headingKey(file: string, heading: string): string | undefined {
+    const found = this.file(file);
+    if (found) return `${found}#${slug(heading)}`;
+    return MARKDOWN.test(file) ? `${file.replace(/^\.\//, "")}#${slug(heading)}` : undefined;
+  }
+
+  /** A missing item or heading: where it was looked for, for its card. */
+  lookedIn(key: string): string[] {
+    const heading = key.indexOf("#");
+    if (heading >= 0) return [key.slice(0, heading)];
+    const prefix = prefixOf(key);
+    return [...new Set(this.items.filter((i) => prefixOf(i.key) === prefix).map((i) => i.file))];
+  }
+}

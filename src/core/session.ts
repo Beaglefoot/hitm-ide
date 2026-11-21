@@ -6,7 +6,7 @@ import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage, SlashComma
 import { randomUUID } from "node:crypto";
 import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
-import { MARKUP_PROMPT } from "./prompt.ts";
+import { markupPrompt } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
 import { describeCall, resultText, withResult } from "./toolCall.ts";
 
@@ -20,6 +20,8 @@ export interface SessionOptions {
   canUseTool?: CanUseTool;
   /** More system prompt after the markup instructions, such as a side discussion's rules. */
   appendPrompt?: string;
+  /** The item prefixes the project's Markdown files define, read when the session starts, for the markup prompt. */
+  documentPrefixes?: () => Array<{ prefix: string; files: string[] }>;
   /** Tools the model never sees, such as the editing tools in a side discussion. */
   disallowedTools?: string[];
   /** SDK hooks, such as one that rewrites commands before they run. */
@@ -231,12 +233,13 @@ export class ClaudeSession {
     const { query } = await loadSdk();
     const o = this.options;
     const inbox = new Inbox();
+    const markup = markupPrompt(o.documentPrefixes?.());
     const options: Options = {
       cwd: o.cwd,
       systemPrompt: {
         type: "preset",
         preset: "claude_code",
-        append: o.appendPrompt ? `${MARKUP_PROMPT}\n\n${o.appendPrompt}` : MARKUP_PROMPT,
+        append: o.appendPrompt ? `${markup}\n\n${o.appendPrompt}` : markup,
       },
       canUseTool: o.canUseTool,
       // Off on the first turn, in plan mode, and when settings.json has promptSuggestionEnabled: false.

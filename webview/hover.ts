@@ -1,6 +1,6 @@
 // Hover cards: shown as soon as the pointer reaches a reference, kept while the
 // pointer is over the card, pinned while the user types in it. The buttons cards
-// share (answer a decision, fetch a ticket, show its graph, open it) are handled
+// share (answer a decision, fetch a ticket, show its graph, open it or a file) are handled
 // here, so every page that shows cards behaves the same.
 
 import { answerCommand } from "../src/core/answer.ts";
@@ -185,6 +185,9 @@ export class Hover {
     } else if (action === "ticket-graph") {
       this.close();
       this.page.post({ type: "ticketGraph", key });
+    } else if (action === "open-file") {
+      this.close();
+      this.page.post({ type: "openFile", path: button.dataset.path ?? "", line: Number(button.dataset.line) || undefined });
     } else if (action === "open-ticket") {
       this.page.post({ type: "openUrl", url: button.dataset.url ?? "" });
     } else if (action === "agree") {

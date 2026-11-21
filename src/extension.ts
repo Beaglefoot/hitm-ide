@@ -5,10 +5,12 @@ import { registerSessions } from "./sessions.ts";
 import { registerSidebar } from "./sidebarView.ts";
 import { SIDE_VIEW_TYPE } from "./sidePanel.ts";
 import { tickets } from "./tickets.ts";
+import { documents } from "./documents.ts";
 import { editorThemes } from "./theme.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   tickets.init(context, log);
+  documents.init(log);
   editorThemes.init(context, log);
   registerSidebar(context);
   registerOutline(context);

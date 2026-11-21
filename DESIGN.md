@@ -77,6 +77,8 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 | `PLT-123` | Ticket, from `hitm.ticketPrefixes`, opened with `hitm.ticketUrl` |
 | `path:line`, `dir/file.ext`, bare `name.ext` | File, linked only when it exists |
 | `@path`, `@"path with spaces"`, `@dir/` | A file or folder the message brings along, as Claude Code reads it; linked only when it exists, `@` and quotes kept. A folder link shows the folder in the Explorer |
+| `P13`, `[[P13]]` | Document reference: a numbered item a Markdown file defines, such as plan item 13 in PLAN.md |
+| `[[DESIGN#outline]]`, `DESIGN.md#outline`, `[text](DESIGN.md#outline)` | Document reference: a heading of a Markdown file |
 | ```` ```mermaid ```` | Diagram |
 
 Claude learns the markup from `src/core/prompt.ts`, appended to the system prompt.
@@ -105,12 +107,39 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   are: terms by spelling, and the plain forms the CLI writes (`dec 3`, `/dec 3`,
   `D3`, `T6`) as references, only where that decision or term exists, so a plain
   `D7` meaning something else is never shown as an error.
-
-**Open**
-- References to items in the project's documents, such as plan items (`P13`): read
-  only this repo's PLAN.md, or let each project declare its own forms (a prefix and
-  the file whose lines define them), since `P1` elsewhere often means a priority.
-  Sections of DESIGN.md may belong here too.
+- Document references are items the project's Markdown files define, found with no
+  setting: every heading, and numbered list items such as `- [ ] P13: …`. A prefix
+  counts once a file has three items with it, so a stray `- Q1: …` does not start a
+  kind; D, T, M and S are never taken, as the panel's own references use them. A
+  declared setting was turned down: the rule below already keeps `P1` meaning a
+  priority from linking, so a setting would only add setup.
+- The files are the ones git tracks or would track (untracked, not ignored), else a
+  walk that skips `node_modules` and build folders; up to 2000 files, none over
+  512 KB. They are read in the background when the panel opens and again when one
+  changes, only those that changed. A larger repo waits for the indexer.
+- An item is cited as `[[P13]]` or plainly as `P13`, in replies and the user's
+  messages alike, since Claude and commit messages write plan items plainly. A plain
+  one is linked only where a file defines it, and only in capitals, so a `P7`
+  meaning something else is never an error; `[[P99]]` with no such item is red.
+  When two files define one key, the first in path order wins and its card links
+  the other definitions, each opening its file at the line.
+- A heading is cited as `[[DESIGN#outline]]`, by the file's name (its path when two
+  files share the name) and the heading's anchor (as GitHub makes it) or text, and
+  shown as the heading; as `DESIGN.md#outline`, plainly or in inline code; or as a
+  Markdown link to it, as PLAN.md links its sections. A heading a project file does
+  not have is red; a path and anchor in a file that is not one of the project's
+  Markdown files stays a file link.
+- A document reference's card shows the item's text, whether a checklist item is
+  done, and the heading it sits under; a heading's card shows the start of its
+  section. A click opens the file at the line. Ticking a box shows at once.
+- A missing document reference is marked when it is drawn, not by the shared rule
+  for missing items, since a project may have thousands of headings; the page draws
+  the conversation again when a Markdown file changes.
+- Claude is told the item prefixes found, and the files that define them, in the
+  markup prompt when its session starts; heading references are always in it.
+- Terms in `GLOSSARY.md` (see [Terms](#terms)) and decision files in
+  `docs/decisions/` (see [Decisions](#decisions)) become document references too: a
+  reader for whole files comes with the decision files.
 
 ## Conversation panel
 

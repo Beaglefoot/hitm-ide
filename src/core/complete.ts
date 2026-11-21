@@ -1,9 +1,9 @@
 // Completion in the composer: `@` for files, folders and references, `/` for skills
 // and commands. Pure, so the page and the extension share it and tests can run it.
 
-import type { Decision, Entry, SideInfo, TermEntry } from "./types.ts";
+import type { Decision, DocItem, Entry, SideInfo, TermEntry } from "./types.ts";
 
-export type CompletionKind = "file" | "folder" | "command" | "decision" | "term" | "ticket" | "message" | "side";
+export type CompletionKind = "file" | "folder" | "command" | "decision" | "term" | "ticket" | "message" | "side" | "document";
 
 export interface Completion {
   kind: CompletionKind;
@@ -15,6 +15,8 @@ export interface Completion {
   insert: string;
   /** Higher matches better. */
   score: number;
+  /** The row's badge, when the kind's own name says too little: a document reference's file. */
+  badge?: string;
 }
 
 /** A skill or command Claude Code offers, as `Query.supportedCommands()` gives it. */
@@ -144,6 +146,8 @@ export interface RefSource {
   entries: Entry[];
   sides: SideInfo[];
   tickets: Array<{ key: string; title?: string }>;
+  /** Items the project's Markdown files define: numbered items and headings. */
+  documents?: DocItem[];
 }
 
 /** A line of text cut to fit a row. */
@@ -190,6 +194,14 @@ export function refCompletions(src: RefSource, query: string, limit = 50): Compl
     add("message", `M${e.n}`, e.text, `[[M${e.n}]]`, [`M${e.n}`], e.text, age <= RECENT_MESSAGES ? FIRST + 0.1 - age / 100 : LAST);
   });
   for (const s of src.sides) add("side", `S${s.id}`, s.quote, `[[S${s.id}]]`, [`S${s.id}`], s.quote, LAST);
+  // An item reads as its key (P13); a heading by its text, cited by file and anchor.
+  // The badge names the file, since the kind alone says little.
+  for (const d of src.documents ?? []) {
+    const before = out.length;
+    if (d.key.includes("#")) add("document", d.text, d.context ?? "", `[[${d.key}]]`, [d.text], d.context ?? "", LAST);
+    else add("document", d.key, d.text, d.key, [d.key], d.text, LAST);
+    if (out.length > before) out[out.length - 1].badge = d.file;
+  }
   return out.sort(byScore).slice(0, limit);
 }
 

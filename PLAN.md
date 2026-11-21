@@ -38,7 +38,7 @@ never reused, even when its item is dropped.
 - [x] P64: Your messages show as a band across the full width of the panel, as in Claude Code
 - [x] P65: Ctrl+C stops Claude while it works, Esc too from the composer; a selection still copies
 - [x] P66: Copy buttons: your messages; replies as Markdown or plain text; code fences ([panel](DESIGN.md#conversation-panel))
-- [ ] P69: References to plan items (`[[P13]]`, plain `P13`): hover card with the item and its state, opens PLAN.md at the line ([references](DESIGN.md#references-in-text))
+- [x] P69: Document references, found in the project's Markdown files with no setting: numbered items (`P13`, `[[P13]]`) and headings (`[[DESIGN#outline]]`, `DESIGN.md#outline`), with hover cards that open the file at the line. P30, P32 and P68 build on it ([references](DESIGN.md#references-in-text))
 
 ## [Side discussions](DESIGN.md#side-discussions)
 
@@ -61,12 +61,12 @@ never reused, even when its item is dropped.
 - [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here
 - [ ] P28: Rename a term across docs, comments and diagrams in one step
 - [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching
-- [ ] P30: `GLOSSARY.md` in git as the term list, keyed by term; sightings in a local file
+- [ ] P30: `GLOSSARY.md` in git as the term list, keyed by term; sightings in a local file; its sections are document references (P69)
 - [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed
 
 ## [Decisions](DESIGN.md#decisions)
 
-- [ ] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with a generated index
+- [ ] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with a generated index; a document reference kind read by whole files (P69)
 - [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted
 - [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here
@@ -75,7 +75,7 @@ never reused, even when its item is dropped.
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
 
-- [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI
+- [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI. Takes in the document references' Markdown reader (`src/core/documentStore.ts`, P69): its definitions, a cache on disk instead of the 2000-file cap, and where each item is cited
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
 - [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there
@@ -83,7 +83,7 @@ never reused, even when its item is dropped.
 - [ ] P43: Archive origin transcripts so cleanup does not break their links
 - [ ] P44: Shared "not this idea here" dismissals next to `GLOSSARY.md`
 - [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message
-- [ ] P68: Hover cards in Markdown files on terms, decisions, tickets and file paths, from the same language server
+- [ ] P68: Hover cards in Markdown files on terms, decisions, tickets, file paths and document references, from the same language server
 
 ## [Tickets](DESIGN.md#tickets)
 

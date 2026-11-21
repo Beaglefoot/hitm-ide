@@ -22,7 +22,18 @@ link. Use these instead of restating what a card shows:
   bring back to you as a summary or merge in full.
 - Ticket keys such as PLT-123, and files as \`path:line\` or \`dir/file.ext\`,
   are linked on their own.
+- Cite a section of a Markdown file as [[DESIGN#heading]] (the file's name, or
+  its path when two files share it, and the heading's anchor or text) or as
+  \`DESIGN.md#anchor\`; the panel shows the heading and opens the file there.
 - A \`\`\`mermaid fence is drawn as a diagram. Draw one when a mechanism, flow or
   set of options is easier to see than to read; keep it to the parts that matter.
 - Write no raw HTML: the panel escapes it.
 `.trim();
+
+/** The markup prompt, with the numbered items the project's Markdown files define. */
+export function markupPrompt(prefixes: Array<{ prefix: string; files: string[] }> = []): string {
+  if (!prefixes.length) return MARKUP_PROMPT;
+  const kinds = prefixes.map((p) => `${p.prefix}13 for item ${p.prefix}13 in ${p.files.join(" or ")}`);
+  return `${MARKUP_PROMPT}
+- The project's Markdown files define numbered items you can cite by key, plainly or as [[${prefixes[0].prefix}13]]: ${kinds.join("; ")}. The panel links each to its line and shows the item, so cite it rather than restate it.`;
+}

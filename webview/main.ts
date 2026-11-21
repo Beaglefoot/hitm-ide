@@ -10,11 +10,12 @@ import {
   applyCompletion, commandCompletions, listStep, mergeCompletions, refCompletions, triggerAt,
   type CommandInfo, type Completion, type Trigger,
 } from "../src/core/complete.ts";
+import { DocumentIndex } from "../src/core/documents.ts";
 import { createMarkup, missingSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
-import { decisionCard, escapeHtml, excerpt, retiredCard, termCard } from "./cards.ts";
+import { decisionCard, documentCard, escapeHtml, excerpt, missingDocumentCard, retiredCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -677,6 +678,10 @@ function term(key: string): TermEntry | undefined {
   return snapshot.terms.find((t) => t.id === id);
 }
 
+/** The items the project's Markdown files define, looked up by key; rebuilt when they change. */
+let docIndex = new DocumentIndex();
+const documentItem = (key: string) => docIndex.get(key);
+
 function cardHtml(el: HTMLElement): string {
   const { kind = "", key = "", line, url } = el.dataset;
   if (kind === "activity") return activityCard();
@@ -691,6 +696,10 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "decision") {
     const d = snapshot.decisions.find((x) => `D${x.id}` === key);
     return d ? decisionCard(d) : `<p>${escapeHtml(key)} is not in this session's ledger.</p>`;
+  }
+  if (kind === "document") {
+    const item = documentItem(key);
+    return item ? documentCard(item) : missingDocumentCard(key, docIndex.lookedIn(key));
   }
   if (kind === "message") {
     const n = Number(key.slice(1));
@@ -771,6 +780,10 @@ hover.watch(attachmentsEl, { delay: HOVER_DELAY });
 function activate(ref: HTMLElement): void {
   const { kind, key = "", line, url } = ref.dataset;
   if (kind === "path") vscode.postMessage({ type: "openFile", path: key, line: line ? Number(line) : undefined });
+  else if (kind === "document" && documentItem(key)) {
+    hover.close();
+    vscode.postMessage({ type: "openFile", path: documentItem(key)!.path, line: documentItem(key)!.line });
+  }
   else if (kind === "message") scrollToMessage(Number(key.slice(1)));
   else if (kind === "side") {
     hover.close();
@@ -934,7 +947,7 @@ let dismissed: number | undefined;
 
 const KIND_LABEL: Record<Completion["kind"], string> = {
   file: "file", folder: "folder", command: "command", decision: "decision",
-  term: "term", ticket: "ticket", message: "message", side: "side",
+  term: "term", ticket: "ticket", message: "message", side: "side", document: "document",
 };
 
 function refSource() {
@@ -944,6 +957,7 @@ function refSource() {
     entries,
     sides,
     tickets: Array.from(tickets.values()).filter((t) => !t.missing).map((t) => ({ key: t.key, title: t.title?.value })),
+    documents: snapshot.documents,
   };
 }
 
@@ -980,7 +994,7 @@ function showCompletions(trigger: Trigger, items: Completion[], fresh: boolean):
       row.setAttribute("role", "option");
       row.dataset.i = String(i);
       row.innerHTML =
-        `<span class="badge">${KIND_LABEL[c.kind]}</span><span class="label">${escapeHtml(c.label)}</span>` +
+        `<span class="badge">${escapeHtml(c.badge ?? KIND_LABEL[c.kind])}</span><span class="label">${escapeHtml(c.label)}</span>` +
         (c.detail ? `<span class="detail">${escapeHtml(c.detail)}</span>` : "");
       row.title = c.detail ? `${c.label}  ${c.detail}` : c.label;
       return row;
@@ -1155,7 +1169,8 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "init":
       setView(m.view);
       entries = m.entries;
-      snapshot = m.snapshot;
+      snapshot = { ...m.snapshot, documents: m.documents };
+      docIndex = new DocumentIndex(m.documents);
       settings = m.settings;
       sides = m.sides;
       attachments = m.attachments;
@@ -1186,11 +1201,19 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       break;
     }
     case "snapshot":
-      snapshot = m.snapshot;
+      // The page keeps the document items with the snapshot, so markup reads both.
+      snapshot = { ...m.snapshot, documents: snapshot.documents };
       renderBar();
       renderAll();
       drawMarks();
       markMissing();
+      break;
+    case "documents":
+      snapshot = { ...snapshot, documents: m.items };
+      docIndex = new DocumentIndex(m.items);
+      renderAll();
+      drawMarks();
+      hover.refresh();
       break;
     case "busy":
       setBusy(m.busy);

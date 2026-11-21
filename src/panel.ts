@@ -28,6 +28,7 @@ import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
+import { documents } from "./documents.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const VIEW_TYPE = "hitm.conversation";
@@ -173,6 +174,7 @@ export class ConversationPanel implements Listed {
       this.disposables,
     );
     tickets.onDidChange(() => this.postTickets(), null, this.disposables);
+    documents.onDidChange(() => this.postDocuments(), null, this.disposables);
     editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
     void this.watch();
     void this.labelTurns();
@@ -340,6 +342,7 @@ export class ConversationPanel implements Listed {
         model: c.get("model") || undefined,
         permissionMode: (c.get("permissionMode") || undefined) as never,
         canUseTool: this.canUseTool,
+        documentPrefixes: () => documents.prefixes(),
       },
       {
         entry: (entry) => this.addEntry(entry),
@@ -384,6 +387,7 @@ export class ConversationPanel implements Listed {
     };
     // Ticket records sit beside the ledgers: <project>/.claude/tickets/.
     tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
+    documents.open(this.cwd);
     this.citeHistory();
     log(`project ${this.cwd}${this.folder ? "" : " (no folder open, using the home folder)"}; session ${id}`);
     apply(await readSnapshot(id, this.cwd, where));
@@ -394,6 +398,12 @@ export class ConversationPanel implements Listed {
   private citeHistory(): void {
     for (const e of this.saved.entries) citeTickets(e, this.saved.sessionId, undefined, false);
     for (const side of this.saved.sides ?? []) for (const e of side.entries) citeTickets(e, side.sessionId, side.id, false);
+  }
+
+  private postDocuments(): void {
+    const message: ToWebview = { type: "documents", items: documents.items };
+    this.post(message);
+    for (const p of this.sidePanels.values()) p.postMessage(message);
   }
 
   private postTickets(): void {
@@ -490,6 +500,7 @@ export class ConversationPanel implements Listed {
       sides: (this.saved.sides ?? []).map((s) => sideInfo(s)),
       attachments: this.saved.attachments ?? [],
       costs: this.costs(),
+      documents: documents.items,
     });
     this.postTickets();
     this.postTheme();

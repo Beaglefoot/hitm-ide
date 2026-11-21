@@ -24,6 +24,28 @@ export interface Decision {
   answer: string;
 }
 
+/**
+ * An item a project's Markdown file defines, for a document reference: a heading,
+ * or a numbered list item such as `- [ ] P13: …`.
+ */
+export interface DocItem {
+  /** P13, or the file and the heading's anchor: DESIGN.md#outline. */
+  key: string;
+  /** The file, relative to the project, and its full path. */
+  file: string;
+  path: string;
+  /** Where it is defined, from 1. */
+  line: number;
+  /** The item's text, or the heading. */
+  text: string;
+  /** A checklist item: ticked or not. Absent for other items and headings. */
+  done?: boolean;
+  /** The heading an item sits under; for a heading, the start of its first paragraph. */
+  context?: string;
+  /** Other places that define the same item key; this one came first. */
+  also?: Array<{ file: string; path: string; line: number }>;
+}
+
 /** What the panel knows about the project's terms and this session's decisions. */
 export interface Snapshot {
   sessionId: string;
@@ -33,6 +55,12 @@ export interface Snapshot {
   noFolder?: boolean;
   terms: TermEntry[];
   decisions: Decision[];
+  /**
+   * Items the project's Markdown files define. The extension sends them on their
+   * own (ToWebview "documents"); the page keeps them here, so markup reads them
+   * with the terms and decisions.
+   */
+  documents?: DocItem[];
 }
 
 /** A field of a ticket and where it was learned: "fetch", "claude", or the neighbour's key. */
@@ -181,9 +209,12 @@ export type ToWebview =
       sides: SideInfo[];
       attachments: Attachment[];
       costs: Costs;
+      documents: DocItem[];
     }
   | { type: "entry"; entry: Entry }
   | { type: "snapshot"; snapshot: Snapshot }
+  /** The items the project's Markdown files define, whenever one of them changes. */
+  | { type: "documents"; items: DocItem[] }
   | { type: "busy"; busy: boolean }
   | { type: "activity"; activity: Activity[] }
   /** A guess at the user's next message, shown in the empty composer. */

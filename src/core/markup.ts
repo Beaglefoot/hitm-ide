@@ -3,7 +3,9 @@
 // messages only, settled or retired term words found by spelling. Claude knows
 // what it means, so in its replies a term is marked only where it cites one.
 // Inline code holding exactly a retired word is that word mentioned as a word,
-// so it is marked as retired everywhere. Text written without the markup
+// so it is marked as retired everywhere. Document references (P13, [[P13]],
+// [[DESIGN#outline]], DESIGN.md#outline) resolve against the items the project's
+// Markdown files define (src/core/documents.ts). Text written without the markup
 // instructions, as in a CLI session, is read for plain forms too (dec 3, D3, T6)
 // where they name an item that exists, and for terms by spelling.
 // ```mermaid fences become diagrams; other fences are coloured by the highlight
@@ -11,16 +13,19 @@
 // Runs in the webview; kept free of DOM and VS Code so tests run in Node.
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
+import { DocumentIndex } from "./documents.ts";
 import type { MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
 // "file" is a name that may be a file (scratch.txt, src/x.ts). The webview asks the
 // extension which exist and turns only those into "path" links.
-export type RefKind = "term" | "decision" | "message" | "side" | "ticket" | "path" | "file" | "retired" | "unknown";
+export type RefKind = "term" | "decision" | "message" | "side" | "ticket" | "path" | "file" | "document" | "retired" | "unknown";
 
 export interface RefMeta {
   kind: RefKind;
-  /** T1, D3, PLT-12, a path, or the unknown name. */
+  /** T1, D3, PLT-12, P13, DESIGN.md#outline, a path, or the unknown name. */
   key: string;
+  /** A document reference to an item no file defines: shown as an error. */
+  missing?: boolean;
   /** Text shown in the reply. */
   label: string;
   line?: number;
@@ -32,6 +37,9 @@ const WIKI = String.raw`\[\[([^\[\]\n]{1,80})\]\]`;
 const NAME = String.raw`(?:[\w@-][\w.@-]*\.[A-Za-z]\w{0,7}|\.[A-Za-z_](?:[\w.@-]*[\w@-])?)`;
 const FILE = String.raw`(?:~\/|\.{1,2}\/|\/)?(?:[\w.@-]+\/)*${NAME}`;
 const PATH = String.raw`(${FILE}):(\d+)(?::\d+)?`;
+/** A file and a heading's anchor in it: DESIGN.md#outline. */
+const ANCHOR = String.raw`${FILE}#[\p{L}\p{N}_-]+`;
+const WHOLE_ANCHOR = new RegExp(`^(${FILE})#([\\p{L}\\p{N}_-]+)$`, "u");
 /** A folder or file name in an `@` mention: may start with a dot, never ends with one, so a full stop stays outside. */
 const SEGMENT = String.raw`\.?[\w@-](?:[\w.@-]*[\w@-])?`;
 /**
@@ -90,7 +98,7 @@ export function findTerm(snapshot: Snapshot, name: string): TermEntry | undefine
   return snapshot.terms.find((t) => t.term.toLowerCase() === wanted || t.rec.toLowerCase() === wanted);
 }
 
-function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
+function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): RefMeta {
   const label = inner.trim();
   // Shown by name: the number is a local shortcut, and the card shows it.
   // Numbers are read as numbers, so [[M07]] is M7 and is checked as M7.
@@ -106,9 +114,21 @@ function resolveWiki(inner: string, snapshot: Snapshot): RefMeta {
   if (side) return { kind: "side", key: `S${Number(side[1])}`, label: `S${Number(side[1])}` };
   const decision = /^(?:D|#)(\d+)$/i.exec(label);
   if (decision) return { kind: "decision", key: `D${Number(decision[1])}`, label: `D${Number(decision[1])}` };
+  const item = docs.itemKey(label);
+  if (item) return documentRef(item, docs, item);
+  const hash = label.indexOf("#");
+  const heading = hash > 0 ? docs.headingKey(label.slice(0, hash), label.slice(hash + 1)) : undefined;
+  if (heading) return documentRef(heading, docs, label);
   const named = findTerm(snapshot, label);
   if (named) return { kind: "term", key: `T${named.id}`, label };
   return { kind: "unknown", key: label, label };
+}
+
+/** A heading reads as its text, as a term reads as its name; anything missing as written. */
+function documentRef(key: string, docs: DocumentIndex, label: string): RefMeta {
+  const item = docs.get(key);
+  if (!item) return { kind: "document", key, label, missing: true };
+  return { kind: "document", key, label: key.includes("#") ? item.text : label };
 }
 
 function isTicketPrefix(prefix: string, settings: MarkupSettings): boolean {
@@ -137,10 +157,14 @@ class Scanner {
   private readonly retired: Array<{ whole: RegExp; entry: TermEntry }>;
   private readonly snapshot: Snapshot;
   private readonly settings: MarkupSettings;
+  private readonly docs: DocumentIndex;
 
   constructor(snapshot: Snapshot, settings: MarkupSettings, spelling: boolean, plain: boolean) {
     this.snapshot = snapshot;
     this.settings = settings;
+    this.docs = new DocumentIndex(snapshot.documents);
+    // Plain item forms (P13) for the prefixes some file defines; matched by case after.
+    const items = this.docs.prefixes.length ? String.raw`(?:${this.docs.prefixes.join("|")})\d{1,5}` : "";
     const all = wordRules(snapshot);
     this.rules = spelling ? all : [];
     this.retired = all
@@ -149,6 +173,8 @@ class Scanner {
     const parts = [
       `(?<wiki>${WIKI})`,
       ...(plain ? [`${NOT_WORD_BEFORE}(?<plain>${PLAIN})${NOT_WORD_AFTER}`] : []),
+      ...(items ? [`${NOT_WORD_BEFORE}(?<item>${items})${NOT_WORD_AFTER}`] : []),
+      `${NOT_WORD_BEFORE}(?<anchor>${ANCHOR})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<mention>${MENTION})(?![\p{L}\p{N}_]|:\d)`,
       `${NOT_WORD_BEFORE}(?<path>${PATH})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<ticket>${TICKET})${NOT_WORD_AFTER}`,
@@ -221,6 +247,42 @@ class Scanner {
     return this.snapshot.terms.some((t) => t.id === id) ? { kind: "term", key: `T${id}`, label: raw } : undefined;
   }
 
+  /**
+   * An item written plainly (P13): only when a file defines it, and with the prefix
+   * in capitals, since `P1` elsewhere often means something else, such as a priority.
+   */
+  private itemRef(raw: string): RefMeta | undefined {
+    if (raw !== raw.toUpperCase()) return undefined;
+    const key = this.docs.itemKey(raw);
+    return key && this.docs.get(key) ? { kind: "document", key, label: raw } : undefined;
+  }
+
+  /**
+   * A path with an anchor (DESIGN.md#outline): a heading, when the path is one of the
+   * project's Markdown files (red if it has no such heading); else a link to the
+   * file, the anchor kept in the text.
+   */
+  anchorRef(raw: string): RefMeta | undefined {
+    const m = WHOLE_ANCHOR.exec(raw);
+    if (!m) return undefined;
+    const file = this.docs.file(m[1]);
+    if (!file) return { kind: "file", key: m[1], label: raw };
+    const key = `${file}#${m[2].toLowerCase()}`;
+    return this.docs.get(key) ? { kind: "document", key, label: raw } : { kind: "document", key, label: raw, missing: true };
+  }
+
+  /** A Markdown link's target that is a heading of a project file, as PLAN.md links DESIGN.md#outline. */
+  linkRef(href: string): RefMeta | undefined {
+    let target = href;
+    try {
+      target = decodeURI(href);
+    } catch {
+      // Left as written.
+    }
+    const ref = WHOLE_ANCHOR.test(target) ? this.anchorRef(target) : undefined;
+    return ref?.kind === "document" ? ref : undefined;
+  }
+
   /** A retired word mentioned as a word, in inline code. */
   retiredWord(code: string): RefMeta | undefined {
     const text = code.trim();
@@ -230,8 +292,10 @@ class Scanner {
 
   private toRef(m: RegExpExecArray): RefMeta | undefined {
     const g = m.groups ?? {};
-    if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot);
+    if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot, this.docs);
     if (g.plain) return this.plainRef(g.plain);
+    if (g.item) return this.itemRef(g.item);
+    if (g.anchor) return this.anchorRef(g.anchor);
     // The `@` and quotes stay in the text; the file is looked up without them.
     if (g.mention) return { kind: "file", key: g.mention.slice(1).replace(/^"(.*)"$/, "$1"), label: g.mention };
     if (g.path) {
@@ -266,7 +330,9 @@ export type Known = Partial<Record<"term" | "decision" | "message" | "side", Ite
  */
 export function missingSelector(known: Known, missingTickets: Iterable<string> = []): string {
   const keys = (list: Iterable<string>) => [...list].map((k) => `[data-key="${k.replace(/["\\]/g, "\\$&")}"]`);
-  const parts = [".ref-unknown"];
+  // A missing document reference is marked as it is drawn: the page draws the
+  // conversation again when a Markdown file changes.
+  const parts = [".ref-unknown", ".ref-missing"];
   for (const [kind, list] of Object.entries(known)) {
     const present = keys(list);
     parts.push(present.length ? `.ref-${kind}:not(${present.join(", ")})` : `.ref-${kind}`);
@@ -284,13 +350,17 @@ function refHtml(ref: RefMeta, settings: MarkupSettings, inner?: string): string
   const content = inner ?? escapeHtml(ref.label);
   // Not a .ref until the extension says the file exists, so it gets no card or link yet.
   if (ref.kind === "file") return `<span class="maybe-file" data-key="${escapeHtml(ref.key)}">${content}</span>`;
-  const attrs = [`class="ref ref-${ref.kind}"`, `data-kind="${ref.kind}"`, `data-key="${escapeHtml(ref.key)}"`];
+  return `${refOpen(ref, settings)}${content}</span>`;
+}
+
+function refOpen(ref: RefMeta, settings: MarkupSettings): string {
+  const attrs = [`class="ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}"`, `data-kind="${ref.kind}"`, `data-key="${escapeHtml(ref.key)}"`];
   if (ref.line !== undefined) attrs.push(`data-line="${ref.line}"`);
   if (ref.kind === "ticket" && settings.ticketUrl) {
     attrs.push(`data-url="${escapeHtml(settings.ticketUrl.replace("{key}", encodeURIComponent(ref.key)))}"`);
   }
   attrs.push(`tabindex="0"`);
-  return `<span ${attrs.join(" ")}>${content}</span>`;
+  return `<span ${attrs.join(" ")}>`;
 }
 
 interface Env extends MdEnv {
@@ -305,7 +375,26 @@ function refsRule(md: MarkdownIt) {
       if (block.type !== "inline" || !block.children) continue;
       const children: Token[] = [];
       let linkDepth = 0;
+      /** In a Markdown link to a heading of a declared document, which becomes a reference around its text. */
+      let docLink = false;
       for (const token of block.children) {
+        if (token.type === "link_open" && linkDepth === 0) {
+          const ref = scanner.linkRef(String(token.attrGet("href") ?? ""));
+          if (ref) {
+            const open = new state.Token("hitm_ref_open", "", 1);
+            open.meta = ref as unknown as Record<string, unknown>;
+            children.push(open);
+            docLink = true;
+            linkDepth++;
+            continue;
+          }
+        }
+        if (token.type === "link_close" && docLink && linkDepth === 1) {
+          children.push(new state.Token("hitm_ref_close", "", -1));
+          docLink = false;
+          linkDepth--;
+          continue;
+        }
         if (token.type === "link_open") linkDepth++;
         if (token.type === "link_close") linkDepth--;
         if (linkDepth > 0) {
@@ -327,7 +416,7 @@ function refsRule(md: MarkdownIt) {
           continue;
         }
         if (token.type === "code_inline") {
-          const ref = codeRef(token.content);
+          const ref = WHOLE_ANCHOR.test(token.content) ? scanner.anchorRef(token.content) : codeRef(token.content);
           if (ref) {
             const t = new state.Token("hitm_code_ref", "", 0);
             t.meta = ref as unknown as Record<string, unknown>;
@@ -392,6 +481,8 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
   });
   refsRule(md);
   md.renderer.rules.hitm_ref = (tokens, idx) => refHtml(tokens[idx].meta as unknown as RefMeta, settings);
+  md.renderer.rules.hitm_ref_open = (tokens, idx) => refOpen(tokens[idx].meta as unknown as RefMeta, settings);
+  md.renderer.rules.hitm_ref_close = () => "</span>";
   md.renderer.rules.hitm_code_ref = (tokens, idx) =>
     refHtml(tokens[idx].meta as unknown as RefMeta, settings, `<code>${escapeHtml(tokens[idx].content)}</code>`);
   const fence = md.renderer.rules.fence!;

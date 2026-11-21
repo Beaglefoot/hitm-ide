@@ -17,6 +17,7 @@ import { Conversations } from "./conversations.ts";
 import { activated, closed, listedChanged, type Listed } from "./listed.ts";
 import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
+import { documents } from "./documents.ts";
 import { toolCall } from "./toolCalls.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
@@ -174,6 +175,7 @@ class SessionView implements Listed {
     this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     tickets.onDidChange(() => this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() }), null, this.disposables);
     editorThemes.onDidChange(() => void this.postTheme(), null, this.disposables);
+    documents.onDidChange(() => this.post({ type: "documents", items: documents.items }), null, this.disposables);
     SessionView.views.set(id, this);
     // Opened by the user, it is the one they look at; brought back on a restart, only if active.
     if (!revived || this.panel.active) activated(this);
@@ -226,7 +228,10 @@ class SessionView implements Listed {
     const where = await locate(this.cwd, id);
     if (this.disposed) return;
     // Ticket records sit beside the ledgers; the main panel points the store there too.
-    if (!ConversationPanel.current) tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
+    if (!ConversationPanel.current) {
+      tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
+      documents.open(this.cwd);
+    }
     // The tickets it cites, for the sidebar's list. Fetches nothing.
     const { saved } = this.loaded;
     for (const e of saved.entries) citeTickets(e, saved.sessionId, undefined, false);
@@ -257,6 +262,7 @@ class SessionView implements Listed {
       sides: (saved.sides ?? []).map((s) => sideInfo(s)),
       attachments: [],
       costs: {},
+      documents: documents.items,
     });
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
     void this.postTheme();

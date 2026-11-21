@@ -15,11 +15,18 @@ coloured with your editor's colour theme.
 | Ticket | `PLT-123` | Title, type, status and where it came from, a gist, links; **Fetch**, **Show graph**, **Open** | Opens `hitm.ticketUrl` |
 | File | `path:line`, `dir/file.ext` or a bare `name.ext`, linked only when the file exists | Path | Opens it in the editor |
 | File or folder you attached | `@path`, `@dir/`, as `@` completion inserts them; linked only when it exists | Path | Opens the file, or shows the folder in the Explorer |
+| Numbered item (a document reference) | `P13` where a file defines P13, or `[[P13]]` | The item, done or to do, its file and heading | Opens the file at its line |
+| Heading (a document reference) | `[[DESIGN#outline]]` (anchor or heading text), `DESIGN.md#outline`, or a Markdown link to it | The heading and its section's first paragraph | Opens the file at the heading |
 
 Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
 
-Cards read the project's term list (`terms path`) and this session's decision ledger
-(`dec path`), and update when either file changes.
+Cards read the project's term list (`terms path`), this session's decision ledger
+(`dec path`) and the project's Markdown files, and update when any of them changes.
+
+Document references need no setting. Every heading of the project's Markdown files is
+one, and so is a numbered list item such as `- [ ] P13: …` once a file has three with
+that prefix (never D, T, M or S, which the panel uses). Claude is told the prefixes
+found when its session starts.
 
 `/dec` and `/terms` run in the panel, so their output shows at once and costs no
 tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
@@ -30,7 +37,8 @@ A tool call shows as one line, red if it failed. Click it to see the whole call 
 what it returned: for a command, Claude's description, the command and its output.
 
 In the message box, `/` at the start lists skills and commands, and `@` lists
-files, folders, decisions, terms, tickets, messages and side discussions. A file goes
+files, folders, decisions, terms, tickets, messages, side discussions and document
+references. A file goes
 in as `@path`, which Claude Code reads as the file itself, as in the CLI; anything
 else goes in as its reference (`[[D3]]`, `[[hover card]]`, `PLT-123`). Up and Down
 (or Ctrl+N and Ctrl+P) pick, Enter or Tab takes, Esc closes. References in the box are tinted as you type,
@@ -151,6 +159,11 @@ starts a fresh session with its own ledger.
 - `src/core/markup.ts` turns a reply's markdown into HTML with references marked. It
   runs in the webview and in tests.
 - `src/core/snapshot.ts` reads and watches the term list and the ledger.
+- `src/core/documents.ts` reads a Markdown file into its document references
+  (headings, numbered items) and resolves what a reference names, in the extension and
+  the page. `src/core/documentStore.ts` finds the project's Markdown files, rereads the
+  ones that changed and watches the folder; `src/documents.ts` holds the items for the
+  window and tells the panels when they change.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

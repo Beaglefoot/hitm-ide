@@ -43,6 +43,7 @@ test("missing references: anything not known, by kind, plus unknown names and mi
     selector,
     [
       ".ref-unknown",
+      ".ref-missing",
       '.ref-term:not([data-key="T1"])',
       ".ref-decision",
       '.ref-message:not([data-key="M1"], [data-key="M2"])',
@@ -51,7 +52,7 @@ test("missing references: anything not known, by kind, plus unknown names and mi
   );
   // A kind left out is not checked.
   assert.doesNotMatch(selector, /ref-side/);
-  assert.equal(missingSelector({}), ".ref-unknown");
+  assert.equal(missingSelector({}), ".ref-unknown,\n.ref-missing");
 });
 
 test("a wiki reference by term name resolves to its entry", () => {
@@ -189,4 +190,55 @@ test("the composer's marks keep every character where it was typed, brackets too
 
 test("the composer's marks do not find terms by spelling", () => {
   assert.doesNotMatch(markup.marks("a hover card here", snapshot), /ref-term/);
+});
+
+// --- document references ---------------------------------------------------------
+
+const docSnapshot: Snapshot = {
+  ...snapshot,
+  documents: [
+    { key: "P13", file: "PLAN.md", path: "/p/PLAN.md", line: 22, text: "Outline", done: true },
+    { key: "DESIGN.md#outline", file: "DESIGN.md", path: "/p/DESIGN.md", line: 349, text: "Outline" },
+  ],
+};
+const renderDoc = (text: string) => markup.render(text, docSnapshot);
+
+test("an item written plainly is linked only where a file defines it, and only in capitals", () => {
+  assert.match(renderDoc("Built in P13."), /class="ref ref-document" data-kind="document" data-key="P13"[^>]*>P13</);
+  assert.doesNotMatch(renderDoc("Priority P1 and P99."), /ref-document/);
+  assert.doesNotMatch(renderDoc("p13 and AP13 and P13a"), /ref-document/);
+  // With no file defining P items, P13 is plain text.
+  assert.doesNotMatch(render("Built in P13."), /ref-document/);
+});
+
+test("an item in brackets is a reference even when missing, marked as missing", () => {
+  assert.match(renderDoc("[[p013]]"), /class="ref ref-document" data-kind="document" data-key="P13"[^>]*>P13</);
+  assert.match(renderDoc("[[P99]]"), /class="ref ref-document ref-missing" data-kind="document" data-key="P99"/);
+  // No file defines Q items, so [[Q1]] names nothing.
+  assert.match(renderDoc("[[Q1]]"), /data-kind="unknown"/);
+});
+
+test("a heading in brackets: by file name or path, anchor or text, shown as the heading", () => {
+  assert.match(renderDoc("See [[DESIGN#outline]]."), /data-key="DESIGN.md#outline"[^>]*>Outline</);
+  assert.match(renderDoc("See [[DESIGN.md#Outline]]."), /data-key="DESIGN.md#outline"/);
+  assert.match(renderDoc("See [[DESIGN#nothing here]]."), /ref-missing" data-kind="document" data-key="DESIGN.md#nothing-here"[^>]*>DESIGN#nothing here</);
+  assert.match(renderDoc("See [[gone.md#x]]."), /ref-missing" data-kind="document" data-key="gone.md#x"/);
+});
+
+test("a path with an anchor: a heading of a project file, else a file link", () => {
+  assert.match(renderDoc("In DESIGN.md#outline."), /data-key="DESIGN.md#outline"[^>]*>DESIGN.md#outline</);
+  assert.match(renderDoc("In DESIGN.md#nothing."), /ref-missing" data-kind="document" data-key="DESIGN.md#nothing"/);
+  assert.match(renderDoc("In README.md#setup."), /class="maybe-file" data-key="README.md">README.md#setup</);
+  assert.match(renderDoc("In `DESIGN.md#outline`."), /data-key="DESIGN.md#outline"[^>]*><code>DESIGN.md#outline<\/code>/);
+});
+
+test("a Markdown link to a heading becomes a reference around its text", () => {
+  const html = renderDoc("([outline](DESIGN.md#outline)) and [site](https://example.com/DESIGN.md#outline)");
+  assert.match(html, /<span class="ref ref-document" data-kind="document" data-key="DESIGN.md#outline" tabindex="0">outline<\/span>/);
+  assert.match(html, /<a href="https:\/\/example.com\/DESIGN.md#outline">site<\/a>/);
+  assert.match(render("[outline](DESIGN.md#outline)"), /<a href="DESIGN.md#outline">/);
+});
+
+test("the composer marks items as typed", () => {
+  assert.match(markup.marks("about P13 and P99", docSnapshot), /data-key="P13"[^>]*>P13<\/span> and P99$/);
 });

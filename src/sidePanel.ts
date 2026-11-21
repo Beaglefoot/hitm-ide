@@ -12,6 +12,7 @@ import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sideP
 import type { Activity, Costs, Entry, FromWebview, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { replaceEntry } from "./core/history.ts";
 import { askQuestions, citeTickets, log, settings, type ConversationPanel } from "./panel.ts";
+import { documents } from "./documents.ts";
 import { activated } from "./listed.ts";
 import { tickets } from "./tickets.ts";
 import { commandsFor } from "./completion.ts";
@@ -67,6 +68,7 @@ export class SidePanel {
         permissionMode: "default",
         canUseTool: this.canUseTool,
         appendPrompt: sidePrompt(side, main.mainSessionId),
+        documentPrefixes: () => documents.prefixes(),
         disallowedTools: NO_EDITS,
         hooks: {
           // Runs before permission checks, so it also covers commands your settings pre-approve.
@@ -147,6 +149,7 @@ export class SidePanel {
       sides: this.main.sideList,
       attachments: [],
       costs: this.costs(),
+      documents: documents.items,
     });
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
     void this.postTheme();

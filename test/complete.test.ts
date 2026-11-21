@@ -154,3 +154,21 @@ test("Down and Ctrl+N move to the next row, Up and Ctrl+P to the one before; Cmd
   assert.equal(key("ArrowDown", { shiftKey: true }), undefined);
   assert.equal(key("c", { ctrlKey: true }), undefined);
 });
+
+test("@ completes numbered items by key and headings by text, with the file as badge", () => {
+  const src: RefSource = {
+    decisions: [], terms: [], entries: [], sides: [], tickets: [],
+    documents: [
+      { key: "P13", file: "PLAN.md", path: "/p/PLAN.md", line: 22, text: "Outline of the conversation", done: true },
+      { key: "DESIGN.md#outline", file: "DESIGN.md", path: "/p/DESIGN.md", line: 349, text: "Outline" },
+    ],
+  };
+  assert.deepEqual(
+    refCompletions(src, "outl").map((c) => [c.label, c.insert, c.badge]),
+    [
+      ["Outline", "[[DESIGN.md#outline]]", "DESIGN.md"],
+      ["P13", "P13", "PLAN.md"],
+    ],
+  );
+  assert.equal(refCompletions(src, "P13")[0].insert, "P13");
+});
