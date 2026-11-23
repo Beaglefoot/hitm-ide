@@ -2,6 +2,7 @@
 
 import type { EditorTheme } from "./theme.ts";
 import type { CommandInfo, Completion } from "./complete.ts";
+import type { IssueContext } from "./issues.ts";
 
 export type TermStatus = "open" | "settled" | "dismissed";
 
@@ -73,6 +74,8 @@ export interface TicketField {
 /** What the page shows about a ticket in its hover card. */
 export interface TicketCard {
   key: string;
+  /** How the key is shown: #12 for an issue in the origin repository; the key itself otherwise. */
+  label?: string;
   url?: string;
   title?: TicketField;
   status?: TicketField;
@@ -81,15 +84,19 @@ export interface TicketCard {
   fetched?: string;
   missing?: boolean;
   gist?: string;
-  links: Array<{ kind: string; key: string }>;
+  links: Array<{ kind: string; key: string; label?: string }>;
   /** How many places cite it. */
   cited: number;
   fetching: boolean;
+  /** What Fetch costs, when it is not the tracker's lookup: a GitHub or GitLab issue's gist. */
+  fetchCost?: string;
 }
 
 export interface MarkupSettings {
   ticketUrl: string;
   ticketPrefixes: string[];
+  /** The GitHub or GitLab repository origin points at, and the hosts a link may name; absent outside a repository. */
+  issues?: IssueContext;
 }
 
 /** The kinds of work a turn can be, for the outline. */

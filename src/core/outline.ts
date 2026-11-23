@@ -41,7 +41,14 @@ const firstLine = (text: string) => {
  * the newest message does not jump about while Claude works. A side discussion sits
  * under the turn its passage was selected in.
  */
-export function outline(entries: Entry[], snapshot: Snapshot, settings: MarkupSettings, sides: SideInfo[] = []): OutlinePhase[] {
+/** `confirmed` says whether a bare #12 is an issue the host knows; until then it is not listed. */
+export function outline(
+  entries: Entry[],
+  snapshot: Snapshot,
+  settings: MarkupSettings,
+  sides: SideInfo[] = [],
+  confirmed: (key: string) => boolean = () => false,
+): OutlinePhase[] {
   const all = turns(entries);
   const turnOf = new Map<string, number>();
   all.forEach((t, i) => t.entries.forEach((e) => turnOf.set(e.id, i)));
@@ -64,7 +71,7 @@ export function outline(entries: Entry[], snapshot: Snapshot, settings: MarkupSe
   const seen = new Set<string>();
   for (const e of entries) {
     if (e.kind !== "user" && e.kind !== "assistant") continue;
-    for (const key of findTickets(e.text, settings)) {
+    for (const key of findTickets(e.text, settings, confirmed)) {
       if (seen.has(key)) continue;
       seen.add(key);
       add({ kind: "ticket", key, entryId: e.id });

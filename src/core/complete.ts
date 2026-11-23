@@ -145,7 +145,8 @@ export interface RefSource {
   terms: TermEntry[];
   entries: Entry[];
   sides: SideInfo[];
-  tickets: Array<{ key: string; title?: string }>;
+  /** label: how the key is written, #12 for an issue in the origin repository. */
+  tickets: Array<{ key: string; label?: string; title?: string }>;
   /** Items the project's Markdown files define: numbered items and headings. */
   documents?: DocItem[];
 }
@@ -187,7 +188,10 @@ export function refCompletions(src: RefSource, query: string, limit = 50): Compl
     const insert = t.status === "settled" ? `[[${t.term}]]` : `[[T${t.id}]]`;
     add("term", name, `T${t.id}: ${t.idea}`, insert, [`T${t.id}`, name, ...t.words], t.idea, t.status === "open" ? FIRST + 0.2 : LAST);
   }
-  for (const k of src.tickets) add("ticket", k.key, k.title ?? "", k.key, [k.key], k.title ?? "", LAST);
+  for (const k of src.tickets) {
+    const written = k.label ?? k.key;
+    add("ticket", written, k.title ?? "", written, [...new Set([written, k.key])], k.title ?? "", LAST);
+  }
   const messages = src.entries.filter((e) => e.n !== undefined);
   messages.forEach((e, i) => {
     const age = messages.length - i;

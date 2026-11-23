@@ -47,7 +47,7 @@ test("missing references: anything not known, by kind, plus unknown names and mi
       '.ref-term:not([data-key="T1"])',
       ".ref-decision",
       '.ref-message:not([data-key="M1"], [data-key="M2"])',
-      '.ref-ticket:is([data-key="PLT-9"])',
+      '.ref-ticket:not(.ref-bare):is([data-key="PLT-9"])',
     ].join(",\n"),
   );
   // A kind left out is not checked.

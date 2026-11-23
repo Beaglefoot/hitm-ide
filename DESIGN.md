@@ -75,6 +75,7 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 | `[[M7]]` | The user's message 7; Claude cites its own reply as "the answer to [[M7]]" |
 | `[[S2]]` | Side discussion 2 |
 | `PLT-123` | Ticket, from `hitm.ticketPrefixes`, opened with `hitm.ticketUrl` |
+| `#12`, `owner/repo#12`, `group/project!12`, a link to one | GitHub or GitLab issue, pull or merge request, on origin's host; a bare `#12` once the host confirms it (see Tickets) |
 | `path:line`, `dir/file.ext`, bare `name.ext` | File, linked only when it exists |
 | `@path`, `@"path with spaces"`, `@dir/` | A file or folder the message brings along, as Claude Code reads it; linked only when it exists, `@` and quotes kept. A folder link shows the folder in the Explorer |
 | `P13`, `[[P13]]` | Document reference: a numbered item a Markdown file defines, such as plan item 13 in PLAN.md |
@@ -240,10 +241,11 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   side discussions, newest first. Unmentioned: tickets with a record, linked at any
   distance from the mentioned ones, that the conversation never cites itself; by key.
   Tickets the tracker said do not exist are left out.
-- A ticket opens into its links, and those into theirs. Click opens it in the
-  browser. Rows have no buttons, in any list: the card has Fetch, Show graph and
-  Open, and in the sidebar, for a mentioned ticket, Go to (where the conversation
-  cites it).
+- A ticket row does not open into its links: they are in its card and in **Show
+  graph**. A list of links under each row was dropped for now, since the row's card
+  covered them. Click opens it in the browser. Rows have no buttons, in any list:
+  the card has Fetch, Show graph and Open, and in the sidebar, for a mentioned
+  ticket, Go to (where the conversation cites it).
 - Side discussions come last, after Tickets: an Open group, then Merged folded below,
   oldest first, each row only its number and the start of its quote ("S2: …"), as
   Decisions has. Clicking one opens it; its card has **Go to**, which scrolls the
@@ -727,9 +729,26 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
   category (to do, in progress, done); a dashed box is a stub. Clicking a box shows its
   card, with **Expand** on a stub and **Centre here**.
 
+- GitHub and GitLab issues are tickets too. The host comes from the workspace's
+  `origin` remote: github.com is read through `gh`, a GitLab host `glab` is logged in
+  to through `glab`. Neither costs tokens; the summary model then writes the gist from
+  the title, status and body, with no tools. Every cited issue is read automatically.
+- Reference forms: `owner/repo#123` (`group/subgroup/project#123` on GitLab) and links
+  to an issue, pull request, merge request or epic always count. A bare `#123` means
+  origin's repository, and is shown as an issue only once the host says it exists:
+  until then it reads as text, and a `#2` that is a step or a colour is never recorded.
+  GitLab adds `!123` and `group/project!123` for merge requests. A short form always
+  means origin's host; only a full link points at another one.
+- An issue's key names its host (`github.com/owner/repo#123`, `host/group/project!45`,
+  `host/group&6` for an epic), so every form cites one record; it is shown short:
+  `#123` in origin's repository, `owner/repo#123` on its host.
+- Links kept: on GitHub the parent, sub-issues and the pull requests that close it;
+  on GitLab the epic as parent, related issues, and the merge requests that close it.
+  Pull and merge requests get records too, with their status (open, draft, merged,
+  closed) and the issues they close. Status is Open or Closed, with the reason when it
+  was not planned or a duplicate.
+
 **Open**
-- GitHub issues: which reference form marks them (`#123` is ambiguous, `owner/repo#123`
-  is long), then fetch through `gh`, which costs no tokens.
 - An epic's children are not in the epic's own response; list them only on request.
 
 ## Diagrams

@@ -13,6 +13,7 @@ coloured with your editor's colour theme.
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
 | Ticket | `PLT-123` | Title, type, status and where it came from, a gist, links; **Fetch**, **Show graph**, **Open** | Opens `hitm.ticketUrl` |
+| GitHub or GitLab issue | `#12` (once the host confirms it), `owner/repo#12`, `group/project!12` for a merge request, or a link to one | As for a ticket | Opens the issue |
 | File | `path:line`, `dir/file.ext` or a bare `name.ext`, linked only when the file exists | Path | Opens it in the editor |
 | File or folder you attached | `@path`, `@dir/`, as `@` completion inserts them; linked only when it exists | Path | Opens the file, or shows the folder in the Explorer |
 | Numbered item (a document reference) | `P13` where a file defines P13, or `[[P13]]` | The item, done or to do, its file and heading | Opens the file at its line |
@@ -60,12 +61,12 @@ pointer across text or a list does not open them.
   the name or click one of the other words, then **Settle** or Enter.
 - **Tickets**, in two groups. **Mentioned**: keys cited in this conversation, newest
   first. **Unmentioned**: tickets linked from those, at any distance, that the
-  conversation never cites. Open one (▸) for its links. Click opens it in the
-  browser; its card has Fetch, Show graph, Go to (where it was cited) and Open.
+  conversation never cites. Click opens it in the browser; its card lists its links
+  and has Fetch, Show graph, Go to (where it was cited) and Open.
 - **Side discussions**: Open, then Merged (folded), oldest first. Click one to open
   it; its card has Go to, which scrolls the panel to the passage.
 
-Up and Down move between rows, Enter acts, Right and Left open and close a ticket.
+Up and Down move between rows, Enter acts.
 Answering and settling run `/dec N …` and `/terms N …` in the panel, as if typed.
 
 ## Outline
@@ -88,7 +89,15 @@ labelled yet joins the phase before it.
 
 Each cited key gets a record in `.claude/tickets/<KEY>.md` (local; the folder ignores
 itself in git): title, status and type with when and where each was learned, a short
-gist, the tracker's links, and where the key was cited.
+gist, the tracker's links, and where the key was cited. An issue's key names its host,
+with `+` for each slash in the file name: `github.com+owner+repo#12.md`.
+
+- **GitHub and GitLab issues** come from the workspace's `origin` remote: on github.com
+  they are read with `gh`, on a GitLab host `glab` is logged in to with `glab`. Both
+  must be installed and logged in. `#12` means origin's repository and is shown as an
+  issue only once the host says it exists; `owner/repo#12` and `group/project!12` mean
+  origin's host; only a link reaches another one. Each cited issue is read by itself,
+  which costs no tokens; `hitm.summaryModel` then writes its gist.
 
 - **Fetching** uses your Claude Code MCP servers (for example the Atlassian one) in a
   small background query on `hitm.summaryModel`, allowed only tools that read. It runs
@@ -226,6 +235,8 @@ starts a fresh session with its own ledger.
   with stubs for linked tickets, citations, and the graph. `src/core/ticketStore.ts`
   reads and writes the files, `src/core/ticketFetch.ts` asks the tracker through the
   Agent SDK, and `src/tickets.ts` ties them together for the window.
+  `src/core/issues.ts` reads GitHub and GitLab references and the CLIs' answers;
+  `src/core/issueFetch.ts` runs `git`, `gh` and `glab`.
 - `src/ticketGraph.ts` and `webview/graph.ts` are the ticket graph panel;
   `webview/ticketCard.ts` is the ticket card both pages show.
 

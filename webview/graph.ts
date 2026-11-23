@@ -2,7 +2,7 @@
 // card for the box clicked, with Expand for a stub.
 
 import mermaid from "mermaid";
-import { ticketGraph, type GraphTicket } from "../src/core/tickets.ts";
+import { ticketGraph, ticketLink, type GraphTicket } from "../src/core/tickets.ts";
 import type { FromGraph, TicketCard, ToGraph } from "../src/core/types.ts";
 import { escapeHtml, ticketCardHtml } from "./ticketCard.ts";
 
@@ -30,7 +30,7 @@ let drawn = "";
 let count = 0;
 
 const byKey = () => new Map<string, TicketCard>((state?.tickets ?? []).map((t) => [t.key, t]));
-const urlOf = (key: string, t?: TicketCard) => (state?.ticketUrl ? state.ticketUrl.replace("{key}", encodeURIComponent(key)) : t?.url);
+const urlOf = (key: string, t?: TicketCard) => ticketLink(key, state?.ticketUrl ?? "", t?.url);
 
 function renderCard(): void {
   if (!state || !selected) {

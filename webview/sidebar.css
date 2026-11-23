@@ -63,7 +63,6 @@ body {
 .row .label { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
 .row .desc { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
 .row .key { font-weight: 600; }
-.row .link-kind { color: var(--muted); }
 
 /* Row icons: a circle for open, a filled one for done, colour for a ticket's status. */
 .icon { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }

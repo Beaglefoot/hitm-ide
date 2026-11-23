@@ -3,7 +3,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { join } from "node:path";
-import { formatRecord, KEY, parseRecord, type TicketRecord } from "./tickets.ts";
+import { formatRecord, keyOfFile, parseRecord, recordFile, type TicketRecord } from "./tickets.ts";
 
 /** Creates the folder, with a .gitignore that keeps every record out of git. */
 export function ensureTicketDir(dir: string): void {
@@ -21,7 +21,7 @@ export function readRecords(dir: string): Map<string, TicketRecord> {
     return records;
   }
   for (const name of names) {
-    if (!name.endsWith(".md") || !KEY.test(name.slice(0, -3))) continue;
+    if (!keyOfFile(name)) continue;
     try {
       const r = parseRecord(readFileSync(join(dir, name), "utf8"));
       if (r) records.set(r.key, r);
@@ -35,7 +35,7 @@ export function readRecords(dir: string): Map<string, TicketRecord> {
 /** Writes one record; replaces the file by rename, so a reader never sees half of it. */
 export function writeRecord(dir: string, r: TicketRecord): void {
   ensureTicketDir(dir);
-  const path = join(dir, `${r.key}.md`);
+  const path = join(dir, recordFile(r.key));
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, formatRecord(r));
   renameSync(tmp, path);

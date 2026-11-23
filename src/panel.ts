@@ -17,7 +17,7 @@ import type { Completion } from "./core/complete.ts";
 import { commandsFor } from "./completion.ts";
 import { startModel } from "./core/models.ts";
 import { ModelPick, modelSetting } from "./modelPick.ts";
-import { findTickets } from "./core/markup.ts";
+import { findTickets, ticketMentions } from "./core/markup.ts";
 import { KEY, quoteAround } from "./core/tickets.ts";
 import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
 import { labelPrompt, parseLabels, turns } from "./core/outline.ts";
@@ -29,7 +29,7 @@ import { activated, closed, lastActive, type Listed } from "./listed.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { editorThemes } from "./theme.ts";
-import { tickets } from "./tickets.ts";
+import { issueContextOf, tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -77,7 +77,7 @@ export function log(line: string): void {
 
 export function settings(): MarkupSettings {
   const c = vscode.workspace.getConfiguration("hitm");
-  return { ticketUrl: c.get("ticketUrl", ""), ticketPrefixes: c.get<string[]>("ticketPrefixes", []) };
+  return { ticketUrl: c.get("ticketUrl", ""), ticketPrefixes: c.get<string[]>("ticketPrefixes", []), issues: issueContextOf(projectDir()) };
 }
 
 /**
@@ -88,20 +88,18 @@ export function settings(): MarkupSettings {
 export function citeTickets(entry: Entry, sessionId: string, side?: number, fetch = true): void {
   if (entry.kind !== "user" && entry.kind !== "assistant") return;
   const s = settings();
-  for (const key of findTickets(entry.text, s)) {
-    tickets.cite(
-      key,
-      {
-        at: new Date().toISOString(),
-        session: sessionId,
-        entry: entry.id,
-        ...(side ? { side } : {}),
-        ...(entry.n ? { n: entry.n } : {}),
-        quote: quoteAround(entry.text, key),
-      },
-      s,
-      fetch,
-    );
+  for (const { key, raw, bare } of ticketMentions(entry.text, s)) {
+    const citation = {
+      at: new Date().toISOString(),
+      session: sessionId,
+      entry: entry.id,
+      ...(side ? { side } : {}),
+      ...(entry.n ? { n: entry.n } : {}),
+      quote: quoteAround(entry.text, raw),
+    };
+    // Written only as #12: an issue once the host says so.
+    if (bare) tickets.citeBare(key, citation, fetch);
+    else tickets.cite(key, citation, s, fetch);
   }
 }
 

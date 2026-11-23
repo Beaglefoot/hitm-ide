@@ -16,7 +16,7 @@ import { listPageHtml } from "./webviewHtml.ts";
 export const OUTLINE_VIEW = "hitm.outline";
 
 function phasesOf(panel: Listed): OutlinePhase[] {
-  return outline(panel.history, panel.snapshot, settings(), panel.sides);
+  return outline(panel.history, panel.snapshot, settings(), panel.sides, (key) => tickets.confirmed(key));
 }
 
 class OutlineView implements vscode.WebviewViewProvider {

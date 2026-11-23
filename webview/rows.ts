@@ -1,6 +1,6 @@
 // Rows and their hover cards, shared by the list pages: the sidebar and the outline.
 
-import { neighbours, statusClass, type GraphTicket } from "../src/core/tickets.ts";
+import { neighbours, statusClass, ticketLink, type GraphTicket } from "../src/core/tickets.ts";
 import type { Snapshot, TicketCard } from "../src/core/types.ts";
 import { decisionCard, escapeHtml, termCard } from "./cards.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -37,7 +37,7 @@ export interface CardContext {
   ticketUrl: string;
 }
 
-export const ticketUrlOf = (c: CardContext, key: string) => (c.ticketUrl ? c.ticketUrl.replace("{key}", encodeURIComponent(key)) : c.tickets.get(key)?.url);
+export const ticketUrlOf = (c: CardContext, key: string) => ticketLink(key, c.ticketUrl, c.tickets.get(key)?.url);
 
 /** The card for a decision, term or ticket row; empty for other rows. */
 export function rowCard(el: HTMLElement, c: CardContext): string {

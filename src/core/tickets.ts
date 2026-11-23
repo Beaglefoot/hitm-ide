@@ -5,6 +5,7 @@
 // seen as another's link is a stub: fields from that neighbour, no links of its own.
 // Free of VS Code and Node, so the page and tests can use it.
 
+import { isIssueKey, issueUrl } from "./issues.ts";
 import type { TicketCard, TicketField } from "./types.ts";
 
 /** A field and where it came from: "fetch", "claude" (Claude's own tracker call), or the neighbour's key. */
@@ -68,7 +69,30 @@ const MAX_CITATIONS = 50;
 const FIELDS = ["title", "status", "type"] as const;
 type Field = (typeof FIELDS)[number];
 
+/** A tracker's key: PLT-123. */
 export const KEY = /^[A-Z][A-Z0-9]{1,9}-\d{1,7}$/;
+
+/** A tracker's key, or a GitHub or GitLab one: github.com/owner/repo#12. */
+export const isTicketKey = (key: string) => KEY.test(key) || isIssueKey(key);
+
+/**
+ * Where Open goes: an issue's own page; for a tracker's ticket, hitm.ticketUrl with
+ * the key in it, else the page the tracker gave.
+ */
+export function ticketLink(key: string, ticketUrl: string, known?: string): string | undefined {
+  if (isIssueKey(key)) return known ?? issueUrl(key);
+  return ticketUrl ? ticketUrl.replace("{key}", encodeURIComponent(key)) : known;
+}
+
+/** The record's file name: a key's slashes become "+", which no host or repository name holds. */
+export const recordFile = (key: string) => `${key.replace(/\//g, "+")}.md`;
+
+/** The key a record's file name stands for, or undefined when it is not one. */
+export function keyOfFile(name: string): string | undefined {
+  if (!name.endsWith(".md")) return undefined;
+  const key = name.slice(0, -3).replace(/\+/g, "/");
+  return isTicketKey(key) ? key : undefined;
+}
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -120,7 +144,7 @@ export function formatRecord(r: TicketRecord): string {
 }
 
 const CITED = /^- (\S+) session (\S+) entry (\S+)(?: S(\d+))?(?: M(\d+))?: (.*)$/;
-const LINK = /^- (.+) ([A-Z][A-Z0-9]{1,9}-\d{1,7})$/;
+const LINK = /^- (.+) (\S+)$/;
 const AS_OF = /^(\S+) via (\S+)$/;
 
 /** Reads a record file; undefined when it is not one. */
@@ -133,7 +157,7 @@ export function parseRecord(text: string): TicketRecord | undefined {
     if (at > 0) head.set(line.slice(0, at).trim(), line.slice(at + 1).trim());
   }
   const key = head.get("key");
-  if (!key || !KEY.test(key)) return undefined;
+  if (!key || !isTicketKey(key)) return undefined;
   const r: TicketRecord = { key, links: [], cited: [] };
   if (head.get("url")) r.url = unquote(head.get("url")!);
   for (const f of FIELDS) {
@@ -156,7 +180,7 @@ export function parseRecord(text: string): TicketRecord | undefined {
     if (section === "") gist.push(line.trim());
     else if (section === "links") {
       const l = LINK.exec(line.trim());
-      if (l) r.links.push({ kind: l[1].trim(), key: l[2] });
+      if (l && isTicketKey(l[2])) r.links.push({ kind: l[1].trim(), key: l[2] });
     } else if (section === "cited") {
       const c = CITED.exec(line.trim());
       if (c) {
@@ -218,7 +242,7 @@ export function applyFacts(
   if (facts.gist) r.gist = oneLine(facts.gist);
   const links: TicketLink[] = [];
   for (const l of facts.links ?? []) {
-    if (!KEY.test(l.key) || l.key === key) continue;
+    if (!isTicketKey(l.key) || l.key === key) continue;
     if (!links.some((x) => x.key === l.key && x.kind === l.kind)) links.push({ kind: oneLine(l.kind), key: l.key });
     const other = records.get(l.key) ?? emptyRecord(l.key);
     records.set(l.key, other);
@@ -288,7 +312,7 @@ export function ticketCard(r: TicketRecord, fetching: boolean): TicketCard {
 }
 
 /** What the graph needs of a ticket: a record, or the card the page gets. */
-export type GraphTicket = Pick<TicketRecord, "key" | "links" | "title" | "status" | "fetched">;
+export type GraphTicket = Pick<TicketRecord, "key" | "links" | "title" | "status" | "fetched"> & { label?: string };
 
 /** The links of a ticket, both its own and those other records point at it with. */
 export function neighbours(records: Map<string, GraphTicket>, key: string): TicketLink[] {
@@ -313,7 +337,7 @@ function label(r: GraphTicket | undefined, key: string): string {
   const title = r?.title?.value ? oneLine(r.title.value) : "";
   const short = title.length > 42 ? title.slice(0, 41) + "…" : title;
   const status = r?.status?.value ? ` · ${r.status.value}` : "";
-  const text = `${key}${status}${short ? `\n${short}` : ""}`;
+  const text = `${r?.label ?? key}${status}${short ? `\n${short}` : ""}`;
   // Mermaid entity codes keep quotes and markup characters literal inside "…".
   return text.replace(/[#"<>&]/g, (c) => `#${c.charCodeAt(0)};`).replace(/\n/g, "<br/>");
 }

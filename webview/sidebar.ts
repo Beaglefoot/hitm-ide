@@ -3,16 +3,14 @@
 // card as in the conversation, at once; its buttons work the same way.
 
 import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
-import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
 import type { Decision, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
 import { escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
 
 interface PageState {
-  /** Sections and groups folded by the user, and ticket rows opened. */
+  /** Sections and groups folded by the user. */
   folded: string[];
-  expanded: string[];
 }
 
 declare function acquireVsCodeApi(): {
@@ -30,8 +28,7 @@ let tickets = new Map<string, TicketCard>();
 const saved = vscode.getState();
 /** Folded by default: the decided decisions, the settled terms and the merged side discussions. */
 const folded = new Set<string>(saved?.folded ?? ["decided", "settled", "merged"]);
-const expanded = new Set<string>(saved?.expanded ?? []);
-const save = () => vscode.setState({ folded: [...folded], expanded: [...expanded] });
+const save = () => vscode.setState({ folded: [...folded] });
 
 const urlOf = (key: string) => (state ? ticketUrlOf({ ...state, tickets }, key) : undefined);
 
@@ -70,26 +67,12 @@ function sideRow(s: SideInfo): string {
 }
 
 /**
- * A ticket and, when opened, its links; `seen` stops a loop back up the path.
+ * A ticket's row. Its links are in its card and its graph, not opened in the list.
  * Its card has Go to when it is a ticket this conversation cites.
  */
-function ticketRows(key: string, path: string, depth: number, link: string, seen: Set<string>, cited = true): string {
+function ticketRow(key: string, path: string, cited: boolean): string {
   const t = tickets.get(key);
-  const links = neighbours(tickets as Map<string, GraphTicket>, key).filter((l) => !seen.has(l.key));
-  const open = expanded.has(path);
-  let html = row(
-    { kind: "ticket", key, path, depth, cited: depth === 0 && cited },
-    {
-      ...ticketLook(t),
-      twisty: links.length ? (open ? "▾" : "▸") : "",
-      label: `${link ? `<span class="link-kind">${escapeHtml(link)}</span> ` : ""}<span class="key">${escapeHtml(key)}</span>`,
-    },
-  );
-  if (open) {
-    const next = new Set([...seen, key]);
-    for (const l of links) html += ticketRows(l.key, `${path}/${l.key}`, depth + 1, l.kind, next);
-  }
-  return html;
+  return row({ kind: "ticket", key, path, cited }, { ...ticketLook(t), label: `<span class="key">${escapeHtml(t?.label ?? key)}</span>` });
 }
 
 function group(id: string, title: string, count: number, body: string): string {
@@ -142,12 +125,12 @@ function render(): void {
     section(
       "tickets",
       "Tickets",
-      group("mentioned", "Mentioned", state.ticketKeys.length, state.ticketKeys.map((k) => ticketRows(k, k, 0, "", new Set())).join("")) +
+      group("mentioned", "Mentioned", state.ticketKeys.length, state.ticketKeys.map((k) => ticketRow(k, k, true)).join("")) +
         group(
           "unmentioned",
           "Unmentioned",
           state.unmentionedKeys.length,
-          state.unmentionedKeys.map((k) => ticketRows(k, `~${k}`, 0, "", new Set(), false)).join(""),
+          state.unmentionedKeys.map((k) => ticketRow(k, `~${k}`, false)).join(""),
         ),
       "No tickets cited yet. Keys like PLT-123 in the conversation show here.",
     ) +
@@ -210,7 +193,7 @@ function toggle(set: Set<string>, id: string): void {
 
 /** What clicking a row, or Enter on it, does. A pinned card lets go, as a click elsewhere would. */
 function activate(el: HTMLElement): void {
-  const { kind, key = "", path = "" } = el.dataset;
+  const { kind, key = "" } = el.dataset;
   const pinnedHere = hover.pinned === el;
   if (hover.pinned) hover.close();
   if (kind === "term") {
@@ -222,7 +205,8 @@ function activate(el: HTMLElement): void {
   else if (kind === "ticket") {
     const url = urlOf(key);
     if (url) vscode.postMessage({ type: "openUrl", url });
-    else toggle(expanded, path);
+    // With nowhere to open, a click pins the card, as for a term.
+    else if (!pinnedHere) hover.togglePin(el);
   }
 }
 
@@ -238,27 +222,23 @@ lists.addEventListener("click", (e) => {
     return;
   }
   if (!el) return;
-  if (target.closest(".twisty") && el.dataset.kind === "ticket") return toggle(expanded, el.dataset.path!);
   el.focus();
   activate(el);
 });
 
-// Up and Down move between rows, Right and Left open and close a ticket's links.
+// Up and Down move between rows.
 lists.addEventListener("keydown", (e) => {
   const el = rowOf(e.target);
   if (e.key === "Escape") return hover.close();
   if (!el) return;
   const rows = Array.from(lists.querySelectorAll<HTMLElement>(".row")).filter((r) => r.offsetParent !== null);
   const at = rows.indexOf(el);
-  const path = el.dataset.path!;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   } else if (e.key === "Enter") {
     e.preventDefault();
     activate(el);
-  } else if (el.dataset.kind === "ticket" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
-    if ((e.key === "ArrowRight") !== expanded.has(path) && el.querySelector(".twisty")?.textContent) toggle(expanded, path);
   }
 });
 // The first row is where Tab lands.

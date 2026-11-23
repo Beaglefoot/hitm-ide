@@ -67,19 +67,55 @@ export function readsOnly(name: string): boolean {
 const onlyReads: CanUseTool = async (name, input) =>
   readsOnly(name) ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "Ticket lookups only read." };
 
-async function run(prompt: string, options: Options): Promise<FetchResult> {
+async function ask(prompt: string, options: Options, schema: Record<string, unknown>): Promise<{ output: unknown; tokens: number }> {
   const { query } = await loadSdk();
-  const q = query({ prompt, options: { ...options, persistSession: false, outputFormat: { type: "json_schema", schema: FACTS_SCHEMA } } });
+  const q = query({ prompt, options: { ...options, persistSession: false, outputFormat: { type: "json_schema", schema } } });
   for await (const m of q) {
     if (m.type !== "result") continue;
     if (m.subtype !== "success") throw new Error(m.subtype);
     const u = m.usage as unknown as Record<string, number | undefined>;
     const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
-    const facts = m.structured_output as TicketFacts | undefined;
-    if (!facts || typeof facts.found !== "boolean") throw new Error("the lookup gave no answer");
-    return { facts, tokens };
+    return { output: m.structured_output, tokens };
   }
   throw new Error("the lookup ended without an answer");
+}
+
+async function run(prompt: string, options: Options): Promise<FetchResult> {
+  const { output, tokens } = await ask(prompt, options, FACTS_SCHEMA);
+  const facts = output as TicketFacts | undefined;
+  if (!facts || typeof facts.found !== "boolean") throw new Error("the lookup gave no answer");
+  return { facts, tokens };
+}
+
+const GIST_SCHEMA = {
+  type: "object",
+  required: ["gist"],
+  properties: { gist: { type: "string", description: "One or two plain sentences on what the issue is about and where it stands." } },
+};
+
+/**
+ * A gist for a GitHub or GitLab issue that `gh` or `glab` read: the summary model,
+ * with no tools, on the title, status and body. The read itself costs no tokens.
+ */
+export async function writeGist(key: string, facts: TicketFacts, body: string, o: FetchOptions): Promise<{ gist: string; tokens: number }> {
+  const text = body.length > 12_000 ? body.slice(0, 12_000) + "\n…(cut)" : body;
+  const { output, tokens } = await ask(
+    `${facts.type ?? "Issue"} ${key}: ${facts.title ?? ""}\nStatus: ${facts.status ?? ""}\n\n${text.trim() || "(no description)"}`,
+    {
+      cwd: o.cwd,
+      ...(o.model ? { model: o.model } : {}),
+      systemPrompt:
+        "You read one issue or merge request and say in one or two plain sentences what it is about and where it stands. " +
+        "Say only what it says; do not remark on what it left out.",
+      tools: [],
+      settingSources: [],
+      maxTurns: 2,
+    },
+    GIST_SCHEMA,
+  );
+  const gist = (output as { gist?: unknown } | undefined)?.gist;
+  if (typeof gist !== "string" || !gist.trim()) throw new Error("the summary gave no gist");
+  return { gist, tokens };
 }
 
 /** Looks a ticket up in the tracker, with its links. */

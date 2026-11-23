@@ -11,7 +11,7 @@ import {
   type CommandInfo, type Completion, type Trigger,
 } from "../src/core/complete.ts";
 import { DocumentIndex } from "../src/core/documents.ts";
-import { createMarkup, missingSelector, type Known, type Markup } from "../src/core/markup.ts";
+import { createMarkup, missingSelector, unconfirmedSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
@@ -83,12 +83,17 @@ function markMissing(): void {
   };
   const missingTickets = Array.from(tickets.values()).filter((t) => t.missing).map((t) => t.key);
   const selector = missingSelector(known, missingTickets);
+  // A bare #12 is an issue only once the host says it exists; until then it reads as text.
+  const confirmed = Array.from(tickets.values()).filter((t) => !t.missing && (t.fetched || t.title)).map((t) => t.key);
+  const unconfirmed = unconfirmedSelector(confirmed);
   missingStyle.textContent = `${selector} {
   color: var(--error);
   text-decoration: underline wavy var(--error);
   text-underline-offset: 3px;
 }
-#input-marks :is(${selector}) { background: none; box-shadow: none; }`;
+#input-marks :is(${selector}) { background: none; box-shadow: none; }
+:is(${unconfirmed}) { color: inherit; font-weight: inherit; pointer-events: none; }
+#input-marks :is(${unconfirmed}) { background: none; box-shadow: none; }`;
 }
 let working: string | null = null;
 /** The model the session runs on, for the top bar; null until the panel says. */
@@ -985,7 +990,7 @@ function refSource() {
     terms: snapshot.terms,
     entries,
     sides,
-    tickets: Array.from(tickets.values()).filter((t) => !t.missing).map((t) => ({ key: t.key, title: t.title?.value })),
+    tickets: Array.from(tickets.values()).filter((t) => !t.missing).map((t) => ({ key: t.key, label: t.label, title: t.title?.value })),
     documents: snapshot.documents,
   };
 }

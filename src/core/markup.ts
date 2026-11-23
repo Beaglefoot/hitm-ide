@@ -14,6 +14,8 @@
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
 import { DocumentIndex } from "./documents.ts";
+import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
+import { ticketLink } from "./tickets.ts";
 import type { MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
 // "file" is a name that may be a file (scratch.txt, src/x.ts). The webview asks the
@@ -26,6 +28,8 @@ export interface RefMeta {
   key: string;
   /** A document reference to an item no file defines: shown as an error. */
   missing?: boolean;
+  /** An issue written as #12: shown as a reference only once the host says it exists. */
+  bare?: boolean;
   /** Text shown in the reply. */
   label: string;
   line?: number;
@@ -52,6 +56,8 @@ const TICKET = String.raw`([A-Z][A-Z0-9]{1,9})-(\d{1,7})`;
 const PLAIN = String.raw`\/?dec\s+\d{1,5}|[DT]\d{1,5}`;
 const NOT_WORD_BEFORE = String.raw`(?<![\p{L}\p{N}_/.~-])`;
 const NOT_WORD_AFTER = String.raw`(?![\p{L}\p{N}_])`;
+/** Not after a word, nor an entity's & or another # or !: &#123; and ##12 are not issues. */
+const NOT_BARE_BEFORE = String.raw`(?<![\p{L}\p{N}_/.~&#!-])`;
 const WHOLE_PATH = new RegExp(`^${PATH}$`, "u");
 const WHOLE_FILE = new RegExp(`^${FILE}$`, "u");
 /** Keys that look like tickets but are not. */
@@ -140,10 +146,60 @@ function isTicketPrefix(prefix: string, settings: MarkupSettings): boolean {
 const TICKETS = new RegExp(`${NOT_WORD_BEFORE}${TICKET}${NOT_WORD_AFTER}`, "gu");
 
 /** The ticket keys in a text, each once, in the order they first appear; the same keys the panel links. */
-export function findTickets(text: string, settings: MarkupSettings): string[] {
+export function findTickets(text: string, settings: MarkupSettings, keepBare: (key: string) => boolean = () => true): string[] {
   const keys = new Set<string>();
-  for (const m of text.matchAll(TICKETS)) if (isTicketPrefix(m[1], settings)) keys.add(m[0]);
+  for (const m of ticketMentions(text, settings)) if (!m.bare || keepBare(m.key)) keys.add(m.key);
   return [...keys];
+}
+
+export interface TicketMention {
+  key: string;
+  /** As written: PLT-12, #12, group/project#12 or a link. */
+  raw: string;
+  /** Written only as a bare #12, here and everywhere else in the text. */
+  bare: boolean;
+}
+
+/** The tickets a text cites, each once, in the order they first appear, with how each was first written. */
+export function ticketMentions(text: string, settings: MarkupSettings): TicketMention[] {
+  const found = new Map<string, TicketMention>();
+  const issues = issuePattern(settings);
+  if (!issues) {
+    for (const m of text.matchAll(TICKETS)) if (isTicketPrefix(m[1], settings) && !found.has(m[0])) found.set(m[0], { key: m[0], raw: m[0], bare: false });
+    return [...found.values()];
+  }
+  // A bare #12 in code is code: a colour, a step, an anchor; blanked so positions stay.
+  const prose = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, (c) => " ".repeat(c.length));
+  const all = new RegExp(`${NOT_WORD_BEFORE}(?<ticket>${TICKET})${NOT_WORD_AFTER}|${issues}`, "gu");
+  for (const m of text.matchAll(all)) {
+    const g = m.groups ?? {};
+    if (g.ticket) {
+      if (isTicketPrefix(g.ticket.split("-")[0], settings) && !found.has(g.ticket)) found.set(g.ticket, { key: g.ticket, raw: g.ticket, bare: false });
+      continue;
+    }
+    if (g.bare && prose.slice(m.index, m.index + g.bare.length) !== g.bare) continue;
+    const raw = g.issueUrl ?? g.issue ?? g.bare;
+    const ref = issueRef(raw, settings.issues);
+    if (!ref) continue;
+    const had = found.get(ref.key);
+    if (!had) found.set(ref.key, { key: ref.key, raw, bare: ref.bare });
+    else if (had.bare && !ref.bare) had.bare = false;
+  }
+  return [...found.values()];
+}
+
+/**
+ * The alternatives for GitHub and GitLab issues: a link to one on a known host, and,
+ * when origin is such a repository, group/project#12 and a bare #12. Undefined outside one.
+ */
+function issuePattern(settings: MarkupSettings): string | undefined {
+  const ctx = settings.issues;
+  if (!ctx) return undefined;
+  const parts = [`(?<issueUrl>${ISSUE_URL})${NOT_WORD_AFTER}`];
+  if (ctx.origin) {
+    parts.push(`${NOT_WORD_BEFORE}(?<issue>${QUALIFIED_ISSUE})${NOT_WORD_AFTER}`, `${NOT_BARE_BEFORE}(?<bare>${BARE_ISSUE})${NOT_WORD_AFTER}`);
+  }
+  return parts.join("|");
 }
 
 /** True when the prefix is one the settings ask to fetch on its own: listed in hitm.ticketPrefixes. */
@@ -170,8 +226,10 @@ class Scanner {
     this.retired = all
       .filter((rule) => rule.retired)
       .map((rule) => ({ whole: new RegExp(`^${rule.pattern}$`, "iu"), entry: rule.entry }));
+    const issues = issuePattern(settings);
     const parts = [
       `(?<wiki>${WIKI})`,
+      ...(issues ? [issues] : []),
       ...(plain ? [`${NOT_WORD_BEFORE}(?<plain>${PLAIN})${NOT_WORD_AFTER}`] : []),
       ...(items ? [`${NOT_WORD_BEFORE}(?<item>${items})${NOT_WORD_AFTER}`] : []),
       `${NOT_WORD_BEFORE}(?<anchor>${ANCHOR})${NOT_WORD_AFTER}`,
@@ -283,6 +341,26 @@ class Scanner {
     return ref?.kind === "document" ? ref : undefined;
   }
 
+  /**
+   * A GitHub or GitLab issue. docs/notes.md#12 is a heading of a project file, not
+   * an issue in a repository called docs/notes.md.
+   */
+  private issueRef(raw: string): RefMeta | undefined {
+    if (!raw.startsWith("http")) {
+      const path = raw.replace(/[#!]\d+$/, "");
+      if (path && this.docs.file(path)) return this.anchorRef(raw);
+    }
+    const ref = issueRef(raw, this.settings.issues);
+    return ref && { kind: "ticket", key: ref.key, label: raw, ...(ref.bare ? { bare: true } : {}) };
+  }
+
+  /** A Markdown link's target that is an issue on a known host: the link becomes a ticket reference. */
+  issueLink(href: string): RefMeta | undefined {
+    if (!this.settings.issues || !/^https?:\/\//.test(href)) return undefined;
+    const ref = issueRef(href, this.settings.issues);
+    return ref && { kind: "ticket", key: ref.key, label: href };
+  }
+
   /** A retired word mentioned as a word, in inline code. */
   retiredWord(code: string): RefMeta | undefined {
     const text = code.trim();
@@ -293,6 +371,7 @@ class Scanner {
   private toRef(m: RegExpExecArray): RefMeta | undefined {
     const g = m.groups ?? {};
     if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot, this.docs);
+    if (g.issueUrl || g.issue || g.bare) return this.issueRef(g.issueUrl ?? g.issue ?? g.bare);
     if (g.plain) return this.plainRef(g.plain);
     if (g.item) return this.itemRef(g.item);
     if (g.anchor) return this.anchorRef(g.anchor);
@@ -338,8 +417,15 @@ export function missingSelector(known: Known, missingTickets: Iterable<string> =
     parts.push(present.length ? `.ref-${kind}:not(${present.join(", ")})` : `.ref-${kind}`);
   }
   const tickets = keys(missingTickets);
-  if (tickets.length) parts.push(`.ref-ticket:is(${tickets.join(", ")})`);
+  // A bare #12 that does not exist was never meant as an issue: it is not an error.
+  if (tickets.length) parts.push(`.ref-ticket:not(.ref-bare):is(${tickets.join(", ")})`);
   return parts.join(",\n");
+}
+
+/** A CSS selector for bare #12 references the host has not confirmed: drawn as plain text. */
+export function unconfirmedSelector(confirmed: Iterable<string>): string {
+  const present = [...confirmed].map((k) => `[data-key="${k.replace(/["\\]/g, "\\$&")}"]`);
+  return present.length ? `.ref-bare:not(${present.join(", ")})` : ".ref-bare";
 }
 
 function escapeHtml(text: string): string {
@@ -354,11 +440,11 @@ function refHtml(ref: RefMeta, settings: MarkupSettings, inner?: string): string
 }
 
 function refOpen(ref: RefMeta, settings: MarkupSettings): string {
-  const attrs = [`class="ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}"`, `data-kind="${ref.kind}"`, `data-key="${escapeHtml(ref.key)}"`];
+  const classes = `ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}${ref.bare ? " ref-bare" : ""}`;
+  const attrs = [`class="${classes}"`, `data-kind="${ref.kind}"`, `data-key="${escapeHtml(ref.key)}"`];
   if (ref.line !== undefined) attrs.push(`data-line="${ref.line}"`);
-  if (ref.kind === "ticket" && settings.ticketUrl) {
-    attrs.push(`data-url="${escapeHtml(settings.ticketUrl.replace("{key}", encodeURIComponent(ref.key)))}"`);
-  }
+  const url = ref.kind === "ticket" ? ticketLink(ref.key, settings.ticketUrl) : undefined;
+  if (url) attrs.push(`data-url="${escapeHtml(url)}"`);
   attrs.push(`tabindex="0"`);
   return `<span ${attrs.join(" ")}>`;
 }
@@ -379,7 +465,8 @@ function refsRule(md: MarkdownIt) {
       let docLink = false;
       for (const token of block.children) {
         if (token.type === "link_open" && linkDepth === 0) {
-          const ref = scanner.linkRef(String(token.attrGet("href") ?? ""));
+          const href = String(token.attrGet("href") ?? "");
+          const ref = scanner.linkRef(href) ?? scanner.issueLink(href);
           if (ref) {
             const open = new state.Token("hitm_ref_open", "", 1);
             open.meta = ref as unknown as Record<string, unknown>;

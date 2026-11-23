@@ -34,7 +34,7 @@ const span = (p: OutlinePhase) => {
 function itemRow(i: OutlineItem): string {
   const at = { kind: i.kind, key: i.key, path: `${i.entryId}/${i.key}`, depth: 2, entry: i.entryId };
   if (i.kind === "ticket") {
-    return row(at, { ...ticketLook(tickets.get(i.key)), label: `<span class="key">${escapeHtml(i.key)}</span>` });
+    return row(at, { ...ticketLook(tickets.get(i.key)), label: `<span class="key">${escapeHtml(tickets.get(i.key)?.label ?? i.key)}</span>` });
   }
   const id = Number(i.key.slice(1));
   if (i.kind === "side") {

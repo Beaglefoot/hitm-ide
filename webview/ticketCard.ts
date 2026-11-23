@@ -1,5 +1,6 @@
 // A ticket's hover card, shared by the conversation panel and the ticket graph.
 
+import { isIssueKey } from "../src/core/issues.ts";
 import { statusClass } from "../src/core/tickets.ts";
 import type { TicketCard, TicketField } from "../src/core/types.ts";
 
@@ -38,11 +39,11 @@ export interface CardOptions {
 
 export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOptions): string {
   const badges = [
-    t?.type ? `<span class="badge">${escapeHtml(t.type.value)}</span>` : `<span class="badge">ticket</span>`,
+    t?.type ? `<span class="badge">${escapeHtml(t.type.value)}</span>` : `<span class="badge">${isIssueKey(key) ? "issue" : "ticket"}</span>`,
     t?.status ? `<span class="badge status-${statusClass(t.status.value)}">${escapeHtml(t.status.value)}</span>` : "",
     t?.missing ? `<span class="badge missing">not found</span>` : "",
   ].join("");
-  const parts = [`<div class="card-head"><span class="card-key">${escapeHtml(key)}</span>${badges}</div>`];
+  const parts = [`<div class="card-head"><span class="card-key">${escapeHtml(t?.label ?? key)}</span>${badges}</div>`];
   if (t?.title) parts.push(`<div class="card-title">${escapeHtml(t.title.value)}</div>`);
   if (t?.gist) parts.push(`<p>${escapeHtml(t.gist)}</p>`);
   if (t?.missing) parts.push(`<p class="muted">The tracker has no such ticket (checked ${when(t.fetched ?? "")}).</p>`);
@@ -52,7 +53,7 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
   if (t?.links.length) {
     const shown = t.links.slice(0, 8);
     parts.push(
-      `<ul class="card-links">${shown.map((l) => `<li><span class="muted">${escapeHtml(l.kind)}</span> ${escapeHtml(l.key)}</li>`).join("")}` +
+      `<ul class="card-links">${shown.map((l) => `<li><span class="muted">${escapeHtml(l.kind)}</span> ${escapeHtml(l.label ?? l.key)}</li>`).join("")}` +
         `${t.links.length > shown.length ? `<li class="muted">and ${t.links.length - shown.length} more</li>` : ""}</ul>`,
     );
   }
@@ -60,7 +61,9 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
   const buttons: string[] = [];
   if (!t?.fetching && !t?.missing) {
     const label = t?.fetched ? "Fetch again" : o.fetchLabel;
-    buttons.push(`<button type="button" data-action="fetch-ticket" data-key="${escapeHtml(key)}" title="Reads the tracker: ${escapeHtml(o.fetchCost)}">${label} · ${escapeHtml(o.fetchCost)}</button>`);
+    const cost = t?.fetchCost ?? o.fetchCost;
+    const what = t?.fetchCost ? "Reads it through gh or glab, then writes a gist" : "Reads the tracker";
+    buttons.push(`<button type="button" data-action="fetch-ticket" data-key="${escapeHtml(key)}" title="${what}: ${escapeHtml(cost)}">${label} · ${escapeHtml(cost)}</button>`);
   }
   if (o.graph === "show" && (o.linked ?? Boolean(t?.links.length))) buttons.push(`<button type="button" class="secondary" data-action="ticket-graph" data-key="${escapeHtml(key)}">Show graph</button>`);
   if (o.graph === "center") buttons.push(`<button type="button" class="secondary" data-action="center-ticket" data-key="${escapeHtml(key)}">Centre here</button>`);

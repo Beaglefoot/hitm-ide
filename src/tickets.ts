@@ -3,18 +3,35 @@
 // sidebar and the graph read them here and hear when they change.
 
 import * as vscode from "vscode";
+import { readIssue, readIssueContext } from "./core/issueFetch.ts";
+import { isIssueKey, shortKey, type IssueContext } from "./core/issues.ts";
 import { isListedPrefix } from "./core/markup.ts";
 import { formatTokens } from "./core/side.ts";
-import { fetchTicket, readToolResult, type FetchResult } from "./core/ticketFetch.ts";
-import { addCitation, applyFacts, emptyRecord, ticketCard, type Citation, type TicketRecord } from "./core/tickets.ts";
+import { fetchTicket, readToolResult, writeGist, type FetchResult } from "./core/ticketFetch.ts";
+import { addCitation, applyFacts, emptyRecord, ticketCard, ticketLink, type Citation, type TicketRecord } from "./core/tickets.ts";
 import { readRecords, watchRecords, writeRecord } from "./core/ticketStore.ts";
 import type { MarkupSettings, TicketCard } from "./core/types.ts";
 
 /** What a fetch read last time, measured; used for the cost hint until one runs here. */
 const FIRST_GUESS = 41_000;
 const TOKENS_KEY = "hitm.ticketFetchTokens";
+/** What a GitHub or GitLab issue's gist costs, until one is written here; the read itself is free. */
+const FIRST_GIST_GUESS = 1_500;
+const GIST_TOKENS_KEY = "hitm.issueGistTokens";
 /** Fetches at once; the rest wait. */
 const AT_ONCE = 2;
+
+const contexts = new Map<string, IssueContext>();
+
+/**
+ * The GitHub or GitLab repository a folder's origin points at, and the hosts that
+ * can be read; asked of git and glab once per folder.
+ */
+export function issueContextOf(cwd: string): IssueContext {
+  let ctx = contexts.get(cwd);
+  if (!ctx) contexts.set(cwd, (ctx = readIssueContext(cwd)));
+  return ctx;
+}
 
 type Log = (line: string) => void;
 
@@ -25,6 +42,8 @@ export class Tickets {
   private readonly fetching = new Set<string>();
   /** Keys whose automatic fetch failed in this window; Fetch still tries them. */
   private readonly failed = new Set<string>();
+  /** Bare #12s the host said do not exist: not issues, so never recorded. */
+  private readonly notIssues = new Set<string>();
   private readonly waiting: Array<() => void> = [];
   private running = 0;
   private stopWatching?: () => void;
@@ -67,7 +86,17 @@ export class Tickets {
   }
 
   cards(): TicketCard[] {
-    return [...this.records.values()].map((r) => ticketCard(r, this.fetching.has(r.key)));
+    const ctx = this.cwd ? issueContextOf(this.cwd) : undefined;
+    return [...this.records.values()].map((r) => {
+      const card = ticketCard(r, this.fetching.has(r.key));
+      if (!isIssueKey(r.key) && !r.links.some((l) => isIssueKey(l.key))) return card;
+      return {
+        ...card,
+        label: shortKey(r.key, ctx),
+        links: card.links.map((l) => ({ ...l, label: shortKey(l.key, ctx) })),
+        ...(isIssueKey(r.key) ? { fetchCost: this.gistCost() } : {}),
+      };
+    });
   }
 
   /** What one fetch costs, worded for a button: the last fetch's size. */
@@ -76,20 +105,57 @@ export class Tickets {
     return `${formatTokens(n)} tokens, mostly cached`;
   }
 
+  /** What a GitHub or GitLab fetch costs: only its gist uses tokens. */
+  private gistCost(): string {
+    const n = this.context?.globalState.get<number>(GIST_TOKENS_KEY) ?? FIRST_GIST_GUESS;
+    return `${formatTokens(n)} tokens for the gist`;
+  }
+
   /**
    * Records that a message cites a key. A key never fetched is fetched in the
    * background when its prefix is listed in hitm.ticketPrefixes and `fetch` allows it.
    */
   cite(key: string, citation: Citation, settings: MarkupSettings, fetch: boolean): void {
     if (!this.dir) return;
+    const r = this.addCitation(key, citation);
+    if (fetch && !r.fetched && !this.failed.has(key) && (isIssueKey(key) || isListedPrefix(key, settings))) void this.fetch(key, false);
+  }
+
+  /** True when a record says the issue exists: fetched and found, or learned from a neighbour. */
+  confirmed(key: string): boolean {
+    const r = this.records.get(key);
+    return Boolean(r && !r.missing && (r.fetched || r.title));
+  }
+
+  /**
+   * A bare #12: cited only once the host says the issue exists, since it may be a
+   * step or a colour. Until then nothing is recorded; when `fetch` is false
+   * (history read back) an unknown one is left alone.
+   */
+  citeBare(key: string, citation: Citation, fetch: boolean): void {
+    if (!this.dir || this.notIssues.has(key)) return;
+    if (this.confirmed(key)) {
+      const r = this.addCitation(key, citation);
+      if (fetch && !r.fetched && !this.failed.has(key)) void this.fetchIssue(key, false);
+      return;
+    }
+    if (!fetch || this.fetching.has(key) || this.failed.has(key)) return;
+    void this.fetchIssue(key, false, (found) => {
+      if (found) this.addCitation(key, citation);
+      else this.notIssues.add(key);
+    });
+  }
+
+  private addCitation(key: string, citation: Citation): TicketRecord {
     const r = this.records.get(key) ?? emptyRecord(key);
     this.records.set(key, r);
     if (addCitation(r, citation)) this.save([key]);
-    if (fetch && !r.fetched && !this.failed.has(key) && isListedPrefix(key, settings)) void this.fetch(key, false);
+    return r;
   }
 
   /** Fetches a ticket now, from Fetch in a card, the sidebar or the graph. */
   async fetch(key: string, byHand = true): Promise<void> {
+    if (isIssueKey(key)) return this.fetchIssue(key, byHand);
     if (!this.dir || this.fetching.has(key)) return;
     const dir = this.dir;
     this.fetching.add(key);
@@ -106,6 +172,56 @@ export class Tickets {
     } finally {
       this.fetching.delete(key);
       this.release();
+      this.emitter.fire();
+    }
+  }
+
+  /**
+   * Reads a GitHub or GitLab issue through gh or glab, then has the summary model
+   * write its gist. A bare #12 not yet confirmed is recorded only when `found` says
+   * so: `onRead` hears whether it exists before anything is written.
+   */
+  private async fetchIssue(key: string, byHand: boolean, onRead?: (found: boolean) => void): Promise<void> {
+    if (!this.dir || this.fetching.has(key)) return;
+    const dir = this.dir;
+    const cwd = this.cwd;
+    this.fetching.add(key);
+    this.emitter.fire();
+    try {
+      await this.slot();
+      let read;
+      try {
+        read = await readIssue(key, issueContextOf(cwd), cwd);
+      } finally {
+        this.release();
+      }
+      if (this.dir !== dir) return;
+      if (onRead && !read.facts.found) return onRead(false);
+      const changed = applyFacts(this.records, key, read.facts, new Date().toISOString(), "fetch");
+      this.save(changed);
+      onRead?.(true);
+      this.failed.delete(key);
+      this.log(`read ${key}: ${read.facts.found ? (read.facts.links?.length ?? 0) + " links" : "not found"}`);
+      if (!read.facts.found) return;
+      await this.slot();
+      try {
+        const { gist, tokens } = await writeGist(key, read.facts, read.body, this.options(key));
+        const r = this.records.get(key);
+        if (this.dir !== dir || !r) return;
+        r.gist = gist.replace(/\s+/g, " ").trim();
+        this.save([key]);
+        void this.context?.globalState.update(GIST_TOKENS_KEY, tokens);
+      } catch (err) {
+        this.log(`could not write the gist of ${key}: ${(err as Error).message}`);
+      } finally {
+        this.release();
+      }
+    } catch (err) {
+      this.failed.add(key);
+      this.log(`could not read ${key}: ${(err as Error).message}`);
+      if (byHand) void vscode.window.showErrorMessage(`Could not read ${key}: ${(err as Error).message}`);
+    } finally {
+      this.fetching.delete(key);
       this.emitter.fire();
     }
   }
@@ -141,7 +257,7 @@ export class Tickets {
     return {
       cwd: this.cwd,
       model: c.get<string>("summaryModel") || undefined,
-      url: ticketUrl ? ticketUrl.replace("{key}", encodeURIComponent(key)) : this.records.get(key)?.url,
+      url: ticketLink(key, ticketUrl, this.records.get(key)?.url),
     };
   }
 
