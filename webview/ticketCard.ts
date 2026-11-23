@@ -72,7 +72,8 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
   } else if (t?.listing) parts.push(`<p class="muted">Listing children…</p>`);
   if (t?.cited) parts.push(`<p class="muted">Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.</p>`);
   const buttons: string[] = [];
-  if (!t?.fetching && !t?.missing) {
+  // A ticket marked not found can be fetched again: the tracker may have been unreachable, or the key made since.
+  if (!t?.fetching) {
     const label = t?.fetched ? "Fetch again" : o.fetchLabel;
     const cost = t?.fetchCost ?? o.fetchCost;
     const what = t?.fetchCost ? "Reads it through gh or glab, then writes a gist" : "Reads the tracker";

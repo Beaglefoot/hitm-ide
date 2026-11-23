@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findTickets } from "../src/core/markup.ts";
-import { readsOnly } from "../src/core/ticketFetch.ts";
+import { readsOnly, trackerAnswers } from "../src/core/ticketFetch.ts";
 import { readRecords, writeRecord } from "../src/core/ticketStore.ts";
 import {
   addCitation, applyChildren, applyFacts, canListChildren, emptyRecord, formatRecord, neighbours, parseRecord, quoteAround,
@@ -217,4 +217,13 @@ test("the graph folds an epic's children past eight into one box until it is exp
   assert.ok(Object.values(fromChild.nodes).includes("PLT-15"));
   assert.deepEqual(Object.values(fromChild.folds), ["PLT-9"]);
   assert.equal(neighbours(records, "PLT-9").length, 12);
+});
+
+test("a lookup reached the tracker only when one of its MCP calls came back without an error", () => {
+  const call = (id: string, name: string) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name }] } });
+  const result = (id: string, is_error = false) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error }] } });
+  // ToolSearch found nothing: the server was still connecting.
+  assert.equal(trackerAnswers([call("a", "ToolSearch"), result("a")]), 0);
+  assert.equal(trackerAnswers([call("b", "mcp__atlassian__getJiraIssue"), result("b", true)]), 0);
+  assert.equal(trackerAnswers([call("a", "ToolSearch"), result("a"), call("b", "mcp__atlassian__getJiraIssue"), result("b")]), 1);
 });

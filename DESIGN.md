@@ -724,6 +724,9 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
 - A ticket the tracker said does not exist is marked as an error: its references in
   the conversation take the error colour with a wavy underline, its card a
   **not found** badge, and its sidebar row an error-coloured dot and description.
+  Only the tracker's own answer counts: a lookup in which no tracker tool answered (its
+  MCP server did not connect, or no tool was found) is a failed fetch, not a missing
+  ticket. A not-found card keeps **Fetch again**, so a ticket made since can be read.
 - **Show graph** opens a Mermaid flowchart of the ticket's links two hops out, drawn
   from the records alone: opening it fetches nothing. Colour is a rough status
   category (to do, in progress, done); a dashed box is a stub. Clicking a box shows its

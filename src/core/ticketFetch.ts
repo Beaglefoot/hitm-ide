@@ -67,23 +67,59 @@ export function readsOnly(name: string): boolean {
 const onlyReads: CanUseTool = async (name, input) =>
   readsOnly(name) ? { behavior: "allow", updatedInput: input } : { behavior: "deny", message: "Ticket lookups only read." };
 
-async function ask(prompt: string, options: Options, schema: Record<string, unknown>): Promise<{ output: unknown; tokens: number }> {
+type Block = { type?: string; id?: string; name?: string; tool_use_id?: string; is_error?: boolean };
+
+/**
+ * How many of a lookup's MCP tool calls came back without an error. None means the
+ * tracker was never reached: its server did not connect, or no tool was found, so a
+ * "not found" from the model says nothing about the ticket.
+ */
+export function trackerAnswers(messages: Array<{ type: string; message?: { content?: unknown } }>): number {
+  const calls = new Set<string>();
+  let answered = 0;
+  for (const m of messages) {
+    const content = m.message?.content;
+    if (!Array.isArray(content)) continue;
+    for (const b of content as Block[]) {
+      if (m.type === "assistant" && b.type === "tool_use" && b.id && b.name?.startsWith("mcp__")) calls.add(b.id);
+      if (m.type === "user" && b.type === "tool_result" && b.tool_use_id && calls.has(b.tool_use_id) && !b.is_error) answered++;
+    }
+  }
+  return answered;
+}
+
+const UNREACHED =
+  "the tracker's tools could not be reached (is its MCP server connected? /mcp in Claude Code shows it)";
+
+async function ask(
+  prompt: string,
+  options: Options,
+  schema: Record<string, unknown>,
+): Promise<{ output: unknown; tokens: number; answers: number }> {
   const { query } = await loadSdk();
   const q = query({ prompt, options: { ...options, persistSession: false, outputFormat: { type: "json_schema", schema } } });
+  const seen: Array<{ type: string; message?: { content?: unknown } }> = [];
   for await (const m of q) {
+    if (m.type === "assistant" || m.type === "user") seen.push(m as (typeof seen)[number]);
     if (m.type !== "result") continue;
     if (m.subtype !== "success") throw new Error(m.subtype);
     const u = m.usage as unknown as Record<string, number | undefined>;
     const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
-    return { output: m.structured_output, tokens };
+    return { output: m.structured_output, tokens, answers: trackerAnswers(seen) };
   }
   throw new Error("the lookup ended without an answer");
 }
 
-async function run(prompt: string, options: Options): Promise<FetchResult> {
-  const { output, tokens } = await ask(prompt, options, FACTS_SCHEMA);
+/** The tracker's tools, found while its server may still be connecting. */
+const FIND_TOOLS =
+  "Find the tracker's tools with ToolSearch; if it says a server is still connecting, search again.";
+
+/** `searched`: the lookup had to reach the tracker itself, so a not-found without its answer is a failure. */
+async function run(prompt: string, options: Options, searched: boolean): Promise<FetchResult> {
+  const { output, tokens, answers } = await ask(prompt, options, FACTS_SCHEMA);
   const facts = output as TicketFacts | undefined;
   if (!facts || typeof facts.found !== "boolean") throw new Error("the lookup gave no answer");
+  if (searched && !facts.found && !answers) throw new Error(UNREACHED);
   return { facts, tokens };
 }
 
@@ -125,15 +161,15 @@ export function fetchTicket(key: string, o: FetchOptions): Promise<FetchResult> 
     cwd: o.cwd,
     ...(o.model ? { model: o.model } : {}),
     systemPrompt:
-      `You look up one ticket in the user's issue tracker. Find the tracker's tools with ToolSearch, ` +
-      `then read the ticket. Only read: never create, edit, comment or transition.\n${site}\n${REPORT}`,
+      `You look up one ticket in the user's issue tracker. ${FIND_TOOLS} ` +
+      `Then read the ticket. Only read: never create, edit, comment or transition.\n${site}\n${REPORT}`,
     tools: ["ToolSearch"],
     // The user's settings give the tracker's MCP servers; their hooks would run in here too.
     settings: { disableAllHooks: true },
     permissionMode: "default",
     canUseTool: onlyReads,
     maxTurns: 8,
-  });
+  }, true);
 }
 
 /** Reads what a tracker tool returned in the conversation, so no second lookup is needed. */
@@ -146,7 +182,7 @@ export function readToolResult(key: string, tool: string, result: string, o: Fet
     tools: [],
     settingSources: [],
     maxTurns: 2,
-  });
+  }, false);
 }
 
 const CHILDREN_SCHEMA = {
@@ -180,14 +216,14 @@ export interface ChildrenResult {
 /** Lists an epic's children in the tracker: a search, since the epic's own read leaves them out. */
 export async function listChildren(key: string, o: FetchOptions): Promise<ChildrenResult> {
   const site = o.url ? `The epic's page is ${o.url}, which names the tracker's site.\n` : "";
-  const { output, tokens } = await ask(
+  const { output, tokens, answers } = await ask(
     `List the child issues of epic ${key}.`,
     {
       cwd: o.cwd,
       ...(o.model ? { model: o.model } : {}),
       systemPrompt:
-        `You list the child issues of one epic in the user's issue tracker. Find the tracker's tools with ToolSearch, ` +
-        `then search for the issues whose parent is the epic (in Jira, JQL \`parent = KEY\`; on an older Jira, ` +
+        `You list the child issues of one epic in the user's issue tracker. ${FIND_TOOLS} ` +
+        `Then search for the issues whose parent is the epic (in Jira, JQL \`parent = KEY\`; on an older Jira, ` +
         `\`"Epic Link" = KEY\`), at most ${MAX_CHILDREN}, asking only for key, summary, status and issue type. ` +
         `Only read: never create, edit, comment or transition.\n${site}\n` +
         `Report each child's key, title, status and type as the tracker gives them, and the search's total when it gives one. ` +
@@ -202,6 +238,8 @@ export async function listChildren(key: string, o: FetchOptions): Promise<Childr
   );
   const out = output as { found?: unknown; children?: unknown; total?: unknown } | undefined;
   if (!out || typeof out.found !== "boolean" || !Array.isArray(out.children)) throw new Error("the lookup gave no answer");
+  // Without one answer from the tracker, neither "no such epic" nor "no children" is known.
+  if (!answers) throw new Error(UNREACHED);
   return {
     found: out.found,
     facts: { children: out.children as ChildrenFacts["children"], ...(typeof out.total === "number" ? { total: out.total } : {}) },
