@@ -1,9 +1,10 @@
 // The outline page: the open conversation's phases of work, the user's messages in
-// each, and the decisions, terms and tickets each message's turn brought in. Rows
+// each, and the decisions, terms, tickets and side discussions each message's turn
+// brought in. Rows
 // show the same cards as the conversation; clicking one scrolls the panel to it.
 
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlineMessage, type OutlinePhase, type TicketCard, type ToOutline } from "../src/core/types.ts";
-import { escapeHtml, plain } from "./cards.ts";
+import { escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook } from "./rows.ts";
 
@@ -36,6 +37,10 @@ function itemRow(i: OutlineItem): string {
     return row(at, { ...ticketLook(tickets.get(i.key)), label: `<span class="key">${escapeHtml(i.key)}</span>` });
   }
   const id = Number(i.key.slice(1));
+  if (i.kind === "side") {
+    const s = state?.sides.find((x) => x.id === id);
+    return row(at, { icon: s?.status === "merged" ? "dot-done" : "dot-open", label: `<span class="key">${i.key}:</span> ${escapeHtml(excerpt(s?.quote ?? "", 120))}` });
+  }
   if (i.kind === "decision") {
     const d = state?.snapshot.decisions.find((x) => x.id === id);
     return row(at, { icon: d?.status === "decided" ? "dot-done" : "dot-open", label: `<span class="key">${i.key}:</span> ${plain(d?.text ?? "")}` });
@@ -98,7 +103,14 @@ const rowOf = (node: EventTarget | null) => (node as HTMLElement | null)?.closes
 const hover = new Hover({
   card,
   target: rowOf,
-  content: (el) => (state ? rowCard(el, { ...state, tickets }) : ""),
+  content(el) {
+    if (!state) return "";
+    if (el.dataset.kind === "side") {
+      const s = state.sides.find((x) => `S${x.id}` === el.dataset.key);
+      return s ? sideCard(s, { click: "Click to scroll to the passage.", button: "open" }) : "";
+    }
+    return rowCard(el, { ...state, tickets });
+  },
   decision: (id) => state?.snapshot.decisions.find((d) => d.id === id),
   post: (m) => vscode.postMessage(m),
 });
@@ -116,7 +128,10 @@ function fold(el: HTMLElement, shut?: boolean): void {
 function activate(el: HTMLElement): void {
   if (hover.pinned) hover.close();
   if (el.dataset.kind === "phase") fold(el);
-  else if (el.dataset.entry) vscode.postMessage({ type: "revealEntry", entryId: el.dataset.entry });
+  else if (el.dataset.entry) {
+    const side = el.dataset.kind === "side" ? Number(el.dataset.key!.slice(1)) : undefined;
+    vscode.postMessage({ type: "revealEntry", entryId: el.dataset.entry, ...(side ? { side } : {}) });
+  }
 }
 
 lists.addEventListener("click", (e) => {

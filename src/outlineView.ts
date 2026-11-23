@@ -16,7 +16,7 @@ import { listPageHtml } from "./webviewHtml.ts";
 export const OUTLINE_VIEW = "hitm.outline";
 
 function phasesOf(panel: Listed): OutlinePhase[] {
-  return outline(panel.history, panel.snapshot, settings());
+  return outline(panel.history, panel.snapshot, settings(), panel.sides);
 }
 
 class OutlineView implements vscode.WebviewViewProvider {
@@ -46,6 +46,7 @@ class OutlineView implements vscode.WebviewViewProvider {
       unlabelled: panel instanceof ConversationPanel ? "Not labelled yet" : "Not labelled",
       phases: panel ? phasesOf(panel) : [],
       snapshot: panel?.snapshot ?? { sessionId: "", project: "", terms: [], decisions: [] },
+      sides: panel?.sides ?? [],
       tickets: tickets.cards(),
       fetchCost: tickets.fetchCost(),
       ticketUrl: settings().ticketUrl,
@@ -59,7 +60,10 @@ class OutlineView implements vscode.WebviewViewProvider {
       case "ready":
         return this.post();
       case "revealEntry":
-        panel?.revealEntry(m.entryId);
+        panel?.revealEntry(m.entryId, m.side);
+        return;
+      case "openSide":
+        panel?.openSide(m.id);
         return;
       case "send":
         // What a card sends: `/dec N …` or `/terms N …`, run against the conversation's ledger.
@@ -80,18 +84,20 @@ class OutlineView implements vscode.WebviewViewProvider {
 
 interface Pick extends vscode.QuickPickItem {
   entryId?: string;
+  side?: number;
 }
 
-/** What an item's quick pick row says after its key: the question, the term, the ticket's title. */
+/** What an item's quick pick row says after its key: the question, the term, the ticket's title, the passage. */
 function itemText(panel: Listed, i: OutlineItem): string | undefined {
   const id = Number(i.key.slice(1));
+  if (i.kind === "side") return panel.sides.find((s) => s.id === id)?.quote.replace(/\s+/g, " ");
   if (i.kind === "decision") return panel.snapshot.decisions.find((d) => d.id === id)?.text;
   if (i.kind === "ticket") return tickets.get(i.key)?.title?.value;
   const t = panel.snapshot.terms.find((x) => x.id === id);
   return t?.status === "settled" ? t.term : t?.rec || t?.idea;
 }
 
-const ICONS = { decision: "$(question)", term: "$(symbol-key)", ticket: "$(issues)" };
+const ICONS = { decision: "$(question)", term: "$(symbol-key)", ticket: "$(issues)", side: "$(comment-discussion)" };
 
 /** The outline as a quick pick: phases as separators, messages and what they brought in as items. */
 async function goToOutline(): Promise<void> {
@@ -102,11 +108,14 @@ async function goToOutline(): Promise<void> {
     items.push({ label: phaseTitle(p.phase), kind: vscode.QuickPickItemKind.Separator });
     for (const m of p.messages) {
       items.push({ label: `$(comment) M${m.n}`, description: m.text, entryId: m.entryId });
-      for (const i of m.items) items.push({ label: `${ICONS[i.kind]} ${i.key}`, description: itemText(panel, i), entryId: i.entryId });
+      for (const i of m.items) {
+        const side = i.kind === "side" ? Number(i.key.slice(1)) : undefined;
+        items.push({ label: `${ICONS[i.kind]} ${i.key}`, description: itemText(panel, i), entryId: i.entryId, ...(side ? { side } : {}) });
+      }
     }
   }
-  const picked = await vscode.window.showQuickPick(items, { title: "Conversation outline", matchOnDescription: true, placeHolder: "Go to a message, decision, term or ticket" });
-  if (picked?.entryId) panel.revealEntry(picked.entryId);
+  const picked = await vscode.window.showQuickPick(items, { title: "Conversation outline", matchOnDescription: true, placeHolder: "Go to a message, decision, term, ticket or side discussion" });
+  if (picked?.entryId) panel.revealEntry(picked.entryId, picked.side);
 }
 
 export function registerOutline(context: vscode.ExtensionContext): void {

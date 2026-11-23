@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionRows, settleChoices, termRows, ticketRows, unmentionedTickets, whereRaised } from "../src/core/lists.ts";
+import { decisionRows, settleChoices, sideRows, termRows, ticketRows, unmentionedTickets, whereRaised } from "../src/core/lists.ts";
 import { emptyRecord, type TicketRecord } from "../src/core/tickets.ts";
 import type { Decision, Entry, Snapshot, TermEntry } from "../src/core/types.ts";
 
@@ -18,6 +18,13 @@ test("terms: open proposals and settled terms, dismissed ones left out", () => {
   const rows = termRows(snap([], [t(2, "settled", "hover card", ["hover card", "pop-up"]), t(1, "open", "", ["a", "b"], "a"), t(3, "dismissed", "", ["x"]), t(4, "settled", "diagram", ["diagram"])]));
   assert.deepEqual(rows.open.map((x) => x.id), [1]);
   assert.deepEqual(rows.settled.map((x) => x.term), ["diagram", "hover card"]);
+});
+
+test("side discussions oldest first, open apart from merged", () => {
+  const side = (id: number, status: "open" | "merged") => ({ id, anchorId: "e", quote: "q", mode: "fork" as const, status, messages: 1 });
+  const rows = sideRows([side(3, "open"), side(1, "merged"), side(2, "open"), side(4, "merged")]);
+  assert.deepEqual(rows.open.map((s) => s.id), [2, 3]);
+  assert.deepEqual(rows.merged.map((s) => s.id), [1, 4]);
 });
 
 test("settling offers the recommendation first, each word once, no patterns", () => {

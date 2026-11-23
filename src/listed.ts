@@ -3,7 +3,7 @@
 // it; closing that panel falls back to the main conversation.
 
 import * as vscode from "vscode";
-import type { Entry, Snapshot } from "./core/types.ts";
+import type { Entry, SideInfo, Snapshot } from "./core/types.ts";
 
 /** What the sidebar reads from a conversation, and what its rows and cards do there. */
 export interface Listed {
@@ -11,11 +11,14 @@ export interface Listed {
   readonly history: Entry[];
   /** The conversation's session and its side discussions' sessions: whose citations make the ticket list. */
   readonly sessions: Set<string>;
+  /** Its side discussions, without their entries. */
+  readonly sides: SideInfo[];
   /** The line above the lists naming the conversation. */
   readonly listTitle: string;
   /** Runs what a card sends, `/dec N …` or `/terms N …`, against this conversation's ledger. */
   run(text: string): Promise<void>;
-  revealEntry(entryId: string): void;
+  /** Scrolls to an entry; with side, to that side discussion's passage in it. */
+  revealEntry(entryId: string, side?: number): void;
   reveal(): void;
   openSide(id: number): void;
 }

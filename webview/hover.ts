@@ -188,6 +188,9 @@ export class Hover {
     } else if (action === "open-file") {
       this.close();
       this.page.post({ type: "openFile", path: button.dataset.path ?? "", line: Number(button.dataset.line) || undefined });
+    } else if (action === "open-side") {
+      this.close();
+      this.page.post({ type: "openSide", id: Number(button.dataset.id) });
     } else if (action === "open-ticket") {
       this.page.post({ type: "openUrl", url: button.dataset.url ?? "" });
     } else if (action === "agree") {

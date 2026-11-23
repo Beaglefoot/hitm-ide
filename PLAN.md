@@ -51,7 +51,7 @@ never reused, even when its item is dropped.
 - [x] P21: Cost hints in tokens on Discuss, Bring back and Merge
 - [x] P22: `[[S1]]` references with hover cards; a marker in the main discussion
 - [x] P23: Skills that start with a shell step work in side discussions: the panel runs the step (personal and project skills)
-- [ ] P71: Side discussions in the sidebar (a section, `[[S1]]` cards, click opens it) and in the outline (under the message where each started)
+- [x] P71: Side discussions in the sidebar (a section, `[[S1]]` cards, click opens it) and in the outline (under the message where each started; click scrolls to the passage) ([sidebar](DESIGN.md#conversation-panel), [outline](DESIGN.md#outline))
 
 ## [Terms](DESIGN.md#terms)
 

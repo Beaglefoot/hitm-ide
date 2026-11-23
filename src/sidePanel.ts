@@ -147,7 +147,7 @@ export class SidePanel {
       settings: settings(),
       busy: this.busy,
       activity: this.activity,
-      sides: this.main.sideList,
+      sides: this.main.sides,
       attachments: [],
       costs: this.costs(),
       documents: documents.items,

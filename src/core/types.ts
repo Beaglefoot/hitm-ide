@@ -254,7 +254,8 @@ export type ToWebview =
   /** What is known about tickets, and what a fetch costs, worded ("~41k tokens"). */
   | { type: "tickets"; tickets: TicketCard[]; fetchCost: string }
   /** Scroll to an entry and flash it, such as where a decision was raised. */
-  | { type: "reveal"; entryId: string }
+  /** Scrolls to an entry and flashes it; with side, to that side discussion's passage in it. */
+  | { type: "reveal"; entryId: string; side?: number }
   /** Bring back is writing its summary. */
   | { type: "working"; label: string | null }
   /** The editor's colour theme for code fences; null leaves them plain. */
@@ -277,6 +278,7 @@ export type ToSidebar = {
   ticketKeys: string[];
   /** Keys linked from those but never cited in this conversation. */
   unmentionedKeys: string[];
+  sides: SideInfo[];
   tickets: TicketCard[];
   fetchCost: string;
   ticketUrl: string;
@@ -287,12 +289,16 @@ export type FromSidebar =
   | FromWebview
   | { type: "openConversation" }
   | { type: "revealDecision"; id: number }
-  | { type: "revealTicket"; key: string };
+  | { type: "revealTicket"; key: string }
+  | { type: "revealSide"; id: number };
 
-/** Something a message's turn brought in: a decision raised, a term proposed, a ticket first cited. */
+/**
+ * Something a message's turn brought in: a decision raised, a term proposed, a ticket
+ * first cited, a side discussion started on a passage of it.
+ */
 export interface OutlineItem {
-  kind: "decision" | "term" | "ticket";
-  /** D3, T7 or PLT-123. */
+  kind: "decision" | "term" | "ticket" | "side";
+  /** D3, T7, PLT-123 or S2. */
   key: string;
   /** Where it came up. */
   entryId: string;
@@ -320,13 +326,14 @@ export type ToOutline = {
   unlabelled: string;
   phases: OutlinePhase[];
   snapshot: Snapshot;
+  sides: SideInfo[];
   tickets: TicketCard[];
   fetchCost: string;
   ticketUrl: string;
 };
 
 /** From the outline page: what its cards send, and scrolling the panel to where a row came up. */
-export type FromOutline = FromWebview | { type: "revealEntry"; entryId: string };
+export type FromOutline = FromWebview | { type: "revealEntry"; entryId: string; side?: number };
 
 /** To the ticket graph page. */
 export type ToGraph = { type: "graph"; center: string; tickets: TicketCard[]; fetchCost: string; ticketUrl: string };

@@ -1,8 +1,9 @@
-// What hover cards say about terms, retired words, decisions and document
-// references, shared by the conversation panel and the sidebar. Tickets have their own, in ticketCard.ts.
+// What hover cards say about terms, retired words, decisions, side discussions and
+// document references, shared by the conversation panel, the sidebar and the
+// outline. Tickets have their own, in ticketCard.ts.
 
 import { settleChoices } from "../src/core/lists.ts";
-import type { Decision, DocItem, TermEntry } from "../src/core/types.ts";
+import type { Decision, DocItem, SideInfo, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
 
 export { escapeHtml };
@@ -48,6 +49,26 @@ export function termCard(t: TermEntry): string {
     `<p>${plain(t.idea)}</p>` +
     (retired.length && !open ? `<p class="muted">Retired: ${retired.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>` : "") +
     (open ? settleControls(t) : "")
+  );
+}
+
+/**
+ * A side discussion. Over its passage the quote is left out, since it would say
+ * nothing. click says what clicking the reference or row does; the button does the
+ * other thing: Go to scrolls to the passage, Open opens the side discussion.
+ */
+export function sideCard(s: SideInfo, o: { onPassage?: boolean; click: string; button?: "goto" | "open" }): string {
+  const button =
+    o.button === "goto"
+      ? `<button type="button" class="secondary" data-action="goto-side" data-id="${s.id}">Go to</button>`
+      : o.button === "open"
+        ? `<button type="button" class="secondary" data-action="open-side" data-id="${s.id}">Open</button>`
+        : "";
+  return (
+    `<div class="card-head"><span class="card-key">S${s.id}</span><span class="badge ${s.status === "merged" ? "decided" : "open"}">${s.status}</span><span class="badge">${s.mode}</span></div>` +
+    `<p>${o.onPassage ? "A side discussion about this passage." : `«${escapeHtml(excerpt(s.quote, 200))}»`}</p>` +
+    `<p class="muted">${s.messages} messages. ${escapeHtml(o.click)}</p>` +
+    (button ? `<div class="card-actions">${button}</div>` : "")
   );
 }
 

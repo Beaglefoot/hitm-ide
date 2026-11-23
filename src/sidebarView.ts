@@ -1,5 +1,5 @@
 // The HITM sidebar: one webview showing a conversation's decisions, the project's
-// terms and the tickets the conversation cites. It lists the conversation whose
+// terms, the tickets the conversation cites and its side discussions. It lists the conversation whose
 // panel was last active: the main one, or a session open read-only. Its hover cards
 // are the conversation's own; answers and settled terms run through that panel, so
 // in the main conversation they show as if typed there.
@@ -43,6 +43,7 @@ class SidebarView implements vscode.WebviewViewProvider {
       snapshot: panel?.snapshot ?? { sessionId: "", project: "", terms: [], decisions: [] },
       ticketKeys: cited,
       unmentionedKeys: unmentionedTickets(tickets.all(), cited),
+      sides: panel?.sides ?? [],
       tickets: tickets.cards(),
       fetchCost: tickets.fetchCost(),
       ticketUrl: settings().ticketUrl,
@@ -62,6 +63,14 @@ class SidebarView implements vscode.WebviewViewProvider {
         // What a card sends: `/dec N …`, run against the listed conversation's ledger.
         if (panel) await panel.run(m.text);
         return;
+      case "openSide":
+        panel?.openSide(m.id);
+        return;
+      case "revealSide": {
+        const s = panel?.sides.find((x) => x.id === m.id);
+        if (panel && s) panel.revealEntry(s.anchorId, s.id);
+        return;
+      }
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;

@@ -16,7 +16,7 @@ import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlig
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
-import { decisionCard, documentCard, escapeHtml, excerpt, missingDocumentCard, retiredCard, termCard } from "./cards.ts";
+import { decisionCard, documentCard, escapeHtml, excerpt, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -748,13 +748,7 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "side") {
     const s = sides.find((x) => `S${x.id}` === key) ?? (thisSide() && `S${thisSide()!.id}` === key ? thisSide() : undefined);
     if (!s) return `<p>${escapeHtml(key)} is not a side discussion in this session.</p>`;
-    // Over the passage itself, quoting it again would say nothing.
-    const onPassage = el.matches("mark.side-anchor");
-    return (
-      `<div class="card-head"><span class="card-key">${key}</span><span class="badge ${s.status === "merged" ? "decided" : "open"}">${s.status}</span><span class="badge">${s.mode}</span></div>` +
-      `<p>${onPassage ? "A side discussion about this passage." : `«${escapeHtml(excerpt(s.quote, 200))}»`}</p>` +
-      `<p class="muted">${s.messages} messages. Click to open it.</p>`
-    );
+    return sideCard(s, { onPassage: el.matches("mark.side-anchor"), click: "Click to open it." });
   }
   if (kind === "ticket") {
     const t = tickets.get(key);
@@ -822,10 +816,10 @@ function scrollToMessage(n: number): void {
   if (target) flashEntry(target);
 }
 
-/** Scrolls an entry into view and flashes it. */
-function flashEntry(target: HTMLElement): void {
+/** Scrolls an entry into view, or a place in it such as a passage, and flashes the entry. */
+function flashEntry(target: HTMLElement, at: HTMLElement = target): void {
   hover.close();
-  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  at.scrollIntoView({ block: "center", behavior: "smooth" });
   target.classList.remove("flash");
   void target.offsetWidth; // restart the animation when the same message is cited twice
   target.classList.add("flash");
@@ -1282,7 +1276,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       break;
     case "reveal": {
       const target = Array.from(log.querySelectorAll<HTMLElement>("article.entry")).find((el) => el.dataset.id === m.entryId);
-      if (target) flashEntry(target);
+      if (target) flashEntry(target, m.side ? target.querySelector<HTMLElement>(`mark.side-anchor[data-side="${m.side}"]`) ?? undefined : undefined);
       break;
     }
     case "commands":

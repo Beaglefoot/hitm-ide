@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { labelPrompt, outline, parseLabels, turns, whereProposed } from "../src/core/outline.ts";
-import type { Decision, Entry, PhaseKind, Snapshot, TermEntry } from "../src/core/types.ts";
+import type { Decision, Entry, PhaseKind, SideInfo, Snapshot, TermEntry } from "../src/core/types.ts";
 
 let id = 0;
 const user = (n: number, text: string, phase?: PhaseKind): Entry => ({ id: `u${n}`, kind: "user", text, n, ...(phase ? { phase } : {}) });
@@ -53,6 +53,17 @@ test("items sit under the turn they came up in, in order", () => {
   assert.deepEqual(
     p.messages.map((m) => m.items.map((i) => `${i.key}@${i.entryId}`)),
     [[`D1@${r1.id}`, `PLT-7@${r1.id}`], [`T4@${propose.id}`, `PLT-9@${r2.id}`]],
+  );
+});
+
+test("a side discussion sits under the turn its passage was selected in, after what else came up there", () => {
+  const r1 = reply("[[D1]] is open");
+  const entries = [user(1, "start"), r1, user(2, "more")];
+  const side = (n: number, anchorId: string): SideInfo => ({ id: n, anchorId, quote: "q", mode: "fork", status: "open", messages: 0 });
+  const [p] = outline(entries, snap([d(1, "what?")]), settings, [side(2, "u2"), side(1, r1.id), side(3, "gone")]);
+  assert.deepEqual(
+    p.messages.map((m) => m.items.map((i) => i.key)),
+    [["D1", "S1"], ["S2"]],
   );
 });
 

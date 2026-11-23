@@ -217,10 +217,10 @@ export class ConversationPanel implements Listed {
     await this.command(text.trim());
   }
 
-  /** Shows the panel scrolled to an entry, flashing it. */
-  revealEntry(entryId: string): void {
+  /** Shows the panel scrolled to an entry, or a side discussion's passage in it, flashing it. */
+  revealEntry(entryId: string, side?: number): void {
     this.panel.reveal(undefined, false);
-    this.post({ type: "reveal", entryId });
+    this.post({ type: "reveal", entryId, ...(side ? { side } : {}) });
   }
 
   /** Brings the panel forward. */
@@ -477,15 +477,15 @@ export class ConversationPanel implements Listed {
     void this.panel.webview.postMessage(message);
   }
 
-  /** The session's side discussions, without their entries: what a side panel is sent. */
-  get sideList(): SideInfo[] {
+  /** The session's side discussions, without their entries: what a side panel and the lists are sent. */
+  get sides(): SideInfo[] {
     return (this.saved.sides ?? []).map((s) => sideInfo(s, false));
   }
 
   private postSides(): void {
     this.post({ type: "sides", sides: (this.saved.sides ?? []).map((s) => sideInfo(s)), view: { kind: "main" } });
     // Side panels too, so their [[S2]] is checked against the session's side discussions.
-    for (const p of this.sidePanels.values()) p.postSides(this.sideList);
+    for (const p of this.sidePanels.values()) p.postSides(this.sides);
   }
 
   private sendInit(): void {

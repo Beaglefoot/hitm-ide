@@ -48,7 +48,7 @@ red if they point at nothing; once sent, a folder's link shows it in the Explore
 
 ## Sidebar
 
-The HITM icon in the activity bar opens three lists for the open conversation.
+The HITM icon in the activity bar opens four lists for the open conversation.
 Resting the pointer on a row for a moment shows the same card as in the
 conversation, with the same buttons. Cards everywhere wait 300 ms, so moving the
 pointer across text or a list does not open them.
@@ -62,6 +62,8 @@ pointer across text or a list does not open them.
   first. **Unmentioned**: tickets linked from those, at any distance, that the
   conversation never cites. Open one (▸) for its links. Click opens it in the
   browser; its card has Fetch, Show graph, Go to (where it was cited) and Open.
+- **Side discussions**: Open, then Merged (folded), oldest first. Click one to open
+  it; its card has Go to, which scrolls the panel to the passage.
 
 Up and Down move between rows, Enter acts, Right and Left open and close a ticket.
 Answering and settling run `/dec N …` and `/terms N …` in the panel, as if typed.
@@ -72,8 +74,10 @@ While the conversation is the active tab, **Conversation Outline** shows in the
 Explorer, next to VS Code's own Outline, which has nothing to show for it. The
 conversation is grouped into phases of work (Designing, Building, Debugging, …),
 each spanning a run of your messages; under each message are the decisions raised,
-terms proposed and tickets first cited in its turn. Click a phase to fold it, and
-anything else to scroll the panel there; rows have the usual cards.
+terms proposed and tickets first cited in its turn, and the side discussions started
+on a passage of it. Click a phase to fold it, and anything else to scroll the panel
+there (a side discussion to its passage); rows have the usual cards, and a side
+discussion's card has Open.
 
 Cmd+Shift+O (Ctrl+Shift+O) in the conversation opens the same outline as a quick
 pick. When a turn finishes, the `hitm.summaryModel` model (Haiku by default) labels

@@ -12,7 +12,7 @@ import { sideInfo } from "./core/side.ts";
 import { copyLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
 import { transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
 import { FileResolver } from "./core/files.ts";
-import type { Entry, FromWebview, SessionHead, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Entry, FromWebview, SessionHead, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { Conversations } from "./conversations.ts";
 import { activated, closed, listedChanged, type Listed } from "./listed.ts";
 import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
@@ -155,7 +155,7 @@ class SessionView implements Listed {
   private stopWatching?: () => void;
   private ready = false;
   /** Where to scroll once the page has drawn the conversation. */
-  private pending?: string;
+  private pending?: ToWebview;
   private disposed = false;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -196,6 +196,10 @@ class SessionView implements Listed {
     return new Set([this.loaded.head.id, ...(this.loaded.saved.sides ?? []).map((s) => s.sessionId)]);
   }
 
+  get sides(): SideInfo[] {
+    return (this.loaded.saved.sides ?? []).map((s) => sideInfo(s, false));
+  }
+
   get listTitle(): string {
     return `Session ${short(this.loaded.head.id)}: ${this.loaded.head.title}`;
   }
@@ -204,21 +208,22 @@ class SessionView implements Listed {
     return this.answer(text.trim());
   }
 
-  revealEntry(entryId: string): void {
-    this.reveal(entryId);
+  revealEntry(entryId: string, side?: number): void {
+    this.reveal(entryId, side);
   }
 
   openSide(id: number): void {
     void vscode.window.showInformationMessage(`Continue this session to open S${id}: side discussions open from the main conversation.`);
   }
 
-  reveal(entryOrMessage?: string): void {
+  reveal(entryOrMessage?: string, side?: number): void {
     this.panel.reveal();
     if (!entryOrMessage) return;
     void target(this.cwd, this.loaded, entryOrMessage).then((entryId) => {
       if (!entryId) return;
-      if (this.ready) this.post({ type: "reveal", entryId });
-      else this.pending = entryId;
+      const message: ToWebview = { type: "reveal", entryId, ...(side ? { side } : {}) };
+      if (this.ready) this.post(message);
+      else this.pending = message;
     });
   }
 
@@ -268,7 +273,7 @@ class SessionView implements Listed {
     void this.postTheme();
     this.ready = true;
     if (this.pending) {
-      this.post({ type: "reveal", entryId: this.pending });
+      this.post(this.pending);
       this.pending = undefined;
     }
   }

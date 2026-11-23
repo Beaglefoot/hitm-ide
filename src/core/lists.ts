@@ -1,8 +1,9 @@
-// What the sidebar lists show: open decisions, terms, and the tickets this
-// conversation cites. Plain rows, free of VS Code, so tests run in Node.
+// What the sidebar lists show: open decisions, terms, the tickets this
+// conversation cites, and its side discussions. Plain rows, free of VS Code, so
+// tests run in Node.
 
 import { neighbours, type Citation, type TicketRecord } from "./tickets.ts";
-import type { Decision, Entry, Snapshot, TermEntry } from "./types.ts";
+import type { Decision, Entry, SideInfo, Snapshot, TermEntry } from "./types.ts";
 
 export interface DecisionRows {
   open: Decision[];
@@ -37,6 +38,17 @@ export function settleChoices(t: TermEntry): string[] {
     if (w && !w.includes("*") && !out.some((x) => x.toLowerCase() === w.toLowerCase())) out.push(w);
   }
   return out;
+}
+
+export interface SideRows {
+  open: SideInfo[];
+  merged: SideInfo[];
+}
+
+/** Side discussions oldest first, open ones apart from merged ones. */
+export function sideRows(sides: SideInfo[]): SideRows {
+  const byId = [...sides].sort((a, b) => a.id - b.id);
+  return { open: byId.filter((s) => s.status === "open"), merged: byId.filter((s) => s.status === "merged") };
 }
 
 export interface TicketRow {

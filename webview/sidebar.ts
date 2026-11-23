@@ -1,11 +1,11 @@
-// The sidebar page: the listed conversation's decisions, the project's terms and the
-// tickets the conversation cites, in folding sections. Hovering a row shows the same
+// The sidebar page: the listed conversation's decisions, the project's terms, the
+// tickets the conversation cites and its side discussions, in folding sections. Hovering a row shows the same
 // card as in the conversation, at once; its buttons work the same way.
 
-import { decisionRows, termRows } from "../src/core/lists.ts";
+import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
 import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
-import type { Decision, FromSidebar, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
-import { escapeHtml, plain } from "./cards.ts";
+import type { Decision, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
+import { escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
 
@@ -28,8 +28,8 @@ const card = document.getElementById("card")!;
 let state: ToSidebar | undefined;
 let tickets = new Map<string, TicketCard>();
 const saved = vscode.getState();
-/** Folded by default: the decided decisions and the settled terms. */
-const folded = new Set<string>(saved?.folded ?? ["decided", "settled"]);
+/** Folded by default: the decided decisions, the settled terms and the merged side discussions. */
+const folded = new Set<string>(saved?.folded ?? ["decided", "settled", "merged"]);
 const expanded = new Set<string>(saved?.expanded ?? []);
 const save = () => vscode.setState({ folded: [...folded], expanded: [...expanded] });
 
@@ -55,6 +55,16 @@ function termRow(t: TermEntry): string {
     {
       icon: open ? "dot-open" : "dot-done",
       label: escapeHtml(open ? t.rec || t.idea : t.term),
+    },
+  );
+}
+
+function sideRow(s: SideInfo): string {
+  return row(
+    { kind: "side", key: `S${s.id}`, path: `S${s.id}` },
+    {
+      icon: s.status === "open" ? "dot-open" : "dot-done",
+      label: `<span class="key">S${s.id}:</span> ${escapeHtml(excerpt(s.quote, 120))}`,
     },
   );
 }
@@ -113,6 +123,7 @@ function render(): void {
   const focusPath = (document.activeElement as HTMLElement | null)?.dataset?.path;
   const d = decisionRows(state.snapshot);
   const t = termRows(state.snapshot);
+  const s = sideRows(state.sides);
   lists.innerHTML =
     `<div class="list-title" title="${escapeHtml(state.title)}">${escapeHtml(state.title)}</div>` +
     section(
@@ -139,6 +150,12 @@ function render(): void {
           state.unmentionedKeys.map((k) => ticketRows(k, `~${k}`, 0, "", new Set(), false)).join(""),
         ),
       "No tickets cited yet. Keys like PLT-123 in the conversation show here.",
+    ) +
+    section(
+      "sides",
+      "Side discussions",
+      group("open-sides", "Open", s.open.length, s.open.map(sideRow).join("")) + group("merged", "Merged", s.merged.length, s.merged.map(sideRow).join("")),
+      "No side discussions yet. Select text in a reply and press Discuss.",
     );
   // Keep focus and an open card on the same row after the lists are redrawn.
   const find = (path?: string) => (path ? lists.querySelector<HTMLElement>(`.row[data-path="${CSS.escape(path)}"]`) ?? undefined : undefined);
@@ -154,7 +171,12 @@ function render(): void {
 // --- cards ------------------------------------------------------------------------
 
 function content(el: HTMLElement): string {
-  return state ? rowCard(el, { ...state, tickets }) : "";
+  if (!state) return "";
+  if (el.dataset.kind === "side") {
+    const s = state.sides.find((x) => `S${x.id}` === el.dataset.key);
+    return s ? sideCard(s, { click: "Click to open it.", button: "goto" }) : "";
+  }
+  return rowCard(el, { ...state, tickets });
 }
 
 const rowOf = (node: EventTarget | null) => (node as HTMLElement | null)?.closest?.<HTMLElement>(".row") ?? undefined;
@@ -166,9 +188,13 @@ const hover = new Hover({
   decision: (id) => state?.snapshot.decisions.find((d) => d.id === id),
   post: (m) => vscode.postMessage(m),
   action(action, button) {
-    if (action !== "goto-ticket") return;
-    hover.close();
-    vscode.postMessage({ type: "revealTicket", key: button.dataset.key ?? "" });
+    if (action === "goto-ticket") {
+      hover.close();
+      vscode.postMessage({ type: "revealTicket", key: button.dataset.key ?? "" });
+    } else if (action === "goto-side") {
+      hover.close();
+      vscode.postMessage({ type: "revealSide", id: Number(button.dataset.id) });
+    }
   },
 });
 hover.watch(lists, { focus: true, delay: HOVER_DELAY });
@@ -192,6 +218,7 @@ function activate(el: HTMLElement): void {
     return;
   }
   if (kind === "decision") vscode.postMessage({ type: "revealDecision", id: Number(key.slice(1)) });
+  else if (kind === "side") vscode.postMessage({ type: "openSide", id: Number(key.slice(1)) });
   else if (kind === "ticket") {
     const url = urlOf(key);
     if (url) vscode.postMessage({ type: "openUrl", url });

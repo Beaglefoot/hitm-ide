@@ -4,7 +4,7 @@
 
 import { whereRaised } from "./lists.ts";
 import { findTickets } from "./markup.ts";
-import { PHASES, type Entry, type MarkupSettings, type OutlineItem, type OutlinePhase, type PhaseKind, type Snapshot, type TermEntry } from "./types.ts";
+import { PHASES, type Entry, type MarkupSettings, type OutlineItem, type OutlinePhase, type PhaseKind, type SideInfo, type Snapshot, type TermEntry } from "./types.ts";
 
 /** A user message and everything after it up to the next one. */
 export interface Turn {
@@ -38,9 +38,10 @@ const firstLine = (text: string) => {
 
 /**
  * Turns grouped into phases. A turn not yet labelled joins the phase before it, so
- * the newest message does not jump about while Claude works.
+ * the newest message does not jump about while Claude works. A side discussion sits
+ * under the turn its passage was selected in.
  */
-export function outline(entries: Entry[], snapshot: Snapshot, settings: MarkupSettings): OutlinePhase[] {
+export function outline(entries: Entry[], snapshot: Snapshot, settings: MarkupSettings, sides: SideInfo[] = []): OutlinePhase[] {
   const all = turns(entries);
   const turnOf = new Map<string, number>();
   all.forEach((t, i) => t.entries.forEach((e) => turnOf.set(e.id, i)));
@@ -69,6 +70,7 @@ export function outline(entries: Entry[], snapshot: Snapshot, settings: MarkupSe
       add({ kind: "ticket", key, entryId: e.id });
     }
   }
+  for (const side of [...sides].sort((a, b) => a.id - b.id)) add({ kind: "side", key: `S${side.id}`, entryId: side.anchorId });
 
   const phases: OutlinePhase[] = [];
   all.forEach((t, i) => {
@@ -76,7 +78,7 @@ export function outline(entries: Entry[], snapshot: Snapshot, settings: MarkupSe
       n: t.message.n ?? 0,
       entryId: t.message.id,
       text: firstLine(t.message.text),
-      // In the order they came up; a stable sort keeps decisions before terms before tickets.
+      // In the order they came up; a stable sort keeps decisions, terms, tickets, side discussions in that order.
       items: items[i].sort((a, b) => (pos.get(a.entryId) ?? 0) - (pos.get(b.entryId) ?? 0)),
     };
     const last = phases[phases.length - 1];

@@ -155,7 +155,8 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - A decision is answered from its hover card as well as with `/dec N` (see
   **Decided** below).
 - The HITM activity bar container lists the open conversation's decisions, the
-  project's terms and the tickets the conversation cites (see **Decided** below).
+  project's terms, the tickets the conversation cites and its side discussions (see
+  **Decided** below).
 - Replies show a finished paragraph at a time (see **Decided** below).
 - An outline of the conversation in the Explorer (see [Outline](#outline)).
 - **Open session** opens an existing session, CLI ones included (see
@@ -199,7 +200,7 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - Each panel's spinner counts its own session: the main panel the main discussion,
   a side discussion panel that side discussion.
 - The sidebar is one webview filling HITM's activity bar container, with its own
-  folding sections: Decisions, Terms, Tickets. It lists the conversation whose panel
+  folding sections: Decisions, Terms, Tickets, Side discussions. It lists the conversation whose panel
   was last active: the main one, or a session open read-only, with that session's
   ledger and the tickets it cites; a side discussion's panel counts as the main
   conversation. Focus moving to an editor keeps the list; closing the listed panel
@@ -232,6 +233,11 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   browser. Rows have no buttons, in any list: the card has Fetch, Show graph and
   Open, and in the sidebar, for a mentioned ticket, Go to (where the conversation
   cites it).
+- Side discussions come last, after Tickets: an Open group, then Merged folded below,
+  oldest first, each row only its number and the start of its quote ("S2: …"), as
+  Decisions has. Clicking one opens it; its card has **Go to**, which scrolls the
+  panel to the passage, as a mentioned ticket's card has Go to. In a session open
+  read-only, opening one says to continue the session first.
 - The conversation panel, the sidebar and the ticket graph share the card code
   (`webview/cards.ts`, `webview/ticketCard.ts`, `webview/hover.ts`), so a card is the
   same wherever it shows.
@@ -423,11 +429,14 @@ what each of the user's messages brought in.
   kept history has, and a CLI session's turns read "Not labelled" until it is
   continued.
 - Under each message: the decisions raised, the terms proposed and the tickets cited
-  for the first time in the conversation, in that turn. In a session written without
+  for the first time in the conversation, in that turn, and the side discussions
+  started on a passage of that turn (the message or a reply to it). In a session written without
   the markup instructions, a decision is raised where a reply first cites it plainly
   (`D3`, `dec 3`). Their rows show the usual
   hover cards; clicking one scrolls the panel to where it came up, and clicking a
-  message scrolls to the message.
+  message scrolls to the message. A side discussion's row scrolls to its passage,
+  like every other row, and its card has **Open**. The Cmd+Shift+O quick pick lists
+  side discussions too, under their message, and picking one does the same.
 
 ## Side discussions
 
