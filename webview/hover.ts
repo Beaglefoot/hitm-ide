@@ -145,6 +145,25 @@ export class Hover {
     this.hide();
   }
 
+  /**
+   * Closes the card when the page scrolls, since it would stay put while its row moves
+   * away; a card waiting to show is dropped too. Scrolling inside the card, or a card
+   * being typed in, keeps it.
+   */
+  closeOnScroll(): void {
+    const card = this.page.card;
+    // Capture, since scroll does not bubble: any scrolling list on the page counts.
+    window.addEventListener(
+      "scroll",
+      (e) => {
+        if (card.contains(e.target as Node) || card.contains(document.activeElement)) return;
+        clearTimeout(this.pending);
+        if (!card.hidden || this.pinned) this.close();
+      },
+      true,
+    );
+  }
+
   /** Hides the card after a moment, so the pointer can cross the gap from a reference to it. */
   hideSoon(): void {
     clearTimeout(this.timer);

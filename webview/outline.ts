@@ -115,6 +115,7 @@ const hover = new Hover({
   post: (m) => vscode.postMessage(m),
 });
 hover.watch(lists, { focus: true, delay: HOVER_DELAY });
+hover.closeOnScroll();
 
 function fold(el: HTMLElement, shut?: boolean): void {
   const id = el.dataset.key!;

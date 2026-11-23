@@ -251,6 +251,8 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   Decisions has. Clicking one opens it; its card has **Go to**, which scrolls the
   panel to the passage, as a mentioned ticket's card has Go to. In a session open
   read-only, opening one says to continue the session first.
+- A hover card closes when the list under it scrolls, in the sidebar and the outline
+  as in the conversation panel, unless something is being typed in it.
 - The conversation panel, the sidebar and the ticket graph share the card code
   (`webview/cards.ts`, `webview/ticketCard.ts`, `webview/hover.ts`), so a card is the
   same wherever it shows.

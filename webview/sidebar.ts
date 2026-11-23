@@ -181,6 +181,7 @@ const hover = new Hover({
   },
 });
 hover.watch(lists, { focus: true, delay: HOVER_DELAY });
+hover.closeOnScroll();
 
 // --- actions ----------------------------------------------------------------------
 
