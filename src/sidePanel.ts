@@ -17,6 +17,8 @@ import { documents } from "./documents.ts";
 import { activated } from "./listed.ts";
 import { tickets } from "./tickets.ts";
 import { commandsFor } from "./completion.ts";
+import { startModel } from "./core/models.ts";
+import { ModelPick, modelSetting } from "./modelPick.ts";
 import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -37,6 +39,8 @@ export class SidePanel {
   private readonly side: Side;
   private readonly panel: vscode.WebviewPanel;
   private readonly session: ClaudeSession;
+  /** The top bar's model: this side discussion's own. */
+  private readonly modelPick: ModelPick;
   private busy = false;
   /** Set once the user closes the panel; the session may still report as it shuts down. */
   private disposed = false;
@@ -58,13 +62,22 @@ export class SidePanel {
     this.panel.onDidChangeViewState((e) => e.webviewPanel.active && activated(main), null, this.disposables);
     this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
-    const c = vscode.workspace.getConfiguration("hitm");
+    this.modelPick = new ModelPick({
+      cwd: main.cwd,
+      session: () => this.session,
+      picked: () => side.model,
+      setPicked: (value) => {
+        side.model = value;
+        main.sideChanged();
+      },
+      post: (message) => this.post(message),
+    });
     this.session = new ClaudeSession(
       {
         cwd: main.cwd,
         sessionId: side.sessionId,
         started: side.started,
-        model: c.get("model") || undefined,
+        model: startModel(side.model, modelSetting()),
         // Always ask, whatever the settings say: bypass mode would let edits through.
         permissionMode: "default",
         canUseTool: this.canUseTool,
@@ -105,6 +118,7 @@ export class SidePanel {
           main.sideChanged();
         },
         suggestion: (text) => this.post({ type: "suggestion", text }),
+        model: (id) => this.modelPick.reported(id),
         toolResult: (call) => main.noteToolResult(call.tool, call.input, call.text),
       },
     );
@@ -155,6 +169,7 @@ export class SidePanel {
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
     void this.postTheme();
     void commandsFor(this.main.cwd).then((commands) => this.post({ type: "commands", commands }));
+    void this.modelPick.post();
   }
 
   private async postTheme(): Promise<void> {
@@ -208,6 +223,9 @@ export class SidePanel {
       }
       case "interrupt":
         await this.session.interrupt();
+        return;
+      case "pickModel":
+        await this.modelPick.pick();
         return;
       case "stopTask":
         await this.session.stopTask(m.id);

@@ -14,6 +14,8 @@ export interface Side {
   /** True once the side session has a transcript to resume. */
   started: boolean;
   entries: Entry[];
+  /** The model picked for this side discussion from its top bar. */
+  model?: string;
 }
 
 export function sideInfo(side: Side, withEntries = side.status === "merged"): SideInfo {

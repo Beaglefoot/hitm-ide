@@ -2,7 +2,7 @@
 // the session stays open between messages, and each message the user sends is
 // one more input. Free of VS Code, so it can be driven from a plain Node script.
 
-import type { CanUseTool, Options, Query, SDKMessage, SDKUserMessage, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, ModelInfo, Options, Query, SDKMessage, SDKUserMessage, SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
 import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
@@ -47,6 +47,8 @@ export interface SessionEvents {
   session(sessionId: string): void;
   /** Claude Code's guess at what the user will type next, sent after a turn. */
   suggestion(text: string): void;
+  /** The model the session runs on, as its process reports when a turn starts. */
+  model?(id: string): void;
   /** An MCP tool Claude called returned, such as a tracker read. */
   toolResult?(call: ToolResult): void;
 }
@@ -106,17 +108,25 @@ export async function forkSession(sessionId: string, cwd: string, upTo?: string)
   return id;
 }
 
+/** What Claude Code offers in a folder before any message: the skills and commands, and the models. */
+export interface Offered {
+  commands: SlashCommand[];
+  models: ModelInfo[];
+}
+
 /**
- * The skills and commands Claude Code offers in a folder, for `/` in the composer.
- * Starts a process that is never sent a message, with hooks off and nothing saved,
- * so the list is there before the first message and costs no tokens.
+ * The skills and commands Claude Code offers in a folder, for `/` in the composer,
+ * and the models, for the top bar. Starts a process that is never sent a message,
+ * with hooks off and nothing saved, so both are there before the first message and
+ * cost no tokens.
  */
-export async function listCommands(cwd: string): Promise<SlashCommand[]> {
+export async function offered(cwd: string): Promise<Offered> {
   const { query } = await loadSdk();
   const never: AsyncIterable<SDKUserMessage> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
   const q = query({ prompt: never, options: { cwd, persistSession: false, settings: { disableAllHooks: true } } });
   try {
-    return await q.supportedCommands();
+    const { commands, models } = await q.initializationResult();
+    return { commands, models };
   } finally {
     q.close();
   }
@@ -162,12 +172,25 @@ export class ClaudeSession {
   private readonly calls = new Map<string, { entry: Entry; detail: ToolDetail }>();
   private readonly options: SessionOptions;
   private readonly on: SessionEvents;
+  /** The model asked for: the options' at first, then each one switched to. Undefined is Claude Code's default. */
+  private model?: string;
 
   constructor(options: SessionOptions, on: SessionEvents) {
     this.options = options;
     this.on = on;
     this.sessionId = options.sessionId;
     this.started = options.started;
+    this.model = options.model;
+  }
+
+  /**
+   * Switches the model from the next response on; undefined goes back to Claude
+   * Code's default. A running process switches without restarting, and a process
+   * started later starts on it.
+   */
+  async setModel(model: string | undefined): Promise<void> {
+    await this.query?.setModel(model);
+    this.model = model;
   }
 
   get id() {
@@ -249,7 +272,7 @@ export class ClaudeSession {
       ...(o.disallowedTools ? { disallowedTools: o.disallowedTools } : {}),
       ...(o.hooks ? { hooks: o.hooks } : {}),
       ...(this.started ? { resume: this.sessionId } : { sessionId: this.sessionId }),
-      ...(o.model ? { model: o.model } : {}),
+      ...(this.model ? { model: this.model } : {}),
       ...(o.permissionMode ? { permissionMode: o.permissionMode } : {}),
     };
     this.inbox = inbox;
@@ -278,6 +301,7 @@ export class ClaudeSession {
   private handle(m: SDKMessage): void {
     if (this.activities.apply(m)) this.on.activity(this.activities.list());
     if (m.type === "system" && m.subtype === "init") {
+      if (m.model) this.on.model?.(m.model);
       if (m.session_id !== this.sessionId || !this.started) {
         this.sessionId = m.session_id;
         this.started = true;

@@ -12,6 +12,8 @@ export interface Saved {
   sides?: Side[];
   /** Side-discussion text waiting to go out with the next main message. */
   attachments?: Attachment[];
+  /** The model picked for this conversation from the top bar, such as `sonnet` or `default`. */
+  model?: string;
 }
 
 /** Only the user's messages are numbered; Claude cites a reply as "the answer to M2". */

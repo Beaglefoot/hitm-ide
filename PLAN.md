@@ -39,7 +39,7 @@ never reused, even when its item is dropped.
 - [x] P65: Ctrl+C stops Claude while it works, Esc too from the composer; a selection still copies
 - [x] P66: Copy buttons: your messages; replies as Markdown or plain text; code fences ([panel](DESIGN.md#conversation-panel))
 - [x] P69: Document references, found in the project's Markdown files with no setting: numbered items (`P13`, `[[P13]]`) and headings (`[[DESIGN#outline]]`, `DESIGN.md#outline`), with hover cards that open the file at the line. P30, P32 and P68 build on it ([references](DESIGN.md#references-in-text))
-- [ ] P75: The model in use (from the session's `init`) in the top bar; click to switch it for this conversation. Side discussions show their own ([panel](DESIGN.md#conversation-panel))
+- [x] P75: The model in use (from the session's `init`) at the right end of the top bar, the spinner to its left; click to switch it for this conversation. Side discussions show their own ([panel](DESIGN.md#conversation-panel))
 
 ## [Side discussions](DESIGN.md#side-discussions)
 

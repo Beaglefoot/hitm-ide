@@ -15,6 +15,8 @@ import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
 import type { Completion } from "./core/complete.ts";
 import { commandsFor } from "./completion.ts";
+import { startModel } from "./core/models.ts";
+import { ModelPick, modelSetting } from "./modelPick.ts";
 import { findTickets } from "./core/markup.ts";
 import { KEY, quoteAround } from "./core/tickets.ts";
 import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
@@ -120,6 +122,8 @@ export class ConversationPanel implements Listed {
   readonly conversations: Conversations;
   private saved: Saved;
   private session!: ClaudeSession;
+  /** The top bar's model; a new one with each session. */
+  private modelPick!: ModelPick;
   private snapshotNow: Snapshot;
   private stopWatching?: () => void;
   private busy = false;
@@ -334,12 +338,22 @@ export class ConversationPanel implements Listed {
 
   private newSession(): ClaudeSession {
     const c = vscode.workspace.getConfiguration("hitm");
+    this.modelPick = new ModelPick({
+      cwd: this.cwd,
+      session: () => this.session,
+      picked: () => this.saved.model,
+      setPicked: (value) => {
+        this.saved.model = value;
+        void this.save();
+      },
+      post: (message) => this.post(message),
+    });
     return new ClaudeSession(
       {
         cwd: this.cwd,
         sessionId: this.saved.sessionId,
         started: this.saved.started,
-        model: c.get("model") || undefined,
+        model: startModel(this.saved.model, modelSetting()),
         permissionMode: (c.get("permissionMode") || undefined) as never,
         canUseTool: this.canUseTool,
         documentPrefixes: () => documents.prefixes(),
@@ -366,6 +380,7 @@ export class ConversationPanel implements Listed {
           if (changed) void this.watch();
         },
         suggestion: (text) => this.post({ type: "suggestion", text }),
+        model: (id) => this.modelPick.reported(id),
         toolResult: (call) => this.noteToolResult(call.tool, call.input, call.text),
       },
     );
@@ -505,6 +520,7 @@ export class ConversationPanel implements Listed {
     this.postTickets();
     this.postTheme();
     void commandsFor(this.cwd).then((commands) => this.post({ type: "commands", commands }));
+    void this.modelPick.post();
   }
 
   private async postTheme(): Promise<void> {
@@ -621,6 +637,9 @@ export class ConversationPanel implements Listed {
       }
       case "interrupt":
         await this.session.interrupt();
+        return;
+      case "pickModel":
+        await this.modelPick.pick();
         return;
       case "stopTask":
         await this.session.stopTask(m.id);

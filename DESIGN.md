@@ -188,7 +188,7 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   before its next text or tool call shows; the row goes while a tool runs and comes
   back when the result goes to Claude. It shows no token count and no thinking text:
   both are reading the user would gain nothing from. It is not kept in history.
-- An activity spinner at the right end of the top bar, in place of "Claude is
+- An activity spinner near the right end of the top bar, in place of "Claude is
   working…", counts what the session has going on: Claude thinking, each tool call
   waiting for its result (an approval included), and each background task (shells,
   monitors, subagents, workflows), leaving out the ones the SDK marks as
@@ -199,12 +199,17 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   not a ticking timer. A background task has **Stop**, which stops that task alone.
 - Each panel's spinner counts its own session: the main panel the main discussion,
   a side discussion panel that side discussion.
-- The model in use shows in the top bar, next to the spinner. It is the model the
+- The model in use shows at the right end of the top bar, with the spinner to its
+  left, so the spinner coming and going does not move it. It is the model the
   session reports when it starts, not the `hitm.model` setting, which may be empty
-  and leave the choice to the user's Claude Code default. A click opens a quick pick
-  of the models the session supports; picking one switches this conversation's model
-  from the next message on, without restarting the session. Each side discussion
-  panel shows and switches its own.
+  and leave the choice to the user's Claude Code default. Before the first message,
+  it is the model the session will start on, read from Claude Code's list of models.
+  A click opens a quick pick of the models Claude Code offers; picking one switches
+  this conversation's model from the next message on, without restarting the
+  session. The pick is kept with the conversation, so a resumed session starts on
+  it, and a new conversation starts on the setting again. Each side discussion panel
+  shows and switches its own. A session open read-only and a merged side discussion
+  show no model, since they take no messages.
 - The sidebar is one webview filling HITM's activity bar container, with its own
   folding sections: Decisions, Terms, Tickets, Side discussions. It lists the conversation whose panel
   was last active: the main one, or a session open read-only, with that session's

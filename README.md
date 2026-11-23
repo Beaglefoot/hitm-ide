@@ -181,8 +181,11 @@ starts a fresh session with its own ledger.
   each step and sends Claude the skill's text with the output in place.
 - `src/core/complete.ts` is `@` and `/` completion in the composer: what is being
   typed, matching and ranking, and what a row inserts. `src/completion.ts` keeps the
-  `/` list, which `listCommands()` in `src/core/session.ts` asks Claude Code for; files
-  come from `FileResolver` in `src/core/files.ts`.
+  `/` list and the models, which `offered()` in `src/core/session.ts` asks Claude Code
+  for; files come from `FileResolver` in `src/core/files.ts`.
+- `src/core/models.ts` says which model a session starts on, what the top bar calls
+  it, and which row of the quick pick is current; `src/modelPick.ts` is the top bar's
+  model for one panel and switches it with `ClaudeSession.setModel()`.
 - `src/core/passage.ts` finds a side discussion's passage in the reply it was
   selected in, so the page can highlight it.
 - `src/core/side.ts` holds what side discussions send: the first message, the handoff

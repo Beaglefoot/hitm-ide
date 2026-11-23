@@ -91,6 +91,8 @@ function markMissing(): void {
 #input-marks :is(${selector}) { background: none; box-shadow: none; }`;
 }
 let working: string | null = null;
+/** The model the session runs on, for the top bar; null until the panel says. */
+let model: { id: string; name: string } | null = null;
 let busy = false;
 /** What the session has going on, for the activity spinner. */
 let activity: Activity[] = [];
@@ -575,7 +577,9 @@ spinner.hidden = true;
 const spinnerCount = document.createElement("span");
 spinnerCount.className = "n";
 spinner.append(Object.assign(document.createElement("span"), { className: "ring" }), spinnerCount);
-bar.append(barInfo, spinner);
+// The model comes last, so the spinner, there only while something runs, does not move it.
+const modelButton = Object.assign(document.createElement("button"), { type: "button", id: "model", className: "model", hidden: true });
+bar.append(barInfo, spinner, modelButton);
 
 function renderSpinner(): void {
   spinner.hidden = !activity.length;
@@ -620,11 +624,17 @@ function renderBar(): void {
         ? `<span class="project warn" title="${escapeHtml(snapshot.project)}">no folder open: using ~</span>`
         : `<span class="project" title="${escapeHtml(snapshot.project)}">${escapeHtml(folder)}</span>` +
           `<span class="session" title="Session ${escapeHtml(snapshot.sessionId)}">session ${escapeHtml(session)}</span>`;
+  // A conversation that takes no messages here, read-only or merged, has no model to switch.
+  const live = !opened && side?.status !== "merged";
   barInfo.innerHTML =
     where +
     `<span class="count${openDecisions ? " open" : ""}">dec: ${openDecisions} open · ${decided} decided</span>` +
     `<span class="count${openTerms ? " open" : ""}">terms: ${openTerms} open · ${settled} settled</span>` +
+    `<span class="spacer"></span>` +
     `<span class="busy"${working ? "" : " hidden"}>${escapeHtml(working ?? "")}</span>`;
+  modelButton.hidden = !(model && live);
+  modelButton.textContent = model?.name ?? "";
+  modelButton.title = model ? `${model.id}: click to switch the model for this conversation` : "";
 }
 
 /** The side panel's strip: the passage, and Bring back and Merge with their costs. */
@@ -852,6 +862,7 @@ document.addEventListener("click", (e) => {
   if (target.id === "bring-back") return vscode.postMessage({ type: "bringBack" });
   if (target.id === "merge") return vscode.postMessage({ type: "merge" });
   if (target.id === "continue") return vscode.postMessage({ type: "continue" });
+  if (target.id === "model") return vscode.postMessage({ type: "pickModel" });
   const diagram = target.closest?.(".mermaid:not(.broken)") as HTMLElement | null;
   if (diagram) {
     diagram.classList.toggle("fit");
@@ -1297,6 +1308,10 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       working = m.label;
       renderBar();
       renderSidebar();
+      break;
+    case "model":
+      model = m.model;
+      renderBar();
       break;
     case "toolCall": {
       toolDetails.set(m.id, m.detail);

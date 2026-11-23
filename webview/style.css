@@ -41,9 +41,18 @@ body {
 #bar .project.warn { color: var(--warn); font-weight: 600; }
 #bar .count.open { color: var(--vscode-foreground); font-weight: 600; }
 #bar .bar-info { display: contents; }
-#bar .busy, #bar .activity { margin-left: auto; }
+#bar .spacer { flex: 1; }
 #bar .busy { color: var(--link); }
-#bar .busy:not([hidden]) + .activity { margin-left: 0; }
+/* The model in use: quiet text that reads as a control on hover. */
+#bar .model {
+  padding: 1px 6px;
+  color: var(--vscode-foreground);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 12px;
+}
+#bar .model:hover { background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31)); }
 /* The activity spinner: a turning ring with the number of things running inside. */
 #bar .activity {
   position: relative;

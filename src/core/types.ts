@@ -258,6 +258,8 @@ export type ToWebview =
   | { type: "reveal"; entryId: string; side?: number }
   /** Bring back is writing its summary. */
   | { type: "working"; label: string | null }
+  /** The model the session runs on, for the top bar; null when it is not known. */
+  | { type: "model"; model: { id: string; name: string } | null }
   /** The editor's colour theme for code fences; null leaves them plain. */
   | { type: "theme"; theme: EditorTheme | null }
   /** The skills and commands `/` completes. */
@@ -348,6 +350,8 @@ export type FromWebview =
   | { type: "ready" }
   | { type: "send"; text: string }
   | { type: "interrupt" }
+  /** The model in the top bar was clicked: switch it. */
+  | { type: "pickModel" }
   /** Stop one background task from the activity spinner's hover card. */
   | { type: "stopTask"; id: string }
   | { type: "openFile"; path: string; line?: number }
