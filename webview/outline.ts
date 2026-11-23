@@ -5,7 +5,7 @@
 
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlineMessage, type OutlinePhase, type TicketCard, type ToOutline } from "../src/core/types.ts";
 import { escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
-import { Hover, HOVER_DELAY } from "./hover.ts";
+import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook } from "./rows.ts";
 
 declare function acquireVsCodeApi(): {
@@ -114,7 +114,7 @@ const hover = new Hover({
   decision: (id) => state?.snapshot.decisions.find((d) => d.id === id),
   post: (m) => vscode.postMessage(m),
 });
-hover.watch(lists, { focus: true, delay: HOVER_DELAY });
+hover.watch(lists, { focus: true, delay: LIST_HOVER_DELAY });
 hover.closeOnScroll();
 
 function fold(el: HTMLElement, shut?: boolean): void {

@@ -51,8 +51,8 @@ red if they point at nothing; once sent, a folder's link shows it in the Explore
 
 The HITM icon in the activity bar opens four lists for the open conversation.
 Resting the pointer on a row for a moment shows the same card as in the
-conversation, with the same buttons. Cards everywhere wait 300 ms, so moving the
-pointer across text or a list does not open them.
+conversation, with the same buttons. Cards here and in the outline wait 750 ms (500 ms
+in the conversation), so moving the pointer across text or a list does not open them.
 
 - **Decisions**: Open, then Decided (folded). Answer one in its card (Agree, or type
   your own). Click one to scroll the panel to where Claude

@@ -7,11 +7,13 @@ import { answerCommand } from "../src/core/answer.ts";
 import type { Decision, FromWebview } from "../src/core/types.ts";
 
 /**
- * How long the pointer rests on a reference before its card shows, as VS Code's own
- * hovers wait (editor.hover.delay, 300 ms by default), so moving across text or a
- * list does not flash cards. The keyboard shows them at once.
+ * How long the pointer rests on a reference before its card shows: longer than VS
+ * Code's own hovers (editor.hover.delay, 300 ms by default), so moving across text or
+ * a list does not flash cards. The keyboard shows them at once.
  */
-export const HOVER_DELAY = 300;
+export const HOVER_DELAY = 500;
+/** The same for the sidebar's and the outline's rows, which the pointer crosses more often on its way. */
+export const LIST_HOVER_DELAY = 750;
 
 export interface HoverPage {
   card: HTMLElement;

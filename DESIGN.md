@@ -178,9 +178,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - Answering from a card is the same as typing `/dec N <answer>`: the command and
   `dec`'s output show in the conversation, and Claude reads them with the next
   message, so no turn is spent. In a side discussion it goes to the main ledger.
-- A hover card shows once the pointer rests on a reference or a sidebar row for
-  300 ms, as VS Code's own hovers wait, so moving across text or a list does not
-  flash cards; the keyboard shows them at once.
+- A hover card shows once the pointer rests on a reference for 500 ms, or on a
+  sidebar or outline row for 750 ms: longer than VS Code's own 300 ms, so moving
+  across text or a list does not flash cards; the keyboard shows them at once.
 - A hover card stays open while the pointer is over it, and typing in it pins it. A
   click anywhere else, or leaving the page, lets go of a pinned card, unless it holds
   an answer typed and not yet sent.
