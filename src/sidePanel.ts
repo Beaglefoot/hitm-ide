@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { handleCommand, parseCommand } from "./core/commands.ts";
+import { expandTypedSkill } from "./core/skills.ts";
 import { toolSummary } from "./core/activity.ts";
 import { toolCall } from "./toolCalls.ts";
 import { ask, ClaudeSession } from "./core/session.ts";
@@ -252,14 +253,16 @@ export class SidePanel {
 
   /**
    * A slash command. `/dec` and `/terms` run here against the main session's
-   * ledger; their skills would use this side session's own. Other commands go to
-   * Claude as typed.
+   * ledger; their skills would use this side session's own. A skill with a shell
+   * step goes to Claude with the step already run: permission mode "default"
+   * cannot check it. Other commands go to Claude as typed.
    */
   private async command(text: string): Promise<void> {
     const c = parseCommand(text);
     if (!c) {
       this.addEntry({ id: randomUUID(), kind: "command", text });
-      return this.sendToClaude(text);
+      const expanded = await expandTypedSkill(text, this.main.cwd, this.side.sessionId);
+      return this.sendToClaude(expanded ? [...this.notes.splice(0), expanded].join("\n\n") : text);
     }
     const done = await handleCommand(c, this.main.cwd, this.main.mainSessionId);
     this.addEntry({ id: randomUUID(), kind: "command", text, output: done.output });

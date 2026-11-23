@@ -454,10 +454,13 @@ panel. The main discussion does not move and does not see the side one.
   main message and the side discussion closes. Both are offered.
 - Cost hints in approximate tokens, not money, on Discuss, Bring back and Merge;
   Merge also shows how much it grows the main context.
-
-**Known gap:** skills whose first step is a shell command fail in side discussions,
-because permission mode `default` cannot check them. `/dec` and `/terms` are handled
-by the panel; others are not.
+- Skills with a shell step (`` !`cmd` `` or a ` ```! ` block) work in side
+  discussions. Claude Code cannot check the step in permission mode `default`, so the
+  panel expands the skill itself: it runs each step in the project folder without
+  asking, because the user typed the command, and sends Claude the skill's text with
+  the output in place. `/dec` and `/terms` stay handled by the panel as above.
+  Personal and project skills and commands are found; skills from other plugins
+  (`plugin:skill`) still go to Claude as typed.
 
 ## Terms
 

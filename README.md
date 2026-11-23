@@ -172,7 +172,9 @@ starts a fresh session with its own ledger.
   conversation panel's script is built as an ES module split into chunks (`dist/chunks/`), so
   each grammar, and each Mermaid diagram type, loads only when first needed.
 - `src/core/commands.ts` runs `/dec` and `/terms` for the panels, and expands their
-  skills for `sync` and `scan`.
+  skills for `sync` and `scan`. `src/core/skills.ts` does the same for any other
+  personal or project skill typed in a side discussion that has a shell step: it runs
+  each step and sends Claude the skill's text with the output in place.
 - `src/core/complete.ts` is `@` and `/` completion in the composer: what is being
   typed, matching and ranking, and what a row inserts. `src/completion.ts` keeps the
   `/` list, which `listCommands()` in `src/core/session.ts` asks Claude Code for; files
