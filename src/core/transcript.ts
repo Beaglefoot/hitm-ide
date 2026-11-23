@@ -5,7 +5,7 @@
 // read from the transcript again when its row is expanded.
 
 import { toolSummary } from "./activity.ts";
-import { failedCalls } from "./toolCall.ts";
+import { callRows } from "./toolCall.ts";
 import type { Entry } from "./types.ts";
 
 /** The fields of the SDK's SessionMessage this reads; the rest of a transcript line comes along untyped. */
@@ -18,6 +18,12 @@ export interface TranscriptMessage {
   is_meta?: boolean;
   isMeta?: boolean;
   origin?: { kind?: string };
+  /**
+   * Claude Code's own result of the tool this message answers, as the SDK names it
+   * on a live message. The SDK leaves it out of a transcript it reads back; the
+   * extension adds it from the file (src/toolCalls.ts).
+   */
+  tool_use_result?: unknown;
 }
 
 export interface Transcript {
@@ -85,8 +91,8 @@ export function transcriptEntries(messages: TranscriptMessage[]): Transcript {
     const at = last();
     if (at) anchors.set(m.uuid, at.id);
   }
-  const failed = failedCalls(messages);
-  for (const e of entries) if (e.kind === "tool" && failed.has(e.id)) e.failed = true;
+  const rows = callRows(messages);
+  for (const e of entries) if (e.kind === "tool") Object.assign(e, rows.get(e.id));
   return { entries, next, anchors };
 
   function userEntry(m: TranscriptMessage, content: unknown): void {

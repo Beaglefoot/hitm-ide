@@ -18,7 +18,7 @@ import { activated, closed, listedChanged, type Listed } from "./listed.ts";
 import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
-import { toolCall } from "./toolCalls.ts";
+import { readTranscript, toolCall } from "./toolCalls.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -36,12 +36,12 @@ interface Loaded {
 const short = (id: string) => id.slice(0, 8);
 
 async function load(cwd: string, sessionId: string): Promise<Loaded | undefined> {
-  const { getSessionInfo, getSessionMessages } = await loadSdk();
+  const { getSessionInfo } = await loadSdk();
   const info = await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined);
   const title = sessionTitle(info?.customTitle ?? info?.summary ?? short(sessionId));
   const kept = new Conversations(globalState(), cwd).archived(sessionId);
   if (kept) return { saved: kept, head: { id: sessionId, title, source: "panel" } };
-  const messages = (await getSessionMessages(sessionId, { dir: cwd })) as unknown as TranscriptMessage[];
+  const messages = await readTranscript(sessionId, cwd);
   if (!messages.length) return undefined;
   const t = transcriptEntries(messages);
   return {

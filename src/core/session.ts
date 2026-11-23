@@ -8,7 +8,7 @@ import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
 import { markupPrompt } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
-import { describeCall, resultText, withResult } from "./toolCall.ts";
+import { describeCall, resultText, rowCounts, withResult } from "./toolCall.ts";
 
 export interface SessionOptions {
   cwd: string;
@@ -321,9 +321,12 @@ export class ClaudeSession {
         if (block.type !== "tool_result") continue;
         const kept = this.calls.get(block.tool_use_id);
         if (kept) {
-          kept.detail = withResult(kept.detail, block.content, block.is_error);
-          // The row turns red: the entry comes again, marked.
-          if (block.is_error) this.on.entry((kept.entry = { ...kept.entry, failed: true }));
+          // Claude Code's own result is the message's, so it is this block's only when the block is alone.
+          const structured = content.length === 1 ? m.tool_use_result : undefined;
+          kept.detail = withResult(kept.detail, block.content, block.is_error, structured);
+          // The row turns red, or gets an edit's line counts: the entry comes again, marked.
+          const mark = block.is_error ? { failed: true } : rowCounts(kept.detail);
+          if (Object.keys(mark).length) this.on.entry((kept.entry = { ...kept.entry, ...mark }));
         }
         const call = this.mcpCalls.get(block.tool_use_id);
         if (!call) continue;

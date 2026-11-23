@@ -110,6 +110,9 @@ export interface Entry {
   tool?: string;
   /** A tool call that returned an error, for kind "tool". */
   failed?: boolean;
+  /** Lines an edit or a write added and removed, for kind "tool", once it has. */
+  added?: number;
+  removed?: number;
   /** What a slash command printed, for kind "command" run by the panel. */
   output?: string;
   /** Message number (M1, M2, ...), for the user's messages. */
@@ -132,6 +135,8 @@ export interface ToolDetail {
   command?: string;
   description?: string;
   background?: boolean;
+  /** Edit and Write: what they change, in place of the input. */
+  edit?: EditDiff;
   /** Any other tool: its input as plain text. */
   input?: string;
   /** What the tool returned, once it has. */
@@ -141,6 +146,27 @@ export interface ToolDetail {
   running?: boolean;
   /** No result in the transcript: the call was stopped, or runs in another process. */
   unfinished?: boolean;
+}
+
+/** A run of changed lines and the unchanged ones around them, as Claude Code's patch has it. */
+export interface DiffHunk {
+  /** Where the run starts in the old file and in the new one, from 1; 0 when not known. */
+  oldStart: number;
+  newStart: number;
+  /** Each line marked " " (unchanged), "-" (removed) or "+" (added). */
+  lines: string[];
+}
+
+/** What an edit or a write changes in a file. */
+export interface EditDiff {
+  file: string;
+  /** A write's content, shown as code: the file it made, or, with no patch, what it was given. */
+  content?: string;
+  /** The write made the file. */
+  created?: boolean;
+  hunks: DiffHunk[];
+  /** Worked out from the call's input, as Claude Code's patch is missing: no line numbers. */
+  computed?: boolean;
 }
 
 /** Something a session has going on, counted by the activity spinner and listed in its hover card. */

@@ -14,6 +14,7 @@ import { DocumentIndex } from "../src/core/documents.ts";
 import { createMarkup, missingSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
+import { diffHtml, fileLanguage } from "../src/core/diff.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
 import { decisionCard, documentCard, escapeHtml, excerpt, missingDocumentCard, retiredCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
@@ -199,9 +200,12 @@ function entryElement(entry: Entry): HTMLElement {
     d.className = "tool-call";
     d.dataset.id = entry.id;
     d.open = openTools.has(entry.id);
+    const counts = [entry.added ? `<span class="added">+${entry.added}</span>` : "", entry.removed ? `<span class="removed">−${entry.removed}</span>` : ""]
+      .filter(Boolean)
+      .join(" ");
     d.innerHTML =
-      `<summary${entry.failed ? ` title="Failed"` : ""}><span class="tool-name">${escapeHtml(entry.tool ?? "tool")}</span> ` +
-      `<code>${escapeHtml(entry.text)}</code></summary><div class="tool-detail"></div>`;
+      `<summary${entry.failed ? ` title="Failed"` : ""}${counts ? ` class="counted"` : ""}><span class="tool-name">${escapeHtml(entry.tool ?? "tool")}</span> ` +
+      `<code>${escapeHtml(entry.text)}</code>${counts ? ` <span class="diff-counts">${counts}</span>` : ""}</summary><div class="tool-detail"></div>`;
     if (d.open) fillToolCall(d);
     el.append(d);
   } else if (entry.kind === "command") {
@@ -265,10 +269,30 @@ function fence(code: string, lang: string): string {
 
 const note = (text: string) => `<p class="tool-note">${escapeHtml(text)}</p>`;
 
-/** What an expanded tool row shows: the command and its description, or the input, then the output. */
+/** What an edit or a write changes: a new file as its code, the rest as a diff. */
+function editHtml(d: ToolDetail): string {
+  const edit = d.edit!;
+  if (edit.content !== undefined) {
+    const lead = edit.created ? "New file." : d.running ? "To write:" : "Written:";
+    return note(lead) + `<div class="tool-file">${markup.render(fence(edit.content.replace(/\n$/, ""), fileLanguage(edit.file)), snapshot)}</div>`;
+  }
+  const { html, plain } = diffHtml(edit, colourCode);
+  const lead = edit.computed && !d.running && !d.failed ? note("Claude Code's patch is missing: the edit's own text, without line numbers.") : "";
+  return lead + `<pre class="diff${plain ? " plain" : ""}"><span class="diff-lines">${html}</span></pre>`;
+}
+
+/** What an expanded tool row shows: the command and its description, a diff, or the input, then the output. */
 function toolDetailHtml(d: ToolDetail | null | undefined): string {
   if (d === undefined) return note("Loading…");
   if (d === null) return note("Claude Code's transcript no longer has this call.");
+  if (d.edit) {
+    const html = editHtml(d);
+    if (d.running) return html + note("Not applied yet.");
+    if (d.unfinished) return html + note("The transcript has no result for this call: it was stopped, or it is running in another process.");
+    // A done edit's result only says the file was changed; a failed one says why.
+    if (!d.failed) return html;
+    return html + note("Failed:") + (d.output?.trim() ? `<pre class="tool-output">${escapeHtml(d.output.replace(/\n+$/, ""))}</pre>` : "");
+  }
   let html = "";
   if (d.command !== undefined) {
     if (d.description) html += `<p class="tool-description">${escapeHtml(d.description)}</p>`;
@@ -1309,6 +1333,7 @@ function redrawFences(): void {
   requestAnimationFrame(() => {
     redrawQueued = false;
     if (log.querySelector("pre > code[class^='language-']")) renderAll();
+    else for (const d of Array.from(log.querySelectorAll<HTMLDetailsElement>("details.tool-call[open]"))) if (d.querySelector(".diff.plain")) fillToolCall(d);
   });
 }
 

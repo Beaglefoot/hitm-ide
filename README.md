@@ -34,7 +34,9 @@ tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 Claude as typed.
 
 A tool call shows as one line, red if it failed. Click it to see the whole call and
-what it returned: for a command, Claude's description, the command and its output.
+what it returned: for a command, Claude's description, the command and its output;
+for an edit or a write, a diff (a new file as its code), with the lines it added and
+removed on the row.
 
 In the message box, `/` at the start lists skills and commands, and `@` lists
 files, folders, decisions, terms, tickets, messages, side discussions and document
@@ -183,6 +185,10 @@ starts a fresh session with its own ledger.
 - `src/core/toolCall.ts` finds a tool call in full, with its result, in a transcript;
   `src/toolCalls.ts` answers the page when a row is expanded, from the running
   session's recent calls (`ClaudeSession.toolCall()`) or from the transcripts.
+  `src/core/diff.ts` turns an edit or a write into a diff: Claude Code's patch from
+  the result, else one worked out from the input. The Agent SDK drops the patch when
+  it reads a transcript back, so `withEditResults()` in `src/toolCalls.ts` reads it
+  from the transcript file.
 - `src/core/copy.ts` says what the copy buttons copy: a turn's replies together,
   under the last of them. The page writes the clipboard through the extension
   (`vscode.env.clipboard`), since a webview may not.

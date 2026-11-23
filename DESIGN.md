@@ -167,11 +167,6 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - Copy buttons on the user's messages, on replies and on code fences (see **Decided**
   below).
 
-Gaps against Claude Code's own panel and CLI:
-
-- **Reviewing edits.** An edit or a write expands to its input as plain text, the
-  old and new strings one after the other, where Claude Code shows a diff.
-
 **Decided**
 - An open decision's hover card has **Agree**, which records the recommendation as
   the answer, written out so the ledger reads on its own, and a text box for another
@@ -322,16 +317,33 @@ Gaps against Claude Code's own panel and CLI:
   replies in a merged side discussion.
 - A tool call shows as one line, the command's first line (or the file, the pattern),
   and expands to the whole call when clicked. A Bash call shows Claude's description
-  of it, the command coloured as shell, and its output; any other tool its input as
-  plain text, a field a line, and what it returned. A call that returned an error has
-  its row in red, so a failure shows without expanding.
+  of it, the command coloured as shell, and its output; an edit or a write what it
+  changes (below); any other tool its input as plain text, a field a line, and what it
+  returned. A call that returned an error has its row in red, so a failure shows
+  without expanding.
+- An edit or a write expands to a diff, as in Claude Code: changed lines on VS Code's
+  diff colours, numbered as Claude Code numbers them (a removed line by the old file,
+  the rest by the new), with three unchanged lines around each change and the code
+  coloured in the file's language. A write that made a file shows its content as code
+  coloured by its language, marked as a new file, not as a block of added lines. Its
+  row keeps the file and adds the lines it added and removed (`+12 −3`), so the size
+  of a change shows without expanding. The result text, which only says the file was
+  changed, is left out unless the call failed.
+- The diff is Claude Code's own patch, which the result of an edit or a write carries.
+  When there is none (the call failed, is waiting for permission, or its result is
+  gone) the panel works one out from the input, the old string against the new, with
+  no line numbers and no counts on the row. The Agent SDK leaves the patch out of a
+  transcript it reads back, so the extension reads it from the transcript file.
+- Opening an edit in VS Code's diff editor is left out for now: the old file's
+  content is not always in the result. Add it if the inline diff falls short.
 - The output shows once the call has finished, not as it is printed, for the reason
   replies show a paragraph at a time. A row expanded while its command runs says so,
   and fills in when it ends. A background command shows what Claude Code said on
   starting it, and says it runs in the background.
 - The whole output shows, in a box that scrolls past about 20 lines: no "show more"
   step. Colour codes are taken out.
-- The panel's history keeps only the one line and whether the call failed. The rest
+- The panel's history keeps only the one line, whether the call failed and an edit's
+  counts. The rest
   is read when a row is expanded: from the running session, which keeps its last 200
   calls in full, else from Claude Code's transcript of the session (a side
   discussion's own, for its calls). So history stays small, and sessions opened

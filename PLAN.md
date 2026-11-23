@@ -30,7 +30,7 @@ never reused, even when its item is dropped.
 - [x] P54: In the composer, `@` completes files and other references; `/` completes skills and commands ([panel](DESIGN.md#conversation-panel))
 - [x] P72: References in the composer show as references while typed, coloured behind the text; `@dir/` links show the folder in the Explorer ([panel](DESIGN.md#conversation-panel))
 - [x] P55: Commands Claude runs expand to show the full command, its description and output, for review; failed ones in red ([panel](DESIGN.md#conversation-panel))
-- [ ] P73: Edits and writes expand as diffs, not as their input in plain text ([panel](DESIGN.md#conversation-panel))
+- [x] P73: Edits and writes expand as diffs, not as their input in plain text ([panel](DESIGN.md#conversation-panel))
 - [x] P56: Activity spinner in the top bar: counts thinking, tool calls and background tasks; hover card lists them, Stop for background tasks
 - [x] P57: Up and Down in the composer step through what you sent, like a shell
 - [x] P58: Claude Code's prompt suggestions in the empty composer; Tab takes one
