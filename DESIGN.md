@@ -199,6 +199,12 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   not a ticking timer. A background task has **Stop**, which stops that task alone.
 - Each panel's spinner counts its own session: the main panel the main discussion,
   a side discussion panel that side discussion.
+- The model in use shows in the top bar, next to the spinner. It is the model the
+  session reports when it starts, not the `hitm.model` setting, which may be empty
+  and leave the choice to the user's Claude Code default. A click opens a quick pick
+  of the models the session supports; picking one switches this conversation's model
+  from the next message on, without restarting the session. Each side discussion
+  panel shows and switches its own.
 - The sidebar is one webview filling HITM's activity bar container, with its own
   folding sections: Decisions, Terms, Tickets, Side discussions. It lists the conversation whose panel
   was last active: the main one, or a session open read-only, with that session's
