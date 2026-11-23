@@ -1,7 +1,7 @@
 // A ticket's hover card, shared by the conversation panel and the ticket graph.
 
 import { isIssueKey } from "../src/core/issues.ts";
-import { statusClass } from "../src/core/tickets.ts";
+import { SHOWN_CHILDREN, statusClass } from "../src/core/tickets.ts";
 import type { TicketCard, TicketField } from "../src/core/types.ts";
 
 export function escapeHtml(text: string): string {
@@ -57,6 +57,19 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
         `${t.links.length > shown.length ? `<li class="muted">and ${t.links.length - shown.length} more</li>` : ""}</ul>`,
     );
   }
+  if (t?.childrenListed) {
+    const kids = t.children ?? [];
+    const all = Math.max(t.childrenTotal ?? 0, kids.length);
+    const shown = kids.slice(0, SHOWN_CHILDREN);
+    const head = `<p class="muted">${all ? `${all} ${all === 1 ? "child" : "children"}` : "No children"}, listed ${when(t.childrenListed)}${all > kids.length ? `; the first ${kids.length} kept` : ""}.</p>`;
+    parts.push(
+      head +
+        (shown.length
+          ? `<ul class="card-links">${shown.map((c) => `<li>${escapeHtml(c.label ?? c.key)}</li>`).join("")}` +
+            `${all > shown.length ? `<li class="muted">and ${all - shown.length} more</li>` : ""}</ul>`
+          : ""),
+    );
+  } else if (t?.listing) parts.push(`<p class="muted">Listing children…</p>`);
   if (t?.cited) parts.push(`<p class="muted">Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.</p>`);
   const buttons: string[] = [];
   if (!t?.fetching && !t?.missing) {
@@ -64,6 +77,13 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
     const cost = t?.fetchCost ?? o.fetchCost;
     const what = t?.fetchCost ? "Reads it through gh or glab, then writes a gist" : "Reads the tracker";
     buttons.push(`<button type="button" data-action="fetch-ticket" data-key="${escapeHtml(key)}" title="${what}: ${escapeHtml(cost)}">${label} · ${escapeHtml(cost)}</button>`);
+  }
+  if (t?.listCost && !t.listing && !t.missing) {
+    const label = t.childrenListed ? "List children again" : "List children";
+    const what = isIssueKey(key) ? "Reads its issues and child epics through glab" : "Searches the tracker for its children";
+    buttons.push(
+      `<button type="button" class="secondary" data-action="list-children" data-key="${escapeHtml(key)}" title="${what}: ${escapeHtml(t.listCost)}">${label} · ${escapeHtml(t.listCost)}</button>`,
+    );
   }
   if (o.graph === "show" && (o.linked ?? Boolean(t?.links.length))) buttons.push(`<button type="button" class="secondary" data-action="ticket-graph" data-key="${escapeHtml(key)}">Show graph</button>`);
   if (o.graph === "center") buttons.push(`<button type="button" class="secondary" data-action="center-ticket" data-key="${escapeHtml(key)}">Centre here</button>`);

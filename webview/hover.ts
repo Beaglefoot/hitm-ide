@@ -182,6 +182,9 @@ export class Hover {
     if (action === "fetch-ticket") {
       button.setAttribute("disabled", "");
       this.page.post({ type: "fetchTicket", key });
+    } else if (action === "list-children") {
+      button.setAttribute("disabled", "");
+      this.page.post({ type: "listChildren", key });
     } else if (action === "ticket-graph") {
       this.close();
       this.page.post({ type: "ticketGraph", key });

@@ -85,9 +85,18 @@ export interface TicketCard {
   missing?: boolean;
   gist?: string;
   links: Array<{ kind: string; key: string; label?: string }>;
+  /** An epic's children, when they were listed on request. */
+  children?: Array<{ key: string; label?: string }>;
+  childrenListed?: string;
+  /** How many children the tracker has, when it is more than were listed. */
+  childrenTotal?: number;
   /** How many places cite it. */
   cited: number;
   fetching: boolean;
+  /** Its children are being listed. */
+  listing?: boolean;
+  /** What List children costs, for an epic whose children can be listed. */
+  listCost?: string;
   /** What Fetch costs, when it is not the tracker's lookup: a GitHub or GitLab issue's gist. */
   fetchCost?: string;
 }
@@ -350,6 +359,7 @@ export type ToGraph = { type: "graph"; center: string; tickets: TicketCard[]; fe
 export type FromGraph =
   | { type: "ready" }
   | { type: "fetch"; key: string }
+  | { type: "listChildren"; key: string }
   | { type: "center"; key: string }
   | { type: "openUrl"; url: string };
 
@@ -375,6 +385,8 @@ export type FromWebview =
   | { type: "openSide"; id: number }
   /** Fetch a ticket from the tracker now. */
   | { type: "fetchTicket"; key: string }
+  /** List an epic's children now. */
+  | { type: "listChildren"; key: string }
   /** Open the graph of a ticket's links. */
   | { type: "ticketGraph"; key: string }
   | { type: "bringBack" }

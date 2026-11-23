@@ -1,5 +1,6 @@
 // The ticket graph: one panel showing a ticket's links two hops out, drawn from
-// the records alone. Opening it fetches nothing; Expand on a stub fetches that one.
+// the records alone. Opening it fetches nothing; Expand on a stub fetches that one,
+// and List children on an epic lists its children.
 
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
@@ -59,7 +60,7 @@ export function showTicketGraph(context: vscode.ExtensionContext, key: string): 
 <header id="head"></header>
 <main id="graph"></main>
 <aside id="card" hidden></aside>
-<p class="legend">Colour shows the status. A dashed box is known only from a neighbour: its own links are not fetched. Click a box for its card.</p>
+<p class="legend">Colour shows the status. A dashed box is known only from a neighbour: its own links are not fetched. Click a box for its card; click a +N box to show those children.</p>
 <script nonce="${nonce}" src="${webview.asWebviewUri(vscode.Uri.joinPath(dist, "graph.js"))}"></script>
 </body>
 </html>`;
@@ -75,6 +76,9 @@ export function showTicketGraph(context: vscode.ExtensionContext, key: string): 
         return;
       case "fetch":
         await tickets.fetch(m.key);
+        return;
+      case "listChildren":
+        await tickets.listChildren(m.key);
         return;
       case "center":
         if (current) {

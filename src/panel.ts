@@ -669,6 +669,9 @@ export class ConversationPanel implements Listed {
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;
+      case "listChildren":
+        await tickets.listChildren(m.key);
+        return;
       case "ticketGraph":
         this.showTicketGraph(m.key);
         return;

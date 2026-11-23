@@ -747,9 +747,18 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
   Pull and merge requests get records too, with their status (open, draft, merged,
   closed) and the issues they close. Status is Open or Closed, with the reason when it
   was not planned or a duplicate.
-
-**Open**
-- An epic's children are not in the epic's own response; list them only on request.
+- An epic's children are not in the epic's own response, so they are listed only on
+  request: **List children** on an epic's card, in the conversation panel, the sidebar
+  and the graph. A tracker's epic is searched through its MCP tools in a query like a
+  fetch, with its cost on the button; a GitLab epic's issues and child epics are read
+  through `glab`, with no tokens. GitHub needs no button: sub-issues come with the issue.
+- Children are kept as their own list on the epic, with when they were listed and the
+  tracker's count when it has more than the 100 kept. **Fetch again** on the epic leaves
+  the list alone; the next **List children** replaces it. Each child gets a stub with a
+  parent link back, and a stub that is no longer a child loses it.
+- The card shows the first 8 children and how many more there are. The graph shows an
+  epic's first 8 children and folds the rest into one "+N children" box, which shows
+  them all when clicked.
 
 ## Diagrams
 

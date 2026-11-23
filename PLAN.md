@@ -94,7 +94,7 @@ never reused, even when its item is dropped.
 - [x] P59: Keep the tracker's links; linked tickets get stub records from their neighbour
 - [x] P60: Ticket graph: a ticket's links two hops out, Expand on a stub
 - [x] P61: GitHub issues through `gh` and GitLab issues through `glab`, with reference forms for them
-- [ ] P62: List an epic's children on request (the tracker does not return them with the epic)
+- [x] P62: List an epic's children on request (the tracker does not return them with the epic)
 
 ## [Diagrams](DESIGN.md#diagrams)
 

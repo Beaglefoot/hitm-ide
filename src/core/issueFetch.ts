@@ -9,6 +9,8 @@ import { join } from "node:path";
 import {
   GITHUB_QUERY,
   githubFacts,
+  gitlabChildPaths,
+  gitlabChildren,
   gitlabFacts,
   gitlabPaths,
   issueContext,
@@ -16,7 +18,9 @@ import {
   type Forge,
   type IssueContext,
   type IssueRead,
+  withTotal,
 } from "./issues.ts";
+import { MAX_CHILDREN, type ChildrenFacts } from "./tickets.ts";
 
 const run = (cmd: string, args: string[], cwd?: string): string => {
   try {
@@ -138,4 +142,28 @@ export function readIssue(key: string, ctx: IssueContext, cwd: string): Promise<
   const forge = ctx.hosts[k.host];
   if (!forge) return Promise.reject(new Error(`${k.host} is neither github.com nor a GitLab host glab is logged in to`));
   return forge === "github" ? readGithub(key, ctx.hosts, cwd) : readGitlab(key, ctx.hosts, cwd);
+}
+
+/** One page of a GitLab list, with the X-Total its headers give. */
+async function glabList(path: string, host: string, cwd: string): Promise<{ items: Record<string, unknown>[]; total?: number }> {
+  const r = await exec("glab", ["api", "--include", "--hostname", host, path], cwd);
+  if (r.failed) throw new Error(`glab: ${firstLine(r.stderr || r.stdout)}`);
+  let read;
+  try {
+    read = withTotal(r.stdout);
+  } catch {
+    throw new Error("glab gave no JSON");
+  }
+  if (!Array.isArray(read.json)) throw new Error("glab gave no list");
+  return { items: read.json as Record<string, unknown>[], ...(read.total !== undefined ? { total: read.total } : {}) };
+}
+
+/** Lists a GitLab epic's issues and child epics through glab; no tokens. */
+export async function readEpicChildren(key: string, ctx: IssueContext, cwd: string): Promise<ChildrenFacts> {
+  const k = parseIssueKey(key);
+  if (!k || k.sep !== "&") throw new Error(`${key} is not a GitLab epic`);
+  if (ctx.hosts[k.host] !== "gitlab") throw new Error(`${k.host} is not a GitLab host glab is logged in to`);
+  const paths = gitlabChildPaths(k, MAX_CHILDREN);
+  const [issues, epics] = await Promise.all([glabList(paths.issues, k.host, cwd), glabList(paths.epics, k.host, cwd)]);
+  return gitlabChildren({ issues, epics }, ctx.hosts);
 }

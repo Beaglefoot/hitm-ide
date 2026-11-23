@@ -107,8 +107,14 @@ with `+` for each slash in the file name: `github.com+owner+repo#12.md`.
 - **Linked tickets** get stub records from their neighbour's response (title,
   status, the link back), marked "as of 14:02 via PLT-100", and are fetched only when
   cited, or on **Fetch** or **Expand**.
+- **List children** on an epic's card lists its children, which the epic's own
+  response leaves out: a search in the tracker (tokens, like a fetch), or `glab` for a
+  GitLab epic's issues and child epics (no tokens). Up to 100 are kept, with the
+  tracker's count; each gets a stub with its parent. **Fetch again** on the epic keeps
+  them. GitHub has no button: sub-issues come with the issue.
 - **Show graph** draws a ticket's links two hops out from the records. Colour is the
-  status; a dashed box is a stub. Click a box for its card.
+  status; a dashed box is a stub. Click a box for its card. An epic with more than
+  eight listed children shows eight and a "+N children" box; click it to show the rest.
 
 ## Side discussions
 

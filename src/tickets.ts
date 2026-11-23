@@ -3,12 +3,22 @@
 // sidebar and the graph read them here and hear when they change.
 
 import * as vscode from "vscode";
-import { readIssue, readIssueContext } from "./core/issueFetch.ts";
+import { readEpicChildren, readIssue, readIssueContext } from "./core/issueFetch.ts";
 import { isIssueKey, shortKey, type IssueContext } from "./core/issues.ts";
 import { isListedPrefix } from "./core/markup.ts";
 import { formatTokens } from "./core/side.ts";
-import { fetchTicket, readToolResult, writeGist, type FetchResult } from "./core/ticketFetch.ts";
-import { addCitation, applyFacts, emptyRecord, ticketCard, ticketLink, type Citation, type TicketRecord } from "./core/tickets.ts";
+import { fetchTicket, listChildren, readToolResult, writeGist, type FetchResult } from "./core/ticketFetch.ts";
+import {
+  addCitation,
+  applyChildren,
+  applyFacts,
+  canListChildren,
+  emptyRecord,
+  ticketCard,
+  ticketLink,
+  type Citation,
+  type TicketRecord,
+} from "./core/tickets.ts";
 import { readRecords, watchRecords, writeRecord } from "./core/ticketStore.ts";
 import type { MarkupSettings, TicketCard } from "./core/types.ts";
 
@@ -18,6 +28,9 @@ const TOKENS_KEY = "hitm.ticketFetchTokens";
 /** What a GitHub or GitLab issue's gist costs, until one is written here; the read itself is free. */
 const FIRST_GIST_GUESS = 1_500;
 const GIST_TOKENS_KEY = "hitm.issueGistTokens";
+/** What listing a tracker epic's children read, until one runs here: a fetch, plus the search's rows. */
+const FIRST_CHILDREN_GUESS = 45_000;
+const CHILDREN_TOKENS_KEY = "hitm.ticketChildrenTokens";
 /** Fetches at once; the rest wait. */
 const AT_ONCE = 2;
 
@@ -40,6 +53,8 @@ export class Tickets {
   private cwd = "";
   private records = new Map<string, TicketRecord>();
   private readonly fetching = new Set<string>();
+  /** Epics whose children are being listed. */
+  private readonly listing = new Set<string>();
   /** Keys whose automatic fetch failed in this window; Fetch still tries them. */
   private readonly failed = new Set<string>();
   /** Bare #12s the host said do not exist: not issues, so never recorded. */
@@ -88,12 +103,14 @@ export class Tickets {
   cards(): TicketCard[] {
     const ctx = this.cwd ? issueContextOf(this.cwd) : undefined;
     return [...this.records.values()].map((r) => {
-      const card = ticketCard(r, this.fetching.has(r.key));
-      if (!isIssueKey(r.key) && !r.links.some((l) => isIssueKey(l.key))) return card;
+      const plain = ticketCard(r, this.fetching.has(r.key), this.listing.has(r.key));
+      const card = canListChildren(r.key, r.type?.value) ? { ...plain, listCost: this.childrenCost(r.key) } : plain;
+      if (!isIssueKey(r.key) && !r.links.some((l) => isIssueKey(l.key)) && !r.children?.some(isIssueKey)) return card;
       return {
         ...card,
         label: shortKey(r.key, ctx),
         links: card.links.map((l) => ({ ...l, label: shortKey(l.key, ctx) })),
+        ...(card.children ? { children: card.children.map((c) => ({ ...c, label: shortKey(c.key, ctx) })) } : {}),
         ...(isIssueKey(r.key) ? { fetchCost: this.gistCost() } : {}),
       };
     });
@@ -109,6 +126,50 @@ export class Tickets {
   private gistCost(): string {
     const n = this.context?.globalState.get<number>(GIST_TOKENS_KEY) ?? FIRST_GIST_GUESS;
     return `${formatTokens(n)} tokens for the gist`;
+  }
+
+  /** What List children costs: nothing on GitLab, else the last listing's size. */
+  private childrenCost(key: string): string {
+    if (isIssueKey(key)) return "no tokens";
+    const n = this.context?.globalState.get<number>(CHILDREN_TOKENS_KEY) ?? FIRST_CHILDREN_GUESS;
+    return `${formatTokens(n)} tokens, mostly cached`;
+  }
+
+  /**
+   * Lists an epic's children now, from List children in its card: through glab for a
+   * GitLab epic, else a search in the tracker. The epic's links are left alone.
+   */
+  async listChildren(key: string): Promise<void> {
+    if (!this.dir || this.listing.has(key)) return;
+    const dir = this.dir;
+    const cwd = this.cwd;
+    this.listing.add(key);
+    this.emitter.fire();
+    try {
+      await this.slot();
+      let facts;
+      try {
+        if (isIssueKey(key)) facts = await readEpicChildren(key, issueContextOf(cwd), cwd);
+        else {
+          const result = await listChildren(key, this.options(key));
+          void this.context?.globalState.update(CHILDREN_TOKENS_KEY, result.tokens);
+          this.log(`listed the children of ${key}: ${result.tokens} tokens`);
+          if (!result.found) throw new Error("the tracker has no such epic");
+          facts = result.facts;
+        }
+      } finally {
+        this.release();
+      }
+      if (this.dir !== dir) return;
+      this.save(applyChildren(this.records, key, facts, new Date().toISOString()));
+      this.log(`${key} has ${facts.children.length} children listed${facts.total ? ` of ${facts.total}` : ""}`);
+    } catch (err) {
+      this.log(`could not list the children of ${key}: ${(err as Error).message}`);
+      void vscode.window.showErrorMessage(`Could not list the children of ${key}: ${(err as Error).message}`);
+    } finally {
+      this.listing.delete(key);
+      this.emitter.fire();
+    }
   }
 
   /**

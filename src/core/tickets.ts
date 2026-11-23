@@ -40,6 +40,12 @@ export interface TicketRecord {
   missing?: boolean;
   gist?: string;
   links: TicketLink[];
+  /** An epic's children, as last listed on request; a fetch of the epic leaves them alone. */
+  children?: string[];
+  /** When the children were listed. */
+  childrenListed?: string;
+  /** How many children the tracker has, when it is more than were listed. */
+  childrenTotal?: number;
   cited: Citation[];
 }
 
@@ -66,6 +72,10 @@ export interface TicketFacts {
 }
 
 const MAX_CITATIONS = 50;
+/** Children listed at most; the tracker's count says how many more there are. */
+export const MAX_CHILDREN = 100;
+/** Children a card or a graph box shows before folding the rest. */
+export const SHOWN_CHILDREN = 8;
 const FIELDS = ["title", "status", "type"] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -127,7 +137,10 @@ export function formatRecord(r: TicketRecord): string {
   if (r.missing) head.push(`missing: true`);
   const body: string[] = [];
   if (r.gist) body.push(oneLine(r.gist), "");
+  if (r.childrenListed) head.push(`children_listed: ${r.childrenListed}`);
+  if (r.childrenTotal) head.push(`children_total: ${r.childrenTotal}`);
   if (r.links.length) body.push("## Links", "", ...r.links.map((l) => `- ${oneLine(l.kind)} ${l.key}`), "");
+  if (r.children?.length) body.push("## Children", "", ...r.children.map((k) => `- ${k}`), "");
   if (r.cited.length) {
     body.push(
       "## Cited",
@@ -168,6 +181,12 @@ export function parseRecord(text: string): TicketRecord | undefined {
   }
   if (head.get("fetched")) r.fetched = head.get("fetched");
   if (head.get("missing") === "true") r.missing = true;
+  if (head.get("children_listed")) {
+    r.childrenListed = head.get("children_listed");
+    r.children = [];
+  }
+  const total = Number(head.get("children_total"));
+  if (total > 0) r.childrenTotal = total;
   let section = "";
   const gist: string[] = [];
   for (const line of m[2].split("\n")) {
@@ -181,6 +200,9 @@ export function parseRecord(text: string): TicketRecord | undefined {
     else if (section === "links") {
       const l = LINK.exec(line.trim());
       if (l && isTicketKey(l[2])) r.links.push({ kind: l[1].trim(), key: l[2] });
+    } else if (section === "children") {
+      const k = /^- (\S+)$/.exec(line.trim())?.[1];
+      if (k && isTicketKey(k)) (r.children ??= []).push(k);
     } else if (section === "cited") {
       const c = CITED.exec(line.trim());
       if (c) {
@@ -262,6 +284,59 @@ export function applyFacts(
   return [...changed];
 }
 
+/** What one listing of an epic's children tells: each child, and how many there are in all. */
+export interface ChildrenFacts {
+  children: LinkedTicket[];
+  /** The tracker's count, when it gives one. */
+  total?: number;
+}
+
+/** Whether a ticket is an epic whose children can be listed: a tracker's, or a GitLab group's. GitHub gives sub-issues with the issue. */
+export function canListChildren(key: string, type: string | undefined): boolean {
+  if (!type || !/epic/i.test(type)) return false;
+  return !isIssueKey(key) || key.includes("&");
+}
+
+/**
+ * Applies one listing of an epic's children: the list is replaced, each child gets
+ * the fields the listing gave and, while it is a stub, a parent link back. A stub
+ * that is no longer a child loses that link. Returns the keys whose records changed.
+ */
+export function applyChildren(records: Map<string, TicketRecord>, key: string, facts: ChildrenFacts, at: string): string[] {
+  const changed = new Set<string>([key]);
+  const r = records.get(key) ?? emptyRecord(key);
+  records.set(key, r);
+  const keys: string[] = [];
+  for (const c of facts.children) {
+    if (!isTicketKey(c.key) || c.key === key || keys.includes(c.key)) continue;
+    keys.push(c.key);
+    const child = records.get(c.key) ?? emptyRecord(c.key);
+    records.set(c.key, child);
+    let touched = setField(child, "title", c.title, at, key);
+    touched = setField(child, "status", c.status, at, key) || touched;
+    touched = setField(child, "type", c.issueType, at, key) || touched;
+    if (!child.fetched && !child.links.some((l) => l.key === key && l.kind === "parent")) {
+      child.links = [...child.links.filter((l) => l.key !== key), { kind: "parent", key }];
+      touched = true;
+    }
+    if (touched) changed.add(c.key);
+  }
+  for (const old of r.children ?? []) {
+    const child = records.get(old);
+    if (keys.includes(old) || !child || child.fetched) continue;
+    const kept = child.links.filter((l) => !(l.key === key && l.kind === "parent"));
+    if (kept.length !== child.links.length) {
+      child.links = kept;
+      changed.add(old);
+    }
+  }
+  r.children = keys;
+  r.childrenListed = at;
+  if (facts.total && facts.total > keys.length) r.childrenTotal = facts.total;
+  else delete r.childrenTotal;
+  return [...changed];
+}
+
 /** Adds a citation, once per message; the newest are kept. Returns false when it was there. */
 export function addCitation(r: TicketRecord, c: Citation): boolean {
   if (r.cited.some((x) => x.session === c.session && x.entry === c.entry)) return false;
@@ -295,7 +370,7 @@ export function statusClass(status: string | undefined): StatusClass {
 }
 
 /** What a hover card shows about a ticket. */
-export function ticketCard(r: TicketRecord, fetching: boolean): TicketCard {
+export function ticketCard(r: TicketRecord, fetching: boolean, listing = false): TicketCard {
   return {
     key: r.key,
     url: r.url,
@@ -306,17 +381,27 @@ export function ticketCard(r: TicketRecord, fetching: boolean): TicketCard {
     missing: r.missing,
     gist: r.gist,
     links: r.links,
+    ...(r.childrenListed ? { children: (r.children ?? []).map((key) => ({ key })), childrenListed: r.childrenListed } : {}),
+    ...(r.childrenTotal ? { childrenTotal: r.childrenTotal } : {}),
     cited: r.cited.length,
     fetching,
+    listing,
   };
 }
 
 /** What the graph needs of a ticket: a record, or the card the page gets. */
-export type GraphTicket = Pick<TicketRecord, "key" | "links" | "title" | "status" | "fetched"> & { label?: string };
+export type GraphTicket = Pick<TicketRecord, "key" | "links" | "title" | "status" | "fetched"> & {
+  label?: string;
+  /** An epic's listed children: keys on a record, objects on a card. */
+  children?: Array<string | { key: string }>;
+};
 
-/** The links of a ticket, both its own and those other records point at it with. */
+const childKeys = (t: GraphTicket | undefined): string[] => (t?.children ?? []).map((c) => (typeof c === "string" ? c : c.key));
+
+/** The links of a ticket: its own, its listed children, and those other records point at it with. */
 export function neighbours(records: Map<string, GraphTicket>, key: string): TicketLink[] {
   const out: TicketLink[] = [...(records.get(key)?.links ?? [])];
+  for (const c of childKeys(records.get(key))) if (!out.some((l) => l.key === c)) out.push({ kind: "child", key: c });
   for (const r of records.values()) {
     if (r.key === key || out.some((l) => l.key === r.key)) continue;
     const back = r.links.find((l) => l.key === key);
@@ -331,6 +416,8 @@ export interface Graph {
   source: string;
   /** Node id in the source → ticket key. */
   nodes: Record<string, string>;
+  /** Node id of a "+N children" box → the epic whose children it folds. */
+  folds: Record<string, string>;
 }
 
 function label(r: GraphTicket | undefined, key: string): string {
@@ -345,9 +432,16 @@ function label(r: GraphTicket | undefined, key: string): string {
 /**
  * The tickets within `hops` links of the centre, as a Mermaid flowchart. Each pair
  * of tickets gets one edge, from whichever record holds the link. Colour shows the
- * status; a dashed border marks a stub, whose own links are not known.
+ * status; a dashed border marks a stub, whose own links are not known. An epic's
+ * children past the first few are folded into one box, unless the epic is in `expanded`.
  */
-export function ticketGraph(records: Map<string, GraphTicket>, center: string, hops = 2, dark = false): Graph {
+export function ticketGraph(
+  records: Map<string, GraphTicket>,
+  center: string,
+  hops = 2,
+  dark = false,
+  expanded: ReadonlySet<string> = new Set(),
+): Graph {
   const depth = new Map<string, number>([[center, 0]]);
   // One edge per pair; a fetched ticket's own link wins over a stub's link back to it.
   const edges = new Map<string, { from: string; to: string; kind: string; fetched: boolean }>();
@@ -356,7 +450,10 @@ export function ticketGraph(records: Map<string, GraphTicket>, center: string, h
     const key = queue.shift()!;
     const d = depth.get(key)!;
     if (d >= hops) continue;
+    const kids = childKeys(records.get(key));
+    const folded = kids.length > SHOWN_CHILDREN && !expanded.has(key) ? new Set(kids.slice(SHOWN_CHILDREN)) : undefined;
     for (const l of neighbours(records, key)) {
+      if (folded?.has(l.key) && !depth.has(l.key)) continue;
       const pair = [key, l.key].sort().join(" ");
       const edge = l.kind.startsWith("← ") ? { from: l.key, to: key, kind: l.kind.slice(2) } : { from: key, to: l.key, kind: l.kind };
       const fetched = Boolean(records.get(edge.from)?.fetched);
@@ -380,6 +477,19 @@ export function ticketGraph(records: Map<string, GraphTicket>, center: string, h
   const lines = ["flowchart LR"];
   for (const [key, id] of ids) lines.push(`  ${id}["${label(records.get(key), key)}"]`);
   for (const e of edges.values()) lines.push(`  ${ids.get(e.from)} -->|"${e.kind.replace(/["#|]/g, " ")}"| ${ids.get(e.to)}`);
+  // Each epic reached before the last hop with children left out gets one box for them.
+  const folds: Record<string, string> = {};
+  const foldLines: string[] = [];
+  for (const [key, d] of depth) {
+    if (d >= hops || expanded.has(key)) continue;
+    const kids = childKeys(records.get(key));
+    if (kids.length <= SHOWN_CHILDREN) continue;
+    const hidden = kids.filter((k) => !depth.has(k)).length;
+    if (!hidden) continue;
+    const id = `f${Object.keys(folds).length}`;
+    folds[id] = key;
+    foldLines.push(`  ${id}["+${hidden} children"]`, `  ${ids.get(key)} -->|"child"| ${id}`, `  class ${id} fold`);
+  }
   for (const c of ["done", "active", "todo", "unknown"] as const) {
     const [fill, stroke] = palette[c].split(",");
     lines.push(`  classDef ${c} fill:${fill},stroke:${stroke},color:${palette.text}`);
@@ -389,6 +499,8 @@ export function ticketGraph(records: Map<string, GraphTicket>, center: string, h
     const r = records.get(key);
     lines.push(`  class ${id} ${statusClass(r?.status?.value)}${r?.fetched ? "" : "Stub"}`);
   }
+  const [fill, stroke] = palette.unknown.split(",");
+  lines.push(`  classDef fold fill:${fill},stroke:${stroke},color:${palette.text},stroke-dasharray:2 3`, ...foldLines);
   lines.push(`  style ${ids.get(center)} stroke-width:3px`);
-  return { source: lines.join("\n"), nodes };
+  return { source: lines.join("\n"), nodes, folds };
 }

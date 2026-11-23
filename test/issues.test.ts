@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { glabConfigHosts } from "../src/core/issueFetch.ts";
 import {
-  githubFacts, gitlabFacts, gitlabPaths, issueContext, issueRef, issueUrl, keyFromUrl, parseIssueKey, parseRemote, shortKey,
+  githubFacts, gitlabChildPaths, gitlabChildren, gitlabFacts, gitlabPaths, withTotal, issueContext, issueRef, issueUrl, keyFromUrl, parseIssueKey, parseRemote, shortKey,
 } from "../src/core/issues.ts";
 import { createMarkup, findTickets, ticketMentions } from "../src/core/markup.ts";
 import { readRecords, writeRecord } from "../src/core/ticketStore.ts";
@@ -211,4 +211,33 @@ test("an issue's record keeps its key, under a file name without slashes", () =>
   writeRecord(dir, r);
   assert.ok(readdirSync(dir).includes("github.com+o+r#3.md"));
   assert.deepEqual(readRecords(dir).get("github.com/o/r#3"), r);
+});
+
+test("a GitLab epic's children: its issues and child epics, with the count past one page", () => {
+  const k = parseIssueKey("gitlab.example.com/data/etl&6")!;
+  assert.deepEqual(gitlabChildPaths(k, 100), {
+    issues: "groups/data%2Fetl/epics/6/issues?per_page=100",
+    epics: "groups/data%2Fetl/epics/6/epics?per_page=100",
+  });
+  const facts = gitlabChildren(
+    {
+      issues: {
+        items: [{ web_url: "https://gitlab.example.com/data/etl/airflow/-/issues/3", title: "Retry", state: "opened", issue_type: "issue" }],
+        total: 120,
+      },
+      epics: { items: [{ web_url: "https://gitlab.example.com/groups/data/etl/-/epics/7", title: "Sub", state: "closed" }] },
+    },
+    gitlab.hosts,
+  );
+  assert.deepEqual(facts.children.map((c) => [c.key, c.status, c.issueType]), [
+    ["gitlab.example.com/data/etl/airflow#3", "Open", "Issue"],
+    ["gitlab.example.com/data/etl&7", "Closed", "Epic"],
+  ]);
+  assert.equal(facts.total, 121);
+});
+
+test("a REST answer read with its headers gives X-Total and the body", () => {
+  const out = "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Total: 42\r\n\r\n[{\"iid\":1}]";
+  assert.deepEqual(withTotal(out), { json: [{ iid: 1 }], total: 42 });
+  assert.deepEqual(withTotal("[]"), { json: [] });
 });

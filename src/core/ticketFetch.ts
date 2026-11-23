@@ -7,7 +7,7 @@
 
 import type { CanUseTool, Options } from "@anthropic-ai/claude-agent-sdk";
 import { loadSdk } from "./session.ts";
-import type { TicketFacts } from "./tickets.ts";
+import { MAX_CHILDREN, type ChildrenFacts, type TicketFacts } from "./tickets.ts";
 
 const LINK = {
   type: "object",
@@ -147,4 +147,64 @@ export function readToolResult(key: string, tool: string, result: string, o: Fet
     settingSources: [],
     maxTurns: 2,
   });
+}
+
+const CHILDREN_SCHEMA = {
+  type: "object",
+  required: ["found", "children"],
+  properties: {
+    found: { type: "boolean", description: "false only when the tracker says there is no such epic." },
+    children: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["key"],
+        properties: {
+          key: { type: "string" },
+          title: { type: "string" },
+          status: { type: "string" },
+          issueType: { type: "string", description: "Bug, Task, Story…" },
+        },
+      },
+    },
+    total: { type: "number", description: "How many children the search says there are in all, when it says." },
+  },
+};
+
+export interface ChildrenResult {
+  found: boolean;
+  facts: ChildrenFacts;
+  tokens: number;
+}
+
+/** Lists an epic's children in the tracker: a search, since the epic's own read leaves them out. */
+export async function listChildren(key: string, o: FetchOptions): Promise<ChildrenResult> {
+  const site = o.url ? `The epic's page is ${o.url}, which names the tracker's site.\n` : "";
+  const { output, tokens } = await ask(
+    `List the child issues of epic ${key}.`,
+    {
+      cwd: o.cwd,
+      ...(o.model ? { model: o.model } : {}),
+      systemPrompt:
+        `You list the child issues of one epic in the user's issue tracker. Find the tracker's tools with ToolSearch, ` +
+        `then search for the issues whose parent is the epic (in Jira, JQL \`parent = KEY\`; on an older Jira, ` +
+        `\`"Epic Link" = KEY\`), at most ${MAX_CHILDREN}, asking only for key, summary, status and issue type. ` +
+        `Only read: never create, edit, comment or transition.\n${site}\n` +
+        `Report each child's key, title, status and type as the tracker gives them, and the search's total when it gives one. ` +
+        `found: false only when the tracker says there is no such epic.`,
+      tools: ["ToolSearch"],
+      settings: { disableAllHooks: true },
+      permissionMode: "default",
+      canUseTool: onlyReads,
+      maxTurns: 8,
+    },
+    CHILDREN_SCHEMA,
+  );
+  const out = output as { found?: unknown; children?: unknown; total?: unknown } | undefined;
+  if (!out || typeof out.found !== "boolean" || !Array.isArray(out.children)) throw new Error("the lookup gave no answer");
+  return {
+    found: out.found,
+    facts: { children: out.children as ChildrenFacts["children"], ...(typeof out.total === "number" ? { total: out.total } : {}) },
+    tokens,
+  };
 }

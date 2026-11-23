@@ -6,7 +6,7 @@
 // This file turns references into keys and the CLIs' JSON into a read of the
 // ticket. Free of VS Code and Node, so the page and tests can use it.
 
-import type { LinkedTicket, TicketFacts } from "./tickets.ts";
+import type { ChildrenFacts, LinkedTicket, TicketFacts } from "./tickets.ts";
 
 export type Forge = "github" | "gitlab";
 
@@ -249,4 +249,37 @@ export function gitlabPaths(k: IssueKey): { item: string; related?: string; clos
   }
   const base = `projects/${id}/issues/${k.number}`;
   return { item: base, related: `${base}/links`, closing: `${base}/closed_by` };
+}
+
+/** The REST paths of a GitLab epic's children: its issues and its child epics, one page each. */
+export function gitlabChildPaths(k: IssueKey, perPage: number): { issues: string; epics: string } {
+  const base = `groups/${encodeURIComponent(k.path)}/epics/${k.number}`;
+  return { issues: `${base}/issues?per_page=${perPage}`, epics: `${base}/epics?per_page=${perPage}` };
+}
+
+/** A REST answer read with `--include`: its headers' X-Total, when given, and the JSON body. */
+export function withTotal(out: string): { json: unknown; total?: number } {
+  const text = out.replace(/\r\n/g, "\n");
+  const at = text.search(/\n\n/);
+  const head = at >= 0 && /^HTTP\//.test(text) ? text.slice(0, at) : "";
+  const body = head ? text.slice(at + 2) : text;
+  const total = /^x-total:\s*(\d+)/im.exec(head)?.[1];
+  return { json: JSON.parse(body), ...(total ? { total: Number(total) } : {}) };
+}
+
+/** A GitLab epic's children from its two lists: issues first, then child epics. */
+export function gitlabChildren(
+  lists: { issues: { items: Json[]; total?: number }; epics: { items: Json[]; total?: number } },
+  hosts: Record<string, Forge>,
+): ChildrenFacts {
+  const children: LinkedTicket[] = [];
+  const add = (n: Json, issueType: string) => {
+    const key = n?.web_url && keyFromUrl(n.web_url, hosts);
+    if (key) children.push({ kind: "child", inverse: "parent", key, title: n.title, status: gitlabStatus(n), issueType });
+  };
+  for (const n of lists.issues.items) add(n, capitalised(n.issue_type, "Issue"));
+  for (const n of lists.epics.items) add(n, "Epic");
+  const counted = (l: { items: Json[]; total?: number }) => l.total ?? l.items.length;
+  const total = counted(lists.issues) + counted(lists.epics);
+  return { children, ...(total > children.length ? { total } : {}) };
 }

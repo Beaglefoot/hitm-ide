@@ -7,8 +7,8 @@ import { findTickets } from "../src/core/markup.ts";
 import { readsOnly } from "../src/core/ticketFetch.ts";
 import { readRecords, writeRecord } from "../src/core/ticketStore.ts";
 import {
-  addCitation, applyFacts, emptyRecord, formatRecord, neighbours, parseRecord, quoteAround, statusClass, ticketGraph,
-  type TicketRecord,
+  addCitation, applyChildren, applyFacts, canListChildren, emptyRecord, formatRecord, neighbours, parseRecord, quoteAround,
+  statusClass, ticketGraph, type TicketRecord,
 } from "../src/core/tickets.ts";
 
 const facts = {
@@ -157,4 +157,64 @@ test("ticket lookups allow tools that read, not ones that write", () => {
   assert.equal(readsOnly("mcp__atlassian__transitionJiraIssue"), false);
   assert.equal(readsOnly("mcp__atlassian__addOrEditJiraIssueComment"), false);
   assert.equal(readsOnly("Bash"), false);
+});
+
+const AT = "2026-11-23T10:00:00.000Z";
+const kids = (n: number, from = 10) =>
+  Array.from({ length: n }, (_, i) => ({ kind: "child", key: `PLT-${from + i}`, title: `Child ${i}`, status: "To Do", issueType: "Task" }));
+
+test("listed children survive the file, with when they were listed and the tracker's count", () => {
+  const r: TicketRecord = { ...emptyRecord("PLT-9"), children: ["PLT-10", "PLT-11"], childrenListed: AT, childrenTotal: 240 };
+  assert.deepEqual(parseRecord(formatRecord(r)), r);
+  // Listed and found none still reads as listed.
+  const none: TicketRecord = { ...emptyRecord("PLT-9"), children: [], childrenListed: AT };
+  assert.deepEqual(parseRecord(formatRecord(none)), none);
+});
+
+test("listing children gives each a stub with its parent, and a fetch of the epic keeps them", () => {
+  const records = new Map<string, TicketRecord>();
+  applyFacts(records, "PLT-9", { found: true, type: "Epic", links: [{ kind: "relates to", key: "PLT-50" }] }, AT, "fetch");
+  const changed = applyChildren(records, "PLT-9", { children: kids(2), total: 2 }, AT);
+  assert.deepEqual(changed.sort(), ["PLT-10", "PLT-11", "PLT-9"]);
+  assert.deepEqual(records.get("PLT-9")!.children, ["PLT-10", "PLT-11"]);
+  assert.equal(records.get("PLT-9")!.childrenTotal, undefined);
+  assert.deepEqual(records.get("PLT-10")!.links, [{ kind: "parent", key: "PLT-9" }]);
+  assert.equal(records.get("PLT-10")!.title!.via, "PLT-9");
+  applyFacts(records, "PLT-9", { found: true, type: "Epic", links: [] }, "2026-11-23T11:00:00.000Z", "fetch");
+  assert.deepEqual(records.get("PLT-9")!.children, ["PLT-10", "PLT-11"]);
+});
+
+test("the next listing replaces the children, and a stub that left loses its parent link", () => {
+  const records = new Map<string, TicketRecord>();
+  applyChildren(records, "PLT-9", { children: kids(2) }, AT);
+  applyChildren(records, "PLT-9", { children: kids(1, 11), total: 300 }, "2026-11-23T11:00:00.000Z");
+  assert.deepEqual(records.get("PLT-9")!.children, ["PLT-11"]);
+  assert.equal(records.get("PLT-9")!.childrenTotal, 300);
+  assert.deepEqual(records.get("PLT-10")!.links, []);
+});
+
+test("only epics list children, and not GitHub's, whose sub-issues come with the issue", () => {
+  assert.ok(canListChildren("PLT-9", "Epic"));
+  assert.ok(canListChildren("gitlab.example.com/data&6", "Epic"));
+  assert.ok(!canListChildren("PLT-9", "Task"));
+  assert.ok(!canListChildren("PLT-9", undefined));
+  assert.ok(!canListChildren("github.com/o/r#5", "Epic"));
+});
+
+test("the graph folds an epic's children past eight into one box until it is expanded", () => {
+  const records = new Map<string, TicketRecord>();
+  applyChildren(records, "PLT-9", { children: kids(12) }, AT);
+  const g = ticketGraph(records, "PLT-9");
+  assert.equal(Object.keys(g.nodes).length, 9);
+  assert.deepEqual(Object.values(g.folds), ["PLT-9"]);
+  assert.match(g.source, /f0\["\+4 children"\]/);
+  assert.match(g.source, /class f0 fold/);
+  const open = ticketGraph(records, "PLT-9", 2, false, new Set(["PLT-9"]));
+  assert.equal(Object.keys(open.nodes).length, 13);
+  assert.deepEqual(open.folds, {});
+  // From a child, its siblings are folded the same way.
+  const fromChild = ticketGraph(records, "PLT-15");
+  assert.ok(Object.values(fromChild.nodes).includes("PLT-15"));
+  assert.deepEqual(Object.values(fromChild.folds), ["PLT-9"]);
+  assert.equal(neighbours(records, "PLT-9").length, 12);
 });

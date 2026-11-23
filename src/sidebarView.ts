@@ -74,6 +74,9 @@ class SidebarView implements vscode.WebviewViewProvider {
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;
+      case "listChildren":
+        await tickets.listChildren(m.key);
+        return;
       case "ticketGraph":
         showTicketGraph(this.context, m.key);
         return;

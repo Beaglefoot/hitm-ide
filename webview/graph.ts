@@ -28,6 +28,8 @@ let state: ToGraph | undefined;
 let selected: string | undefined;
 let drawn = "";
 let count = 0;
+/** Epics whose children are all shown: a +N box was clicked. */
+const expanded = new Set<string>();
 
 const byKey = () => new Map<string, TicketCard>((state?.tickets ?? []).map((t) => [t.key, t]));
 const urlOf = (key: string, t?: TicketCard) => ticketLink(key, state?.ticketUrl ?? "", t?.url);
@@ -55,7 +57,7 @@ async function render(): Promise<void> {
   head.innerHTML =
     `<strong>${escapeHtml(state.center)}</strong>${center?.title ? ` ${escapeHtml(center.title.value)}` : ""}` +
     `<span class="muted"> · links two hops out</span>`;
-  const g = ticketGraph(tickets as Map<string, GraphTicket>, state.center, 2, dark());
+  const g = ticketGraph(tickets as Map<string, GraphTicket>, state.center, 2, dark(), expanded);
   if (g.source !== drawn) {
     drawn = g.source;
     try {
@@ -66,7 +68,11 @@ async function render(): Promise<void> {
     }
     // Each box carries its ticket key, so a click knows which ticket it is.
     for (const el of Array.from(graph.querySelectorAll<SVGGElement>("g.node"))) {
-      const id = el.dataset.id ?? /flowchart-(n\d+)-/.exec(el.id)?.[1];
+      const id = el.dataset.id ?? /flowchart-([nf]\d+)-/.exec(el.id)?.[1];
+      if (id && g.folds[id]) {
+        el.dataset.fold = g.folds[id];
+        continue;
+      }
       const key = id && g.nodes[id];
       if (!key) continue;
       el.dataset.key = key;
@@ -80,6 +86,12 @@ async function render(): Promise<void> {
 }
 
 graph.addEventListener("click", (e) => {
+  const fold = (e.target as Element).closest?.<SVGGElement>("g.node[data-fold]");
+  if (fold) {
+    expanded.add(fold.dataset.fold!);
+    void render();
+    return;
+  }
   const node = (e.target as Element).closest?.<SVGGElement>("g.node[data-key]");
   if (!node) return;
   selected = node.dataset.key;
@@ -94,6 +106,9 @@ card.addEventListener("click", (e) => {
   if (b.dataset.action === "fetch-ticket") {
     b.setAttribute("disabled", "");
     vscode.postMessage({ type: "fetch", key });
+  } else if (b.dataset.action === "list-children") {
+    b.setAttribute("disabled", "");
+    vscode.postMessage({ type: "listChildren", key });
   } else if (b.dataset.action === "center-ticket") vscode.postMessage({ type: "center", key });
   else if (b.dataset.action === "open-ticket") vscode.postMessage({ type: "openUrl", url: b.dataset.url ?? "" });
 });

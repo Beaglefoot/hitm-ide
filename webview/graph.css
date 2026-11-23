@@ -22,7 +22,7 @@ body {
 #head { margin-bottom: 10px; }
 #graph { overflow: auto; }
 #graph svg { max-width: none; }
-#graph g.node[data-key] { cursor: pointer; }
+#graph g.node[data-key], #graph g.node[data-fold] { cursor: pointer; }
 #graph g.node.selected rect { stroke-width: 3px !important; }
 .legend { margin-top: 10px; color: var(--muted); font-size: 12px; }
 .muted { color: var(--muted); }
