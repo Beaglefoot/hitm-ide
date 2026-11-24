@@ -77,15 +77,51 @@ function readJson(path: string): Promise<unknown> {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-export function parseTerms(data: unknown): TermEntry[] {
-  const entries = (data as { entries?: unknown[] } | undefined)?.entries;
-  if (!Array.isArray(entries)) return [];
-  return entries.map((raw) => {
-    const e = raw as Record<string, unknown>;
-    const words = e.words && typeof e.words === "object" ? Object.keys(e.words) : [];
-    const status = e.status === "settled" || e.status === "dismissed" ? e.status : "open";
-    return { id: Number(e.id), status, idea: str(e.idea), rec: str(e.rec), term: str(e.term), words };
-  });
+/** The `terms` tool's local file, next to its list: this clone's T numbers and the sightings. */
+export function localTermsPath(terms: string): string {
+  return join(dirname(terms), "terms.local.json");
+}
+
+function termEntry(e: Record<string, unknown>, id: number, words: string[]): TermEntry {
+  const status = e.status === "settled" || e.status === "dismissed" ? e.status : "open";
+  return { id, status, idea: str(e.idea), rec: str(e.rec), term: str(e.term), words };
+}
+
+/**
+ * The entries of the term list. The shared file keys entries by their term and
+ * holds no numbers; the local file maps each key to its T number. An entry the
+ * local file does not know yet is numbered as `terms` will number it: the next
+ * numbers, oldest first. A list still in the old single file has its numbers.
+ */
+export function parseTerms(data: unknown, local?: unknown): TermEntry[] {
+  const entries = (data as { entries?: unknown } | undefined)?.entries;
+  if (Array.isArray(entries)) {
+    return entries.map((raw) => {
+      const e = raw as Record<string, unknown>;
+      const words = e.words && typeof e.words === "object" ? Object.keys(e.words) : [];
+      return termEntry(e, Number(e.id), words);
+    });
+  }
+  if (!entries || typeof entries !== "object") return [];
+  const own = (local ?? {}) as { ids?: Record<string, number>; next_id?: number };
+  const ids = own.ids ?? {};
+  let next = Number(own.next_id) || 1;
+  const keyed = Object.entries(entries as Record<string, Record<string, unknown>>).map(([key, e]) => ({ key, e }));
+  const unnumbered = keyed
+    .filter(({ key }) => typeof ids[key] !== "number")
+    .sort((a, b) => cmp(str(a.e.created), str(b.e.created)) || cmp(name(a.e, a.key).toLowerCase(), name(b.e, b.key).toLowerCase()));
+  const numbered = new Map<string, number>(unnumbered.map(({ key }) => [key, next++]));
+  return keyed
+    .map(({ key, e }) => termEntry(e, ids[key] ?? numbered.get(key)!, Array.isArray(e.words) ? e.words.map(str) : []))
+    .sort((a, b) => a.id - b.id);
+}
+
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The name `terms` orders new entries by: the term, else the recommendation, else the first word. */
+function name(e: Record<string, unknown>, key: string): string {
+  const first = Array.isArray(e.words) ? str(e.words[0]) : "";
+  return str(e.term) || str(e.rec) || first || key;
 }
 
 export function parseDecisions(data: unknown): Decision[] {
@@ -104,13 +140,18 @@ export function parseDecisions(data: unknown): Decision[] {
 }
 
 export async function readSnapshot(sessionId: string, project: string, where: Locations): Promise<Snapshot> {
-  const [terms, decisions] = await Promise.all([readJson(where.terms), readJson(where.decisions)]);
-  return { sessionId, project, terms: parseTerms(terms), decisions: parseDecisions(decisions) };
+  const [terms, local, decisions] = await Promise.all([
+    readJson(where.terms),
+    readJson(localTermsPath(where.terms)),
+    readJson(where.decisions),
+  ]);
+  return { sessionId, project, terms: parseTerms(terms, local), decisions: parseDecisions(decisions) };
 }
 
 /**
- * Watches both files and calls back with a fresh snapshot. Polls file stats:
- * the tools replace files by rename, and either file may not exist yet.
+ * Watches the term list, its local file and the ledger, and calls back with a
+ * fresh snapshot. Polls file stats: the tools replace files by rename, and any
+ * of them may not exist yet.
  * Returns a function that stops watching.
  */
 export function watchSnapshot(
@@ -125,7 +166,7 @@ export function watchSnapshot(
       if (!stopped) onChange(s);
     });
   };
-  const paths = [where.terms, where.decisions];
+  const paths = [where.terms, localTermsPath(where.terms), where.decisions];
   for (const path of paths) watchFile(path, { interval: 700 }, reload);
   return () => {
     stopped = true;

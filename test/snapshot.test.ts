@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyLedger, ensureLedger } from "../src/core/snapshot.ts";
+import { copyLedger, ensureLedger, localTermsPath, parseTerms } from "../src/core/snapshot.ts";
 
 test("an empty ledger is created once, in the shape dec starts from", () => {
   const root = mkdtempSync(join(tmpdir(), "hitm-"));
@@ -25,4 +25,43 @@ test("a forked session gets a copy of the ledger under its own id, once", () => 
   assert.deepEqual(JSON.parse(readFileSync(to, "utf8")), { project: "/p", session: "new", next_id: 2, decisions: [{ id: 1 }] });
   assert.equal(copyLedger(from, to, "new"), false);
   assert.equal(copyLedger(join(dir, "none.json"), join(dir, "x.json"), "x"), false);
+});
+
+test("terms keyed by term take their numbers from the local file", () => {
+  const shared = {
+    version: 2,
+    entries: {
+      "hover card": { status: "settled", idea: "a card", rec: "hover card", term: "hover card", words: ["pop-up", "hover card"] },
+      lens: { idea: "a lens", rec: "lens", words: ["lens", "glass"] },
+    },
+  };
+  assert.deepEqual(parseTerms(shared, { next_id: 9, ids: { "hover card": 1, lens: 4 } }), [
+    { id: 1, status: "settled", idea: "a card", rec: "hover card", term: "hover card", words: ["pop-up", "hover card"] },
+    { id: 4, status: "open", idea: "a lens", rec: "lens", term: "", words: ["lens", "glass"] },
+  ]);
+});
+
+test("terms new to this clone are numbered as the terms tool numbers them: next, oldest first", () => {
+  const shared = {
+    version: 2,
+    entries: {
+      zoom: { idea: "z", rec: "zoom", words: ["zoom"], created: "2026-02-02 10:00" },
+      alpha: { idea: "a", rec: "alpha", words: ["alpha"], created: "2026-01-01 10:00" },
+      beta: { idea: "b", rec: "beta", words: ["beta"], created: "2026-01-01 10:00" },
+      card: { idea: "c", rec: "card", words: ["card"] },
+    },
+  };
+  const ids = parseTerms(shared, { next_id: 5, ids: { card: 2 } }).map((t) => [t.rec, t.id]);
+  assert.deepEqual(ids, [["card", 2], ["alpha", 5], ["beta", 6], ["zoom", 7]]);
+  assert.deepEqual(parseTerms(shared).map((t) => t.id), [1, 2, 3, 4]);
+});
+
+test("a term list in the old single file keeps its numbers", () => {
+  const old = { next_id: 3, entries: [{ id: 2, status: "open", idea: "i", rec: "r", term: "", words: { r: [], s: [] } }] };
+  assert.deepEqual(parseTerms(old), [{ id: 2, status: "open", idea: "i", rec: "r", term: "", words: ["r", "s"] }]);
+  assert.deepEqual(parseTerms(undefined), []);
+});
+
+test("the local term file sits next to the list", () => {
+  assert.equal(localTermsPath(join("/p", ".claude", "terms.json")), join("/p", ".claude", "terms.local.json"));
 });

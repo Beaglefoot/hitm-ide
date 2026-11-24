@@ -23,8 +23,9 @@ coloured with your editor's colour theme.
 
 Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
 
-Cards read the project's term list (`terms path`), this session's decision ledger
-(`dec path`) and the project's Markdown files, and update when any of them changes.
+Cards read the project's term list (`terms path`, with its T numbers from
+`terms.local.json` beside it), this session's decision ledger (`dec path`) and the
+project's Markdown files, and update when any of them changes.
 
 Document references need no setting. Every heading of the project's Markdown files is
 one, and so is a numbered list item such as `- [ ] P13: …` once a file has three with

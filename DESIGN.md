@@ -41,7 +41,7 @@ Principles:
 ## Architecture
 
 ```text
-            index: .claude/terms.json · .claude/decisions/<session>.json
+   index: .claude/terms.json (+ .local.json) · .claude/decisions/<session>.json
                ▲ read/write (dec, terms)              ▲ read, watched
 Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview: panel page
                      src/panel.ts, src/sidePanel.ts      webview/main.ts
@@ -61,10 +61,10 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 - The panel talks to Claude through the Agent SDK with the user's settings.
 - Session ledgers stay JSON, one per session in `.claude/decisions/`, untracked:
   they are personal scratch.
-- What the team shares is in git: the term list as `.claude/terms.json`, exported
-  for reading into `GLOSSARY.md` (see [Terms](#terms)), and lasting decisions as
-  `docs/decisions/` (see [Decisions](#decisions)). Today `.claude/terms.json` is
-  still untracked and holds sightings too; they move out into a local file.
+- What the team shares is in git: the term list as `.claude/terms.json`, kept in
+  step with `GLOSSARY.md` (see [Terms](#terms)), and lasting decisions as
+  `docs/decisions/` (see [Decisions](#decisions)). T numbers and sightings stay in
+  the untracked `.claude/terms.local.json`.
 
 ## References in text
 
@@ -522,30 +522,58 @@ server's job.
 - The panel's check of the user's messages uses the same exported patterns, so both
   checks agree.
 - The term list stays `.claude/terms.json`, the source that `terms` reads and
-  writes, keyed by term. Its shared part (terms, retired words, origins, open
-  proposals) is tracked in git. Sightings are local data and go to an untracked
-  `.claude/terms.local.json`; the [index](#index-and-navigation) builds them once it
-  exists.
-- `GLOSSARY.md` is an export, not the source, because a team may already keep one
-  with its own format and rules. `terms export glossary` writes only between
-  `<!-- terms:begin -->` and `<!-- terms:end -->` and leaves the rest of the file
-  alone; with no glossary in the repo it creates one. The path and the block's
-  template are settings, so the block can follow the team's style. By default: one
-  section per settled term, open proposals under **Proposed**. It reruns when a term
-  is settled.
-- `terms` keeps a hash of the block it last wrote. When the block was edited by
-  hand, it does not overwrite it: it shows the difference so the edit can be taken
-  into `terms.json`. A hand edit is never lost, and no team format is ever parsed.
-- A team with an existing glossary adopts it once with `terms import`: Claude maps
-  its entries to terms and the user confirms them. There is no ongoing two-way sync.
+  writes: entries keyed by their term (an open one by its recommendation), sorted,
+  with no T numbers and no sightings, so a merge touches only the entries changed.
+  The untracked `.claude/terms.local.json` holds this clone's T numbers and the
+  sightings; the [index](#index-and-navigation) builds sightings once it exists. An
+  entry new to a clone, from a teammate, gets the next numbers, oldest first; the
+  panel numbers it the same way before `terms` runs.
+- Sharing is opted into per repository: `terms` keeps the list out of git
+  (`.git/info/exclude`) until `terms share`; once someone commits it, every clone
+  keeps it shared. A repository where one person uses `terms` alone stays clean.
+- `GLOSSARY.md` is kept in step with the list rather than generated from it,
+  because a team may already keep one with its own format and rules. A template
+  maps entries to the glossary's text both ways: fixed text with placeholders
+  (`{term}`, `{idea}`, `{retired|, }` for a list and its separator), optional parts
+  in `[...]`, where the entries sit (the whole file, under a heading, or between
+  `<!-- terms:begin -->` and `<!-- terms:end -->` when they share the file with other
+  text) and their order. Code builds a writer and a reader from it. The template and
+  the glossary's path are settings under `glossary` in `terms.json`, so every clone
+  uses the same ones.
+- `terms glossary analyze [PATH]` writes the template, and is the only step that
+  uses a model. Claude reads the glossary (headless with `claude -p` from a shell,
+  in the session inside Claude Code) and proposes a template. `terms` accepts it only
+  when reading the glossary with it and writing it back reproduces the file byte for
+  byte; otherwise it shows the lines that do not fit, and Claude revises the
+  template. The user confirms the template and the entries it reads. With no
+  glossary it takes the default template without a model: a `##` section per
+  settled term, so sections are [document references](#references-in-text), with
+  retired words as `Not: …`. When the team changes its style, the round trip fails
+  and analyze runs again.
+- `terms glossary sync` keeps both sides in step, both ways, without a model. The
+  local file keeps each term's base, as it was at the last glossary sync:
+  - changed only in the list: the entry is rewritten in place, or inserted in order;
+  - changed only in the glossary: the edit goes into the list, and an entry a
+    teammate wrote becomes a settled term, which is how an existing glossary is
+    adopted;
+  - changed on both: a conflict for the user. In a terminal it asks; otherwise it
+    lists the conflicts and exits 1, for CI;
+  - removed from the glossary: the term is not dismissed without asking.
+
+  A field the team's format has no place for (retired words, say) lives only in
+  `terms.json`. Glossary sync creates the glossary when there is none, runs after
+  each change to an entry, and the [indexer](#index-and-navigation) runs it when the
+  glossary changes.
+- The CLI keeps to those two commands for the glossary: none to write, check or
+  import one separately.
 - A term is identified by itself, since it is the one name for its idea. T numbers
-  are local shortcuts for conversation and never go into shared files; `terms` and CI
-  flag a duplicate term.
+  are local shortcuts for conversation and never go into shared files. A term left
+  twice by a merge stops every `terms` command, and so CI, until one is removed.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
-  they edit `.claude/terms.json` or ask someone with the tool. The Vale style
-  generated from the term list is committed, so anyone with Vale, and CI, gets
-  diagnostics.
+  they edit `GLOSSARY.md`, and the next glossary sync takes it into the list. The
+  Vale style generated from the term list is committed, so anyone with Vale, and CI,
+  gets diagnostics.
 
 ## Decisions
 
@@ -643,6 +671,8 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   can ask it (`terms where "hover card"`) instead of grepping. The cache is local,
   keyed by file hash and glossary version, never committed. It replaces
   `terms check` and `terms seen … @ file:line` for files.
+- The indexer runs `terms glossary sync` when `GLOSSARY.md` changes, so an edit made
+  by hand reaches the list without anyone running `terms`.
 - "Not this idea here" dismissals are shared in git next to the term list: they are
   judgments, not data, so a match dismissed once stays dismissed for the team.
 - The indexer also reads the project's local transcripts
