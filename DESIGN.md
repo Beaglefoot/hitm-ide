@@ -61,10 +61,10 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 - The panel talks to Claude through the Agent SDK with the user's settings.
 - Session ledgers stay JSON, one per session in `.claude/decisions/`, untracked:
   they are personal scratch.
-- What the team shares is markdown in git: the term list as `GLOSSARY.md` (see
-  [Terms](#terms)) and lasting decisions as `docs/decisions/` (see
-  [Decisions](#decisions)). Today the term list is still `.claude/terms.json`,
-  untracked; sightings move out of it into a local file.
+- What the team shares is in git: the term list as `.claude/terms.json`, exported
+  for reading into `GLOSSARY.md` (see [Terms](#terms)), and lasting decisions as
+  `docs/decisions/` (see [Decisions](#decisions)). Today `.claude/terms.json` is
+  still untracked and holds sightings too; they move out into a local file.
 
 ## References in text
 
@@ -501,7 +501,7 @@ Checks, by confidence:
 
 Quick fixes on a diagnostic: **replace** with the term; **add as a word** of the
 entry (`terms alias`), so the next match is exact; **not this idea here**, shared in git
-next to `GLOSSARY.md` so it does not come back for anyone. The last two make the checker more exact
+next to the term list so it does not come back for anyone. The last two make the checker more exact
 over time, each a click, not a chat turn.
 
 Code: split identifiers (`hoverCard`, `hover_card`) into words before matching;
@@ -521,16 +521,30 @@ server's job.
   cards, or quick fixes beyond replace; our terms language server comes later for those.
 - The panel's check of the user's messages uses the same exported patterns, so both
   checks agree.
-- The shared term list is `GLOSSARY.md` in git: the source that `terms` reads and
-  writes, editable by hand. One section per settled term, keyed by the term; open
-  proposals under **Proposed**, keyed by their recommended term. Sightings are not
-  stored by hand any more: the [index](#index-and-navigation) builds them.
+- The term list stays `.claude/terms.json`, the source that `terms` reads and
+  writes, keyed by term. Its shared part (terms, retired words, origins, open
+  proposals) is tracked in git. Sightings are local data and go to an untracked
+  `.claude/terms.local.json`; the [index](#index-and-navigation) builds them once it
+  exists.
+- `GLOSSARY.md` is an export, not the source, because a team may already keep one
+  with its own format and rules. `terms export glossary` writes only between
+  `<!-- terms:begin -->` and `<!-- terms:end -->` and leaves the rest of the file
+  alone; with no glossary in the repo it creates one. The path and the block's
+  template are settings, so the block can follow the team's style. By default: one
+  section per settled term, open proposals under **Proposed**. It reruns when a term
+  is settled.
+- `terms` keeps a hash of the block it last wrote. When the block was edited by
+  hand, it does not overwrite it: it shows the difference so the edit can be taken
+  into `terms.json`. A hand edit is never lost, and no team format is ever parsed.
+- A team with an existing glossary adopts it once with `terms import`: Claude maps
+  its entries to terms and the user confirms them. There is no ongoing two-way sync.
 - A term is identified by itself, since it is the one name for its idea. T numbers
   are local shortcuts for conversation and never go into shared files; `terms` and CI
   flag a duplicate term.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
-  which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. The Vale style
-  generated from the glossary is committed, so anyone with Vale, and CI, gets
+  which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
+  they edit `.claude/terms.json` or ask someone with the tool. The Vale style
+  generated from the term list is committed, so anyone with Vale, and CI, gets
   diagnostics.
 
 ## Decisions
@@ -603,8 +617,8 @@ As language extensions do, HITM indexes in the background.
 |---|---|---|
 | Where a word appears in the repo | `pop-up` at `docs/ui.md:40` | Local index, rebuilt from the files |
 | Where a word came up in a conversation | `warning` in session cdf890cd | Local index, rebuilt from the user's transcripts |
-| A person's judgment | "not this idea here" at `api.md:12` | Shared in git next to `GLOSSARY.md` |
-| Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in `GLOSSARY.md` or its decision file |
+| A person's judgment | "not this idea here" at `api.md:12` | Shared in git next to the term list |
+| Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in the term list or its decision file |
 
 Navigation, as for code symbols:
 
@@ -629,7 +643,7 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   can ask it (`terms where "hover card"`) instead of grepping. The cache is local,
   keyed by file hash and glossary version, never committed. It replaces
   `terms check` and `terms seen … @ file:line` for files.
-- "Not this idea here" dismissals are shared in git next to `GLOSSARY.md`: they are
+- "Not this idea here" dismissals are shared in git next to the term list: they are
   judgments, not data, so a match dismissed once stays dismissed for the team.
 - The indexer also reads the project's local transcripts
   (`~/.claude/projects/<project>/*.jsonl`): the user's messages and Claude's replies,

@@ -62,7 +62,7 @@ never reused, even when its item is dropped.
 - [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here
 - [ ] P28: Rename a term across docs, comments and diagrams in one step
 - [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching
-- [ ] P30: `GLOSSARY.md` in git as the term list, keyed by term; sightings in a local file; its sections are document references (P69)
+- [ ] P30: `.claude/terms.json` keyed by term, its shared part in git; sightings in a local file; `terms export glossary` into a marked block of `GLOSSARY.md`, with a drift check; `terms import` for an existing glossary; its sections are document references (P69)
 - [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed
 - [ ] P74: Propose a term from a selection (`terms propose` with the selected words)
 
@@ -83,7 +83,7 @@ never reused, even when its item is dropped.
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there
 - [ ] P42: `vscode://` links to a message, opened as P14 opens a session; Discuss from a session open read-only
 - [ ] P43: Archive origin transcripts so cleanup does not break their links
-- [ ] P44: Shared "not this idea here" dismissals next to `GLOSSARY.md`
+- [ ] P44: Shared "not this idea here" dismissals next to the term list
 - [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message
 - [ ] P68: Hover cards in Markdown files on terms, decisions, tickets, file paths and document references, from the same language server
 
