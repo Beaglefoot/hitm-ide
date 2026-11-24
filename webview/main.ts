@@ -148,7 +148,7 @@ function linkFiles(root: HTMLElement): void {
   if (unknown.length) vscode.postMessage({ type: "resolveFiles", names: unknown });
 }
 
-/** Every diagram type draws at its natural size; wide ones scroll instead of shrinking. */
+/** Every diagram type keeps its natural size in the SVG, so the page can show it fitted or at full size. */
 const naturalSize = Object.fromEntries(
   ["flowchart", "sequence", "gantt", "journey", "timeline", "class", "state", "er", "pie", "quadrantChart",
     "xyChart", "requirement", "architecture", "mindmap", "kanban", "gitGraph", "sankey", "packet", "block", "radar"]
@@ -559,10 +559,15 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
       const { svg } = await mermaid.render(`diagram-${++diagramCount}`, el.dataset.draw ?? src);
       el.innerHTML = svg;
       bindDiagramRefs(el);
-      if (el.scrollWidth > el.clientWidth + 4) {
+      // Measured at full size; drawn fitted until clicked.
+      el.classList.add("full");
+      const wide = el.scrollWidth > el.clientWidth + 4;
+      el.classList.remove("full");
+      if (wide) {
+        el.classList.add("wide");
         const hint = document.createElement("div");
         hint.className = "diagram-hint";
-        hint.textContent = "Wider than the panel: scroll sideways, or click the diagram to fit it.";
+        hint.textContent = "Shrunk to fit the panel: click the diagram for full size.";
         el.after(hint);
       }
     } catch (err) {
@@ -919,9 +924,9 @@ document.addEventListener("click", (e) => {
   if (target.id === "merge") return vscode.postMessage({ type: "merge" });
   if (target.id === "continue") return vscode.postMessage({ type: "continue" });
   if (target.id === "model") return vscode.postMessage({ type: "pickModel" });
-  const diagram = target.closest?.(".mermaid:not(.broken)") as HTMLElement | null;
+  const diagram = target.closest?.(".mermaid.wide") as HTMLElement | null;
   if (diagram) {
-    diagram.classList.toggle("fit");
+    diagram.classList.toggle("full");
     return;
   }
   const link = target.closest?.("a[href]") as HTMLAnchorElement | null;

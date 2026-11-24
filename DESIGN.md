@@ -767,8 +767,8 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
 
 ## Diagrams
 
-Mermaid fences are drawn at natural size; wide diagrams scroll sideways, and a click
-fits them to the panel. A box names its term as `[[hover card]]` in its label.
+Mermaid fences are drawn fitted to the panel, so the whole diagram is in view; a wide
+one says it was shrunk, and a click shows it at full size, scrolling sideways. A box names its term as `[[hover card]]` in its label.
 
 **Decided**
 - Diagrams are Mermaid text with boxes bound to terms: a bound box gets the term's
@@ -785,7 +785,7 @@ fits them to the panel. A box names its term as `[[hover card]]` in its label.
   and is left alone.
 - A box whose whole label is one reference shows its card anywhere on the box, and a
   click pins it; a reference among other words in a label is marked on its words only.
-  A click elsewhere on the diagram still fits it to the panel.
+  A click elsewhere on a wide diagram still switches it between fitted and full size.
 - Renaming a term updates diagrams through the rename itself (P28): the label is plain
   text, so the rename needs nothing diagram-specific.
 

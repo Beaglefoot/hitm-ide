@@ -2,8 +2,8 @@
 
 A VS Code extension for working with Claude when you are the person in the middle.
 Replies arrive in a conversation panel, not a terminal. References in a reply get a
-hover card and a link, and ```mermaid fences are drawn as diagrams at their natural
-size (click one to fit it to the panel). A box that names a term in its label,
+hover card and a link, and ```mermaid fences are drawn as diagrams fitted to the panel
+(click a wide one for full size). A box that names a term in its label,
 `A["[[hover card]]"]`, shows the term as its label and the term's hover card anywhere
 on the box; other references work in labels too. Other fences tagged with a language are
 coloured with your editor's colour theme.

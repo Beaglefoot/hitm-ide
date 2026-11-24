@@ -343,11 +343,13 @@ a { color: var(--link); }
 }
 
 /* diagrams */
-.mermaid { margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; text-align: center; cursor: zoom-out; }
-/* Natural size by default, so text stays readable; click to fit the panel's width. */
-.mermaid svg { max-width: none; height: auto; }
-.mermaid.fit { cursor: zoom-in; }
-.mermaid.fit svg { max-width: 100%; }
+.mermaid { margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; text-align: center; }
+/* Fitted to the panel by default, so the whole diagram is in view; a wide one is
+   shown at full size on a click, scrolling sideways. */
+.mermaid svg { max-width: 100%; height: auto; }
+.mermaid.wide { cursor: zoom-in; }
+.mermaid.wide.full { cursor: zoom-out; }
+.mermaid.full svg { max-width: none; }
 .mermaid.broken { text-align: left; }
 /* A box bound to a reference shows its card anywhere on it, so it reads as one. */
 .mermaid g.node[data-bound] { cursor: pointer; }
