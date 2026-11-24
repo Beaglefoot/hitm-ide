@@ -164,6 +164,19 @@ test("mermaid fences become diagram placeholders, and HTML is escaped", () => {
   const html = render("```mermaid\ngraph LR; A-->B\n```\n\n<script>x</script>");
   assert.match(html, /<div class="mermaid" data-src="graph LR; A--&#62;B\n">/);
   assert.doesNotMatch(html, /<script>/);
+  assert.doesNotMatch(html, /data-draw|data-refs/);
+});
+
+test("references in a diagram's labels are resolved as in text; the source stays as written for copying", () => {
+  const html = render('```mermaid\nflowchart LR\n  A["[[T1]]"] --> B["[[nothing]]"] --> C[[Load]]\n```');
+  const attr = (name: string) => asText(new RegExp(`${name}="([^"]*)"`).exec(html)![1]);
+  assert.equal(attr("data-src"), 'flowchart LR\n  A["[[T1]]"] --> B["[[nothing]]"] --> C[[Load]]\n');
+  assert.equal(attr("data-draw").replace(/[\u2061-\u2064]/g, ""), 'flowchart LR\n  A["hover card"] --> B["nothing"] --> C[[Load]]\n');
+  const refs = JSON.parse(attr("data-refs")) as Array<Record<string, string>>;
+  assert.deepEqual(
+    refs.map((r) => [r.class, r["data-kind"], r["data-key"]]),
+    [["ref ref-term", "term", "T1"], ["ref ref-unknown", "unknown", "nothing"]],
+  );
 });
 
 test("text written without the markup instructions is read for plain forms of items that exist", () => {

@@ -99,7 +99,7 @@ never reused, even when its item is dropped.
 ## [Diagrams](DESIGN.md#diagrams)
 
 - [x] P47: Mermaid fences drawn at readable size
-- [ ] P48: Mermaid boxes bound to terms: hover cards, and renames update them
+- [x] P48: Mermaid boxes bound to terms by `[[term]]` in the label get hover cards (renames update them with P28)
 - [ ] P49: Open `.mmd` files as rendered, editable diagrams
 
 ## [Knowledge state](DESIGN.md#knowledge-state)

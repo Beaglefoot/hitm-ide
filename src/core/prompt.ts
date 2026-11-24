@@ -27,6 +27,8 @@ link. Use these instead of restating what a card shows:
   \`DESIGN.md#anchor\`; the panel shows the heading and opens the file there.
 - A \`\`\`mermaid fence is drawn as a diagram. Draw one when a mechanism, flow or
   set of options is easier to see than to read; keep it to the parts that matter.
+  A box that stands for a term names it in its label, \`A["[[hover card]]"]\`,
+  so the box shows the term's card; other references work in labels too.
 - Write no raw HTML: the panel escapes it.
 `.trim();
 

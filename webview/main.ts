@@ -3,6 +3,7 @@
 // In a side discussion it shows the passage and the Bring back and Merge buttons.
 
 import mermaid from "mermaid";
+import { splitMarked } from "../src/core/diagram.ts";
 import { findPassage } from "../src/core/passage.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { stopsTurn } from "../src/core/stopKey.ts";
@@ -555,8 +556,9 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
     el.dataset.done = "1";
     const src = el.dataset.src ?? "";
     try {
-      const { svg } = await mermaid.render(`diagram-${++diagramCount}`, src);
+      const { svg } = await mermaid.render(`diagram-${++diagramCount}`, el.dataset.draw ?? src);
       el.innerHTML = svg;
+      bindDiagramRefs(el);
       if (el.scrollWidth > el.clientWidth + 4) {
         const hint = document.createElement("div");
         hint.className = "diagram-hint";
@@ -567,6 +569,51 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
       el.classList.add("broken");
       el.innerHTML = `<div class="diagram-error">Diagram failed: ${escapeHtml(String((err as Error).message ?? err))}</div><pre><code>${escapeHtml(src)}</code></pre>`;
     }
+  }
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * Turns the marked labels of a drawn diagram into references (src/core/diagram.ts):
+ * a <span> in an HTML label, a <tspan> in SVG text. A box whose whole label is one
+ * reference is bound to it, so the whole box shows its card (see refOf).
+ */
+function bindDiagramRefs(el: HTMLElement): void {
+  if (!el.dataset.refs) return;
+  const refs = JSON.parse(el.dataset.refs) as Array<Record<string, string>>;
+  const nodes: Text[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+  splitMarked(nodes.map((n) => n.data)).forEach((pieces, i) => {
+    const node = nodes[i];
+    if (pieces.every((p) => p.ref === undefined) && pieces.map((p) => p.text).join("") === node.data) return;
+    const parent = node.parentElement;
+    // Text that is not drawn, such as a <title>, only loses its marks.
+    if (!parent || parent.closest("style, title, desc")) {
+      node.data = pieces.map((p) => p.text).join("");
+      return;
+    }
+    const svg = parent instanceof SVGElement;
+    const out = document.createDocumentFragment();
+    for (const piece of pieces) {
+      const attrs = piece.ref === undefined ? undefined : refs[piece.ref];
+      if (!attrs) {
+        out.append(piece.text);
+        continue;
+      }
+      const ref = svg ? document.createElementNS(SVG_NS, "tspan") : document.createElement("span");
+      for (const [name, value] of Object.entries(attrs)) ref.setAttribute(name, value);
+      ref.textContent = piece.text;
+      out.append(ref);
+    }
+    node.replaceWith(out);
+  });
+  const bare = (text: string | null) => (text ?? "").replace(/\s+/g, "");
+  for (const box of Array.from(el.querySelectorAll<SVGGElement>("g.node"))) {
+    const inside = Array.from(box.querySelectorAll<Element>(".ref"));
+    const keys = new Set(inside.map((r) => r.getAttribute("data-key")));
+    if (keys.size === 1 && bare(box.textContent) === bare(inside.map((r) => r.textContent).join(""))) box.dataset.bound = "";
   }
 }
 
@@ -787,7 +834,11 @@ function cardHtml(el: HTMLElement): string {
   return `<p>No term or decision named <strong>${escapeHtml(key)}</strong>.</p>`;
 }
 
-const refOf = (target: EventTarget | null) => (target as HTMLElement | null)?.closest?.<HTMLElement>(".ref") ?? undefined;
+/** The reference at a target: one in the text, or the one a diagram's box is bound to. */
+const refOf = (target: EventTarget | null) => {
+  const el = target as HTMLElement | null;
+  return el?.closest?.<HTMLElement>(".ref") ?? el?.closest?.("g.node[data-bound]")?.querySelector<HTMLElement>(".ref") ?? undefined;
+};
 /** What shows a card under the pointer: a reference, or else a side discussion's passage. */
 const hoverOf = (target: EventTarget | null) =>
   refOf(target) ?? (target as HTMLElement | null)?.closest?.<HTMLElement>("mark.side-anchor") ?? undefined;

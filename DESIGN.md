@@ -768,16 +768,28 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
 ## Diagrams
 
 Mermaid fences are drawn at natural size; wide diagrams scroll sideways, and a click
-fits them to the panel.
+fits them to the panel. A box names its term as `[[hover card]]` in its label.
 
 **Decided**
 - Diagrams are Mermaid text with boxes bound to terms: a bound box gets the term's
   hover card, and renaming the term updates the diagram. Text, because Claude edits it
   cheaply; Mermaid, because it is built in and GitHub shows it. D2 can be added later
   if large architecture diagrams become common.
+- A box names its term with `[[hover card]]` in its label, as replies cite terms, so a
+  box is bound only where Claude means the term. It is drawn as the name; `[[T1]]`
+  works in the panel too, but shared files use the name, as T numbers stay local. On
+  GitHub the brackets show; that is the price of one form everywhere, and of a rename
+  being a plain text edit.
+- Any `[[…]]` reference works in a label and resolves as it does in text; one naming
+  nothing is an error. `A[[Load]]`, right after a node id, is Mermaid's subroutine box
+  and is left alone.
+- A box whose whole label is one reference shows its card anywhere on the box, and a
+  click pins it; a reference among other words in a label is marked on its words only.
+  A click elsewhere on the diagram still fits it to the panel.
+- Renaming a term updates diagrams through the rename itself (P28): the label is plain
+  text, so the rename needs nothing diagram-specific.
 
 **Open**
-- How a box names its term (its id, a class, or `[[T1]]` in the label).
 - Opening `.mmd` files as rendered, editable diagrams.
 
 ## Knowledge state

@@ -13,6 +13,7 @@
 // Runs in the webview; kept free of DOM and VS Code so tests run in Node.
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
+import { bindDiagram } from "./diagram.ts";
 import { DocumentIndex } from "./documents.ts";
 import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
 import { ticketLink } from "./tickets.ts";
@@ -361,6 +362,11 @@ class Scanner {
     return ref && { kind: "ticket", key: ref.key, label: href };
   }
 
+  /** What [[…]] names, as in a reply's text. */
+  wiki(inner: string): RefMeta {
+    return resolveWiki(inner, this.snapshot, this.docs);
+  }
+
   /** A retired word mentioned as a word, in inline code. */
   retiredWord(code: string): RefMeta | undefined {
     const text = code.trim();
@@ -439,13 +445,22 @@ function refHtml(ref: RefMeta, settings: MarkupSettings, inner?: string): string
   return `${refOpen(ref, settings)}${content}</span>`;
 }
 
-function refOpen(ref: RefMeta, settings: MarkupSettings): string {
-  const classes = `ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}${ref.bare ? " ref-bare" : ""}`;
-  const attrs = [`class="${classes}"`, `data-kind="${ref.kind}"`, `data-key="${escapeHtml(ref.key)}"`];
-  if (ref.line !== undefined) attrs.push(`data-line="${ref.line}"`);
+/** A reference element's attributes, unescaped: the same in text and in a drawn diagram. */
+export function refAttrs(ref: RefMeta, settings: MarkupSettings): Record<string, string> {
+  const attrs: Record<string, string> = {
+    class: `ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}${ref.bare ? " ref-bare" : ""}`,
+    "data-kind": ref.kind,
+    "data-key": ref.key,
+  };
+  if (ref.line !== undefined) attrs["data-line"] = String(ref.line);
   const url = ref.kind === "ticket" ? ticketLink(ref.key, settings.ticketUrl) : undefined;
-  if (url) attrs.push(`data-url="${escapeHtml(url)}"`);
-  attrs.push(`tabindex="0"`);
+  if (url) attrs["data-url"] = url;
+  attrs.tabindex = "0";
+  return attrs;
+}
+
+function refOpen(ref: RefMeta, settings: MarkupSettings): string {
+  const attrs = Object.entries(refAttrs(ref, settings)).map(([k, v]) => `${k}="${escapeHtml(v)}"`);
   return `<span ${attrs.join(" ")}>`;
 }
 
@@ -535,6 +550,23 @@ function codeRef(content: string): RefMeta | undefined {
   return undefined;
 }
 
+/**
+ * A diagram's placeholder. data-src keeps the source as written, for copying; when
+ * its labels cite items ([[hover card]] in a box), data-draw is the source to draw
+ * and data-refs the attributes of the references its marks number (src/core/diagram.ts).
+ */
+function diagramHtml(source: string, scanner: Scanner | undefined, settings: MarkupSettings): string {
+  const bound = scanner
+    ? bindDiagram(source, (inner) => {
+        const ref = scanner.wiki(inner);
+        return { ref: refAttrs(ref, settings), label: ref.label };
+      })
+    : undefined;
+  const attrs = [`class="mermaid"`, `data-src="${escapeHtml(source)}"`];
+  if (bound?.refs.length) attrs.push(`data-draw="${escapeHtml(bound.source)}"`, `data-refs="${escapeHtml(JSON.stringify(bound.refs))}"`);
+  return `<div ${attrs.join(" ")}></div>\n`;
+}
+
 export interface RenderOptions {
   /** Mark settled and retired term words by spelling: for the user's messages, not Claude's. */
   spelling?: boolean;
@@ -575,9 +607,7 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
   const fence = md.renderer.rules.fence!;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx];
-    if (token.info.trim().split(/\s+/)[0] === "mermaid") {
-      return `<div class="mermaid" data-src="${escapeHtml(token.content)}"></div>\n`;
-    }
+    if (token.info.trim().split(/\s+/)[0] === "mermaid") return diagramHtml(token.content, (env as Env).scanner, settings);
     return fence(tokens, idx, options, env, self);
   };
 

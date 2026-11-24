@@ -349,6 +349,8 @@ a { color: var(--link); }
 .mermaid.fit { cursor: zoom-in; }
 .mermaid.fit svg { max-width: 100%; }
 .mermaid.broken { text-align: left; }
+/* A box bound to a reference shows its card anywhere on it, so it reads as one. */
+.mermaid g.node[data-bound] { cursor: pointer; }
 .diagram-hint { margin: -4px 0 8px; color: var(--muted); font-size: 11px; }
 .diagram-error { color: var(--vscode-errorForeground, #f48771); margin-bottom: 6px; }
 

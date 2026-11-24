@@ -3,7 +3,9 @@
 A VS Code extension for working with Claude when you are the person in the middle.
 Replies arrive in a conversation panel, not a terminal. References in a reply get a
 hover card and a link, and ```mermaid fences are drawn as diagrams at their natural
-size (click one to fit it to the panel). Other fences tagged with a language are
+size (click one to fit it to the panel). A box that names a term in its label,
+`A["[[hover card]]"]`, shows the term as its label and the term's hover card anywhere
+on the box; other references work in labels too. Other fences tagged with a language are
 coloured with your editor's colour theme.
 
 | Reference | Written as | Card shows | Click |
@@ -179,6 +181,9 @@ starts a fresh session with its own ledger.
   reference markup.
 - `src/core/markup.ts` turns a reply's markdown into HTML with references marked. It
   runs in the webview and in tests.
+- `src/core/diagram.ts` carries references in a Mermaid diagram's labels through
+  Mermaid: each goes in as its label between invisible marks, and the page wraps the
+  marked text in a reference once the diagram is drawn.
 - `src/core/snapshot.ts` reads and watches the term list and the ledger.
 - `src/core/documents.ts` reads a Markdown file into its document references
   (headings, numbered items) and resolves what a reference names, in the extension and
