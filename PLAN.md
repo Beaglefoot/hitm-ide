@@ -100,7 +100,7 @@ never reused, even when its item is dropped.
 
 - [x] P47: Mermaid fences drawn fitted to the panel; a wide one at full size on a click
 - [x] P48: Mermaid boxes bound to terms by `[[term]]` in the label get hover cards (renames update them with P28)
-- [ ] P49: Open `.mmd` files as rendered, editable diagrams
+- ~~P49: Open `.mmd` files as rendered, editable diagrams~~ Dropped: Mermaid extensions already draw them ([why](DESIGN.md#diagrams))
 
 ## [Knowledge state](DESIGN.md#knowledge-state)
 

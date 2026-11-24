@@ -788,9 +788,12 @@ one says it was shrunk, and a click shows it at full size, scrolling sideways. A
   A click elsewhere on a wide diagram still switches it between fitted and full size.
 - Renaming a term updates diagrams through the rename itself (P28): the label is plain
   text, so the rename needs nothing diagram-specific.
-
-**Open**
-- Opening `.mmd` files as rendered, editable diagrams.
+- HITM does not draw `.mmd` files. Drawing one beside its text is what Mermaid
+  extensions already do; what HITM would add is hover cards on boxes that cite terms,
+  which matters only if diagrams live in `.mmd` files full of term references. Claude's
+  diagrams arrive as fences in replies, which the panel draws, and diagrams kept in the
+  repository sit in Markdown files, where GitHub draws them. A second webview for this
+  did not pay for itself.
 
 ## Knowledge state
 
