@@ -533,37 +533,51 @@ server's job.
   keeps it shared. A repository where one person uses `terms` alone stays clean.
 - `GLOSSARY.md` is kept in step with the list rather than generated from it,
   because a team may already keep one with its own format and rules. A template
-  maps entries to the glossary's text both ways: fixed text with placeholders
-  (`{term}`, `{idea}`, `{retired|, }` for a list and its separator), optional parts
-  in `[...]`, where the entries sit (the whole file, under a heading, or between
-  `<!-- terms:begin -->` and `<!-- terms:end -->` when they share the file with other
-  text) and their order. Code builds a writer and a reader from it. The template and
-  the glossary's path are settings under `glossary` in `terms.json`, so every clone
-  uses the same ones.
-- `terms glossary analyze [PATH]` writes the template, and is the only step that
-  uses a model. Claude reads the glossary (headless with `claude -p` from a shell,
-  in the session inside Claude Code) and proposes a template. `terms` accepts it only
-  when reading the glossary with it and writing it back reproduces the file byte for
-  byte; otherwise it shows the lines that do not fit, and Claude revises the
-  template. The user confirms the template and the entries it reads. With no
-  glossary it takes the default template without a model: a `##` section per
-  settled term, so sections are [document references](#references-in-text), with
-  retired words as `Not: …`. When the team changes its style, the round trip fails
-  and analyze runs again.
-- `terms glossary sync` keeps both sides in step, both ways, without a model. The
-  local file keeps each term's base, as it was at the last glossary sync:
+  maps entries to the glossary's text both ways: `entry` is fixed text with the
+  fields `{term}`, `{idea}` and `{retired|, }` (a list and its separator), with
+  optional parts in `[...]`; `between` is the text between two entries; `after` and
+  `before` are whole lines that bound the entries, needed only when the text around
+  them would read as entries too; `order` says whether a new entry is sorted in or
+  appended. Text before the first entry and after the last is the file's own and is
+  kept as it is. Code builds a writer and a reader from them. The settings and the
+  glossary's path live under `glossary` in `terms.json`, so every clone uses the
+  same ones.
+- `terms glossary analyze [PATH]` writes the settings, and is the only step that
+  uses a model. From a shell it asks `claude -p`; inside Claude Code the session
+  writes them and hands them over with `--settings`. `terms` accepts them only when
+  reading the glossary with them and writing it back reproduces the file byte for
+  byte, and they read at least one entry; otherwise it shows what does not fit, and
+  the model revises them, up to three tries from a shell. The model may answer that
+  the file is not a glossary at all, and nothing is saved. `order` is taken from the
+  entries. The user sees the settings and every entry they read, and confirms before
+  they are saved. With no glossary it takes the default settings without a model: a
+  `##` section per settled term, so sections are
+  [document references](#references-in-text), with retired words as `Not: …`; a
+  glossary with no entries yet takes them too. When the team changes its style, the
+  round trip fails and analyze runs again.
+- `terms glossary sync` keeps both sides in step, both ways, without a model. It
+  refuses a glossary that analyze has not read, since only a model can tell a
+  team's entries from its other headings, and settings that no longer read it back
+  or read no entries from it, so a changed style is never taken for an empty
+  glossary. The local file keeps each term's base, as it was at the last glossary
+  sync:
   - changed only in the list: the entry is rewritten in place, or inserted in order;
   - changed only in the glossary: the edit goes into the list, and an entry a
     teammate wrote becomes a settled term, which is how an existing glossary is
     adopted;
-  - changed on both: a conflict for the user. In a terminal it asks; otherwise it
-    lists the conflicts and exits 1, for CI;
-  - removed from the glossary: the term is not dismissed without asking.
+  - changed on both, or never synced and different: a conflict for the user;
+  - removed from the glossary: the term is not dismissed without asking;
+  - defined in the glossary under a word the list retires: a conflict whose only
+    fix is removing it from the glossary.
 
-  A field the team's format has no place for (retired words, say) lives only in
-  `terms.json`. Glossary sync creates the glossary when there is none, runs after
-  each change to an entry, and the [indexer](#index-and-navigation) runs it when the
-  glossary changes.
+  A conflict names the term in quotes and the two sides by their files
+  (`terms.json` and the glossary's path), shows both versions, and spells out what
+  each choice does. In a terminal it asks; otherwise it lists the conflicts and exits
+  1, for CI, until `--take terms|glossary [TERM]` settles them. A field the team's
+  format has no place for (retired words, say) lives only in `terms.json`. Glossary
+  sync creates the glossary when there is none, runs after each change to an entry
+  once the glossary has been synced, and the [indexer](#index-and-navigation) runs
+  it when the glossary changes and shows the conflicts it leaves.
 - The CLI keeps to those two commands for the glossary: none to write, check or
   import one separately.
 - A term is identified by itself, since it is the one name for its idea. T numbers
@@ -672,7 +686,8 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   keyed by file hash and glossary version, never committed. It replaces
   `terms check` and `terms seen … @ file:line` for files.
 - The indexer runs `terms glossary sync` when `GLOSSARY.md` changes, so an edit made
-  by hand reaches the list without anyone running `terms`.
+  by hand reaches the list without anyone running `terms`, and shows the conflicts it
+  leaves.
 - "Not this idea here" dismissals are shared in git next to the term list: they are
   judgments, not data, so a match dismissed once stays dismissed for the team.
 - The indexer also reads the project's local transcripts
@@ -709,6 +724,8 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   person wrote. The `[[…]]` forms Claude writes, and also a bare `D3`, a ticket key
   or a file path? Editor hovers cannot hold the panel's buttons or answer box, so an
   open decision's card there links to answering it.
+- How the editor shows the conflicts glossary sync leaves: diagnostics on the
+  glossary entries with the choices as quick fixes, a status bar item, or both.
 
 ## Tickets
 

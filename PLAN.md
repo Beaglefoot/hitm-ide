@@ -65,7 +65,7 @@ never reused, even when its item is dropped.
 - [x] P30: `.claude/terms.json` keyed by term, in git once `terms share` opts in; T numbers and sightings in an untracked local file ([terms](DESIGN.md#terms))
 - [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed
 - [ ] P74: Propose a term from a selection (`terms propose` with the selected words)
-- [ ] P76: `terms glossary analyze`: a model writes a two-way template for `GLOSSARY.md`, accepted when it reproduces the file; `terms glossary sync` keeps the list and the glossary in step both ways, with a base per term and conflicts asked; its sections are document references (P69) ([terms](DESIGN.md#terms))
+- [x] P76: `terms glossary analyze`: a model writes a two-way template for `GLOSSARY.md`, accepted when it reproduces the file; `terms glossary sync` keeps `terms.json` and the glossary in step both ways, with a base per term and conflicts asked; its sections are document references (P69) ([terms](DESIGN.md#terms))
 
 ## [Decisions](DESIGN.md#decisions)
 
@@ -78,7 +78,7 @@ never reused, even when its item is dropped.
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
 
-- [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI. Takes in the document references' Markdown reader (`src/core/documentStore.ts`, P69): its definitions, a cache on disk instead of the 2000-file cap, and where each item is cited; runs `terms glossary sync` when the glossary changes (P76)
+- [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI. Takes in the document references' Markdown reader (`src/core/documentStore.ts`, P69): its definitions, a cache on disk instead of the 2000-file cap, and where each item is cited; runs `terms glossary sync` when the glossary changes and shows the conflicts it leaves (P76)
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
 - [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there
