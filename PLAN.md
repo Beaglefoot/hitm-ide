@@ -78,7 +78,8 @@ never reused, even when its item is dropped.
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
 
-- [ ] P38: Background indexer for the repo, incremental; `terms index` and `terms where` in the CLI. Takes in the document references' Markdown reader (`src/core/documentStore.ts`, P69): its definitions, a cache on disk instead of the 2000-file cap, and where each item is cited; runs `terms glossary sync` when the glossary changes and shows the conflicts it leaves (P76)
+- [x] P38: Background indexer for the repo, incremental: `terms index` and `terms where` in the `terms` tool, over the project's Markdown; the editor runs it when files change, it runs `terms glossary sync` when the glossary changes, and the conflicts it leaves show as diagnostics with quick fixes (P76) ([index](DESIGN.md#index-and-navigation))
+- [ ] P77: Document references at repo scale: the Markdown reader (`src/core/documentStore.ts`, P69) keeps its items in a cache on disk instead of the 2000-file cap, and records where each item is cited
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
 - [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there

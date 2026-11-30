@@ -525,7 +525,8 @@ server's job.
   writes: entries keyed by their term (an open one by its recommendation), sorted,
   with no T numbers and no sightings, so a merge touches only the entries changed.
   The untracked `.claude/terms.local.json` holds this clone's T numbers and the
-  sightings; the [index](#index-and-navigation) builds sightings once it exists. An
+  sightings from conversations; the [index](#index-and-navigation) keeps where words
+  appear in files. An
   entry new to a clone, from a teammate, gets the next numbers, oldest first; the
   panel numbers it the same way before `terms` runs.
 - Sharing is opted into per repository: `terms` keeps the list out of git
@@ -679,15 +680,31 @@ and file references work through the same server; Go to origin needs HITM's pane
 Without the transcript (a teammate's, or a deleted one), Go to origin shows the gist.
 
 **Decided**
-- A background indexer builds sightings in the repo from the tracked files
-  (`git ls-files`): the terms language server indexes on open, with a status bar item,
-  and updates incrementally; `terms index` in the CLI uses the same code, and Claude
-  can ask it (`terms where "hover card"`) instead of grepping. The cache is local,
-  keyed by file hash and glossary version, never committed. It replaces
-  `terms check` and `terms seen … @ file:line` for files.
-- The indexer runs `terms glossary sync` when `GLOSSARY.md` changes, so an edit made
-  by hand reaches the list without anyone running `terms`, and shows the conflicts it
-  leaves.
+- The repo index lives in the `terms` tool, so Claude and teammates get it without
+  the editor and the matching rules exist once: `terms index` finds where the words
+  of every entry that is not dismissed appear, and `terms where "hover card"` (a
+  number, a term or any of its words) lists them as `path:line`, retired words
+  marked, so Claude asks it instead of grepping. It reads the project's Markdown
+  files (tracked or not ignored, from `git ls-files`), prose only, as `terms check`
+  reads it; comments in code come later, with the terms language server. Longer
+  words match first, so `view` does not count inside `feature view`.
+- The cache is local (`.claude/terms.index.json`, excluded from git, never
+  committed): each file keeps its size, time, hash and hits, so a run reads only the
+  files that changed, and a change to the entries' words starts it over. It replaces
+  `terms check` and `terms seen … @ file:line` for files in the project.
+- The editor runs `terms index` when a panel opens the project and again when a
+  Markdown file or the term list changes, one run at a time. A status bar item shows
+  "Indexing terms" only while a run takes longer than a second.
+- Once a glossary sync has run, `terms index` runs it again when `GLOSSARY.md` or
+  `terms.json` changed since the last index, so an edit made by hand reaches the
+  list without anyone running `terms`. The conflicts it leaves, or why it could not
+  run, are kept in the index with each way to settle them, in the tool's words. The
+  editor shows them as diagnostics on the glossary's entries (a conflict with no
+  entry there, or a sync that could not run, on the first line), so the Problems
+  panel counts them and no status bar item is needed. Each way to settle a conflict
+  is a quick fix that runs `terms glossary sync --take terms|glossary TERM`.
+- Document items (numbered items, headings) stay with the editor's own Markdown
+  reader, apart from the term index, since they are not about terms.
 - "Not this idea here" dismissals are shared in git next to the term list: they are
   judgments, not data, so a match dismissed once stays dismissed for the team.
 - The indexer also reads the project's local transcripts
@@ -724,8 +741,6 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   person wrote. The `[[…]]` forms Claude writes, and also a bare `D3`, a ticket key
   or a file path? Editor hovers cannot hold the panel's buttons or answer box, so an
   open decision's card there links to answering it.
-- How the editor shows the conflicts glossary sync leaves: diagnostics on the
-  glossary entries with the choices as quick fixes, a status bar item, or both.
 
 ## Tickets
 

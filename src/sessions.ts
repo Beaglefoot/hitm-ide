@@ -18,6 +18,7 @@ import { activated, closed, listedChanged, type Listed } from "./listed.ts";
 import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
+import { termIndex } from "./termIndex.ts";
 import { readTranscript, toolCall } from "./toolCalls.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
@@ -236,6 +237,7 @@ class SessionView implements Listed {
     if (!ConversationPanel.current) {
       tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
       documents.open(this.cwd);
+      termIndex.open(this.cwd, where.terms);
     }
     // The tickets it cites, for the sidebar's list. Fetches nothing.
     const { saved } = this.loaded;

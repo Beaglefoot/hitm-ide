@@ -1,0 +1,105 @@
+// The window's term index (P38): runs `terms index` when the panel opens a project
+// and again when its Markdown files or its term list change. The tool reads only
+// the files that changed, and runs glossary sync when the glossary or the list
+// changed; this keeps what it left for the editor to show.
+
+import { unwatchFile, watchFile } from "node:fs";
+import * as vscode from "vscode";
+import { watchMarkdown } from "./core/documentStore.ts";
+import { indexPath, NO_GLOSSARY, readGlossary, runIndex, type GlossaryState } from "./core/termIndex.ts";
+
+type Log = (line: string) => void;
+
+/** A run shorter than this shows nothing in the status bar. */
+const QUIET_MS = 1000;
+
+export class TermIndex {
+  private cwd?: string;
+  private termsPath = "";
+  private stopWatching?: () => void;
+  private running?: Promise<void>;
+  private again = false;
+  private status?: vscode.StatusBarItem;
+  private state: GlossaryState = NO_GLOSSARY;
+  private readonly emitter = new vscode.EventEmitter<void>();
+  readonly onDidChange = this.emitter.event;
+  private log: Log = () => {};
+
+  init(log: Log): void {
+    this.log = log;
+  }
+
+  get glossary(): GlossaryState {
+    return this.state;
+  }
+
+  /** The term list the index belongs to (`terms path`). */
+  get list(): string {
+    return this.termsPath;
+  }
+
+  /** Points at a project and its term list (`terms path`); nothing changes when they are the same. */
+  open(cwd: string, termsPath: string): void {
+    if (this.cwd === cwd && this.termsPath === termsPath) return;
+    this.stopWatching?.();
+    this.cwd = cwd;
+    this.termsPath = termsPath;
+    this.state = NO_GLOSSARY;
+    this.emitter.fire();
+    const stopMarkdown = watchMarkdown(cwd, () => this.update());
+    const onList = () => this.update();
+    watchFile(termsPath, { interval: 1000 }, onList);
+    this.stopWatching = () => {
+      stopMarkdown();
+      unwatchFile(termsPath, onList);
+    };
+    this.update();
+  }
+
+  dispose(): void {
+    this.stopWatching?.();
+    this.status?.dispose();
+    this.emitter.dispose();
+  }
+
+  /** Runs the index now: one run at a time, and one more queued when a change comes during it. */
+  update(): void {
+    if (!this.cwd) return;
+    if (this.running) {
+      this.again = true;
+      return;
+    }
+    const cwd = this.cwd;
+    const shown = setTimeout(() => this.showRunning(), QUIET_MS);
+    this.running = runIndex(cwd)
+      .then(async (error) => {
+        if (error) this.log(`terms index failed in ${cwd}: ${error}`);
+        if (cwd !== this.cwd) return;
+        const state = await readGlossary(indexPath(this.termsPath));
+        if (JSON.stringify(state) === JSON.stringify(this.state)) return;
+        this.state = state;
+        if (state.problem) this.log(`glossary sync could not run: ${state.problem.split("\n")[0]}`);
+        else if (state.conflicts.length) this.log(`glossary sync left ${state.conflicts.length} conflicts in ${state.path}`);
+        this.emitter.fire();
+      })
+      .finally(() => {
+        clearTimeout(shown);
+        this.status?.hide();
+        this.running = undefined;
+        if (this.again) {
+          this.again = false;
+          this.update();
+        }
+      });
+  }
+
+  private showRunning(): void {
+    this.status ??= vscode.window.createStatusBarItem("hitm.termIndex", vscode.StatusBarAlignment.Left);
+    this.status.name = "HITM term index";
+    this.status.text = "$(sync~spin) Indexing terms";
+    this.status.tooltip = "terms index: finding where each term's words appear in the project's Markdown";
+    this.status.show();
+  }
+}
+
+export const termIndex = new TermIndex();

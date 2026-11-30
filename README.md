@@ -32,6 +32,13 @@ one, and so is a numbered list item such as `- [ ] P13: …` once a file has thr
 that prefix (never D, T, M or S, which the panel uses). Claude is told the prefixes
 found when its session starts.
 
+While a panel is open, `terms index` keeps the project's term index current: where
+each term's words appear in its Markdown, which `terms where "hover card"` lists. It
+runs when a Markdown file or the term list changes, and reads only the files that
+changed. Once `GLOSSARY.md` has been synced, a change to it runs glossary sync, and
+the conflicts left show as warnings on the glossary's entries, in the Problems panel
+too; each way to settle one is a quick fix (Ctrl+. on the entry).
+
 `/dec` and `/terms` run in the panel, so their output shows at once and costs no
 tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 `/terms scan` go to Claude with the skill's instructions. Other slash commands go to
@@ -191,6 +198,11 @@ starts a fresh session with its own ledger.
   the page. `src/core/documentStore.ts` finds the project's Markdown files, rereads the
   ones that changed and watches the folder; `src/documents.ts` holds the items for the
   window and tells the panels when they change.
+- `src/termIndex.ts` runs `terms index` when the panel opens a project and when its
+  Markdown or term list changes; `src/core/termIndex.ts` runs the tool and reads back
+  the glossary conflicts the index keeps. `src/glossaryConflicts.ts` shows them as
+  diagnostics on `GLOSSARY.md`, with quick fixes that run
+  `terms glossary sync --take`.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

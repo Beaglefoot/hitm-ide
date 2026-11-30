@@ -31,6 +31,7 @@ import { showTicketGraph } from "./ticketGraph.ts";
 import { editorThemes } from "./theme.ts";
 import { issueContextOf, tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
+import { termIndex } from "./termIndex.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const VIEW_TYPE = "hitm.conversation";
@@ -401,6 +402,7 @@ export class ConversationPanel implements Listed {
     // Ticket records sit beside the ledgers: <project>/.claude/tickets/.
     tickets.open(join(dirname(dirname(where.decisions)), "tickets"), this.cwd);
     documents.open(this.cwd);
+    termIndex.open(this.cwd, where.terms);
     this.citeHistory();
     log(`project ${this.cwd}${this.folder ? "" : " (no folder open, using the home folder)"}; session ${id}`);
     apply(await readSnapshot(id, this.cwd, where));

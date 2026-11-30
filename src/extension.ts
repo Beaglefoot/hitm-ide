@@ -6,17 +6,22 @@ import { registerSidebar } from "./sidebarView.ts";
 import { SIDE_VIEW_TYPE } from "./sidePanel.ts";
 import { tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
+import { termIndex } from "./termIndex.ts";
+import { registerGlossaryConflicts } from "./glossaryConflicts.ts";
 import { editorThemes } from "./theme.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   tickets.init(context, log);
   documents.init(log);
+  termIndex.init(log);
   editorThemes.init(context, log);
   registerSidebar(context);
   registerOutline(context);
   registerSessions(context);
+  registerGlossaryConflicts(context);
   context.subscriptions.push(
     { dispose: () => tickets.dispose() },
+    { dispose: () => termIndex.dispose() },
     vscode.commands.registerCommand("hitm.openConversation", () => ConversationPanel.show(context)),
     vscode.commands.registerCommand("hitm.newConversation", async () => {
       await ConversationPanel.show(context).reset();

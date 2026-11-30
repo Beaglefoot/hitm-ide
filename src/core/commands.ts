@@ -28,7 +28,8 @@ export function needsClaude(c: Command): boolean {
   return first === "sync" || (c.tool === "terms" && first === "scan");
 }
 
-function binary(tool: Tool): string {
+/** The tool's `~/.local/bin` link when there is one, else its name on PATH. */
+export function binary(tool: Tool): string {
   const linked = join(homedir(), ".local", "bin", tool);
   return existsSync(linked) ? linked : tool;
 }
