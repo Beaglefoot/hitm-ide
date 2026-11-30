@@ -34,6 +34,16 @@ const HEADING = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 /** `- [ ] P13: text`, `* P13 — text`, `1. ADR4: text`. */
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?([A-Z]{1,6})(\d{1,5})\s*[:.–—-]\s+(.*)$/;
+/** `(needs: P26, P39)` at the end of an item: the items it cannot start without. */
+const NEEDS = /\s*\(needs:\s*([A-Z]{1,6}\d{1,5}(?:\s*,\s*[A-Z]{1,6}\d{1,5})*)\s*\)\s*$/;
+
+/** An item's text without its needs, and the keys it needs (P026 as P26). */
+export function splitNeeds(text: string): { text: string; needs?: string[] } {
+  const m = NEEDS.exec(text);
+  if (!m) return { text };
+  const needs = m[1].split(",").map((k) => k.trim().replace(/\d+$/, (n) => String(Number(n))));
+  return { text: text.slice(0, m.index).trim(), needs };
+}
 
 /** The document's lines with those inside code fences blanked, so a `#` there is not a heading. */
 function outsideFences(text: string): string[] {
@@ -101,7 +111,17 @@ export function parseMarkdown(file: string, path: string, text: string): DocItem
     counts.set(m[2], (counts.get(m[2]) ?? 0) + 1);
     if (seen.has(key)) return;
     seen.add(key);
-    items.push({ key, file, path, line: i + 1, text: m[4].trim(), ...(m[1] ? { done: m[1] !== " " } : {}), ...(section ? { context: section } : {}) });
+    const { text, needs } = splitNeeds(m[4].trim());
+    items.push({
+      key,
+      file,
+      path,
+      line: i + 1,
+      text,
+      ...(m[1] ? { done: m[1] !== " " } : {}),
+      ...(needs ? { needs } : {}),
+      ...(section ? { context: section } : {}),
+    });
   });
   return [...headings, ...items.filter((item) => (counts.get(prefixOf(item.key)) ?? 0) >= MIN_ITEMS)];
 }

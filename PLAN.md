@@ -43,7 +43,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P65: Ctrl+C stops Claude while it works, Esc too from the composer; a selection still copies
 - [x] P66: Copy buttons: your messages; replies as Markdown or plain text; code fences ([panel](DESIGN.md#conversation-panel))
 - [x] P69: Document references, found in the project's Markdown files with no setting: numbered items (`P13`, `[[P13]]`) and headings (`[[DESIGN#outline]]`, `DESIGN.md#outline`), with hover cards that open the file at the line. P30, P32 and P68 build on it ([references](DESIGN.md#references-in-text))
-- [ ] P78: A plan item's hover card lists what it needs (`(needs: P26, P39)`), each by its text and whether it is done, and says when the item is ready ([references](DESIGN.md#references-in-text))
+- [x] P78: A plan item's hover card lists what it needs (`(needs: P26, P39)`), each by its text and whether it is done, and says when the item is ready ([references](DESIGN.md#references-in-text))
 - [x] P75: The model in use (from the session's `init`) at the right end of the top bar, the spinner to its left; click to switch it for this conversation. Side discussions show their own ([panel](DESIGN.md#conversation-panel))
 
 ## [Side discussions](DESIGN.md#side-discussions)

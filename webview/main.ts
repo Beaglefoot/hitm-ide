@@ -790,7 +790,7 @@ function cardHtml(el: HTMLElement): string {
   }
   if (kind === "document") {
     const item = documentItem(key);
-    return item ? documentCard(item) : missingDocumentCard(key, docIndex.lookedIn(key));
+    return item ? documentCard(item, documentItem) : missingDocumentCard(key, docIndex.lookedIn(key));
   }
   if (kind === "message") {
     const n = Number(key.slice(1));

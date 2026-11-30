@@ -41,6 +41,8 @@ export interface DocItem {
   text: string;
   /** A checklist item: ticked or not. Absent for other items and headings. */
   done?: boolean;
+  /** The items it cannot start without, from `(needs: P26, P39)` at its end, which `text` leaves out. */
+  needs?: string[];
   /** The heading an item sits under; for a heading, the start of its first paragraph. */
   context?: string;
   /** Other places that define the same item key; this one came first. */

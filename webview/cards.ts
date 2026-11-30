@@ -113,19 +113,44 @@ const docText = (text: string) => escapeHtml(text.replace(/\[([^\]\n]*)\]\([^)\n
 const fileLink = (at: { file: string; path: string; line: number }) =>
   `<button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(at.path)}" data-line="${at.line}">${escapeHtml(at.file)}:${at.line}</button>`;
 
+const doneBadge = (done: boolean) => `<span class="badge ${done ? "decided" : "open"}">${done ? "done" : "to do"}</span>`;
+
 /**
- * A document reference: the item's text, whether a checklist item is done, and
- * where it is; for a heading, the start of its section.
+ * What an item needs: each by its key, text and whether it is done, a click opening
+ * it; then, for an open item, whether it is ready or what it still waits for.
  */
-export function documentCard(item: DocItem): string {
+function needsList(item: DocItem, get: (key: string) => DocItem | undefined): string {
+  if (!item.needs?.length) return "";
+  const found = item.needs.map((key) => ({ key, need: get(key) }));
+  const rows = found.map(({ key, need }) =>
+    need
+      ? `<li><button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(need.path)}" data-line="${need.line}">${escapeHtml(key)}</button> ` +
+        `${docText(need.text)}${need.done === undefined ? "" : ` ${doneBadge(need.done)}`}</li>`
+      : `<li>${escapeHtml(key)} <span class="badge missing">not found</span></li>`,
+  );
+  let state = "";
+  if (item.done === false) {
+    const waiting = found.filter(({ need }) => !need?.done).map(({ key }) => escapeHtml(key));
+    state = waiting.length ? `<p class="muted">Waits for ${waiting.join(", ")}.</p>` : `<p><strong>Ready</strong>: everything it needs is done.</p>`;
+  }
+  return `<p class="muted">Needs:</p><ul class="card-links">${rows.join("")}</ul>${state}`;
+}
+
+/**
+ * A document reference: the item's text, whether a checklist item is done, what it
+ * needs, and where it is; for a heading, the start of its section. `get` finds the
+ * items it needs.
+ */
+export function documentCard(item: DocItem, get: (key: string) => DocItem | undefined = () => undefined): string {
   const heading = item.key.includes("#");
-  const state = item.done === undefined ? "" : `<span class="badge ${item.done ? "decided" : "open"}">${item.done ? "done" : "to do"}</span>`;
+  const state = item.done === undefined ? "" : doneBadge(item.done);
   const where = heading ? "" : item.context ? `<p class="muted">Under ${docText(item.context)}</p>` : "";
   return (
     `<div class="card-head"><span class="card-key">${escapeHtml(heading ? item.file : item.key)}</span>${state}` +
     `${heading ? `<span class="badge">section</span>` : `<span class="badge">${escapeHtml(item.file)}</span>`}</div>` +
     `<div class="card-title">${docText(item.text)}</div>` +
     (heading && item.context ? `<p class="muted">${docText(item.context)}</p>` : where) +
+    needsList(item, get) +
     (item.also?.length ? `<p class="muted">Also defined in ${item.also.map(fileLink).join(", ")}.</p>` : "") +
     `<p class="muted">Click to open ${escapeHtml(item.file)}:${item.line}.</p>`
   );

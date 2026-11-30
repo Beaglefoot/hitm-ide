@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DocumentIndex, itemPrefixes, mergeItems, parseMarkdown, slug } from "../src/core/documents.ts";
+import { DocumentIndex, itemPrefixes, mergeItems, parseMarkdown, slug, splitNeeds } from "../src/core/documents.ts";
+import { documentCard } from "../webview/cards.ts";
 import { DocumentStore, markdownFiles } from "../src/core/documentStore.ts";
 
 const items = (file: string, text: string) => parseMarkdown(file, `/p/${file}`, text);
@@ -32,6 +33,33 @@ test("numbered items: key, text, ticked or not, and the heading they sit under",
   );
   assert.equal(found[1].text, "Outline of the conversation ([outline](DESIGN.md#outline))");
   assert.equal(found[0].path, "/p/PLAN.md");
+});
+
+test("(needs: …) at an item's end becomes its needs and leaves its text", () => {
+  assert.deepEqual(splitNeeds("Go to definition (needs: P26, P032,P39)"), { text: "Go to definition", needs: ["P26", "P32", "P39"] });
+  assert.deepEqual(splitNeeds("Hover cards ([index](DESIGN.md#index)) (needs: P26)"), {
+    text: "Hover cards ([index](DESIGN.md#index))",
+    needs: ["P26"],
+  });
+  // Only at the end, and only keys.
+  assert.deepEqual(splitNeeds("(needs: P26) then more"), { text: "(needs: P26) then more" });
+  assert.deepEqual(splitNeeds("Archive (needs: the index)"), { text: "Archive (needs: the index)" });
+  const found = items("PLAN.md", "- [ ] P1: a\n- [x] P2: b\n- [ ] P3: c (needs: P1, P2)");
+  assert.deepEqual(found.map((i) => [i.key, i.text, i.needs]), [
+    ["P1", "a", undefined],
+    ["P2", "b", undefined],
+    ["P3", "c", ["P1", "P2"]],
+  ]);
+});
+
+test("an item's card lists what it needs, and says when it is ready", () => {
+  const plan = new DocumentIndex(items("PLAN.md", "- [ ] P1: a\n- [x] P2: b\n- [ ] P3: c (needs: P1, P2)\n- [ ] P4: d (needs: P2)\n- [ ] P5: e (needs: P9)"));
+  const card = (key: string) => documentCard(plan.get(key)!, (k) => plan.get(k));
+  assert.match(card("P3"), /Needs:.*P1<\/button> a <span class="badge open">to do.*P2<\/button> b <span class="badge decided">done/);
+  assert.match(card("P3"), /Waits for P1\./);
+  assert.match(card("P4"), /Ready/);
+  assert.match(card("P5"), /P9 <span class="badge missing">not found.*Waits for P9\./);
+  assert.doesNotMatch(card("P1"), /Needs:/);
 });
 
 test("a prefix counts only with three items in one file, and never D, T, M or S", () => {

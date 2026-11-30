@@ -135,7 +135,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   section. A click opens the file at the line. Ticking a box shows at once.
 - An item that ends with `(needs: P26, P39)`, as open items in PLAN.md do, is shown
   without that suffix; its card lists each item it needs, by its text and whether
-  it is done, and says when all are done and the item is ready.
+  it is done, a click opening it, and one no file defines as not found. An open
+  item's card then says which needs it waits for, or that it is ready when all are
+  done.
 - A missing document reference is marked when it is drawn, not by the shared rule
   for missing items, since a project may have thousands of headings; the page draws
   the conversation again when a Markdown file changes.
