@@ -9,6 +9,10 @@ Each item has an ID (P1, P2, ...) to cite it by. IDs run in one sequence across
 the file: a new item takes the next free number wherever it goes, and a number is
 never reused, even when its item is dropped.
 
+An open item that cannot start before others are done names them at its end:
+`(needs: P26, P39)`. It is ready once every item it needs is checked off. Only
+direct needs are listed; the list stays after the item is done.
+
 ## [Conversation panel](DESIGN.md#conversation-panel)
 
 - [x] P1: Panel talking to Claude through the Agent SDK, with your settings and hooks
@@ -39,6 +43,7 @@ never reused, even when its item is dropped.
 - [x] P65: Ctrl+C stops Claude while it works, Esc too from the composer; a selection still copies
 - [x] P66: Copy buttons: your messages; replies as Markdown or plain text; code fences ([panel](DESIGN.md#conversation-panel))
 - [x] P69: Document references, found in the project's Markdown files with no setting: numbered items (`P13`, `[[P13]]`) and headings (`[[DESIGN#outline]]`, `DESIGN.md#outline`), with hover cards that open the file at the line. P30, P32 and P68 build on it ([references](DESIGN.md#references-in-text))
+- [ ] P78: A plan item's hover card lists what it needs (`(needs: P26, P39)`), each by its text and whether it is done, and says when the item is ready ([references](DESIGN.md#references-in-text))
 - [x] P75: The model in use (from the session's `init`) at the right end of the top bar, the spinner to its left; click to switch it for this conversation. Side discussions show their own ([panel](DESIGN.md#conversation-panel))
 
 ## [Side discussions](DESIGN.md#side-discussions)
@@ -57,37 +62,37 @@ never reused, even when its item is dropped.
 ## [Terms](DESIGN.md#terms)
 
 - [ ] P24: Vale style exported from the term list (`terms export vale`), rerun on settle
-- [ ] P25: Your sent messages: underline retired words, hint near matches (stemmer, then edit distance)
+- [ ] P25: Your sent messages: underline retired words, hint near matches (stemmer, then edit distance) (needs: P24)
 - [ ] P26: Terms language server: hover, go to definition, find references
-- [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here
-- [ ] P28: Rename a term across docs, comments and diagrams in one step
-- [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching
+- [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here (needs: P26, P44)
+- [ ] P28: Rename a term across docs, comments and diagrams in one step (needs: P26)
+- [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching (needs: P26)
 - [x] P30: `.claude/terms.json` keyed by term, in git once `terms share` opts in; T numbers and sightings in an untracked local file ([terms](DESIGN.md#terms))
-- [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed
+- [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed (needs: P24)
 - [ ] P74: Propose a term from a selection (`terms propose` with the selected words)
 - [x] P76: `terms glossary analyze`: a model writes a two-way template for `GLOSSARY.md`, accepted when it reproduces the file; `terms glossary sync` keeps `terms.json` and the glossary in step both ways, with a base per term and conflicts asked; its sections are document references (P69) ([terms](DESIGN.md#terms))
 
 ## [Decisions](DESIGN.md#decisions)
 
 - [ ] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with a generated index; a document reference kind read by whole files (P69)
-- [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted
-- [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index
-- [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here
-- [ ] P36: Hover cards on decisions in code and commits; CodeLens above the code that cites one
-- [ ] P37: Decisions as comment threads on lines
+- [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted (needs: P32)
+- [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
+- [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
+- [ ] P36: Hover cards on decisions in code and commits; CodeLens above the code that cites one (needs: P26, P32)
+- [ ] P37: Decisions as comment threads on lines (needs: P32)
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
 
 - [x] P38: Background indexer for the repo, incremental: `terms index` and `terms where` in the `terms` tool, over the project's Markdown; the editor runs it when files change, it runs `terms glossary sync` when the glossary changes, and the conflicts it leaves show as diagnostics with quick fixes (P76) ([index](DESIGN.md#index-and-navigation))
 - [ ] P77: Document references at repo scale: the Markdown reader (`src/core/documentStore.ts`, P69) keeps its items in a cache on disk instead of the 2000-file cap, and records where each item is cited
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
-- [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets
-- [ ] P41: Go to origin: record session and message id with a gist; open the panel there
+- [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets (needs: P26, P32, P39)
+- [ ] P41: Go to origin: record session and message id with a gist; open the panel there (needs: P32)
 - [ ] P42: `vscode://` links to a message, opened as P14 opens a session; Discuss from a session open read-only
-- [ ] P43: Archive origin transcripts so cleanup does not break their links
+- [ ] P43: Archive origin transcripts so cleanup does not break their links (needs: P41)
 - [ ] P44: Shared "not this idea here" dismissals next to the term list
-- [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message
-- [ ] P68: Hover cards in Markdown files on terms, decisions, tickets, file paths and document references, from the same language server
+- [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message (needs: P39)
+- [ ] P68: Hover cards in Markdown files on terms, decisions, tickets, file paths and document references, from the same language server (needs: P26)
 
 ## [Tickets](DESIGN.md#tickets)
 
@@ -111,4 +116,4 @@ never reused, even when its item is dropped.
 
 ## [Portability](DESIGN.md#portability)
 
-- [ ] P52: Keep the terms server and the panel page editor-neutral, so Zed can follow
+- [ ] P52: Keep the terms server and the panel page editor-neutral, so Zed can follow (needs: P26)
