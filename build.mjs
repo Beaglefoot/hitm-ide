@@ -17,6 +17,14 @@ const host = {
   external: ["vscode", "@anthropic-ai/claude-agent-sdk"],
 };
 
+// The terms language server runs in its own Node process, so another editor can run it too.
+const termsServer = {
+  ...host,
+  entryPoints: ["src/termsServer.ts"],
+  outfile: "dist/termsServer.cjs",
+  external: [],
+};
+
 const page = {
   entryPoints: { graph: "webview/graph.ts", sidebar: "webview/sidebar.ts", outline: "webview/outline.ts" },
   outdir: "dist",
@@ -45,9 +53,9 @@ await copyFile("webview/style.css", "dist/webview.css");
 await copyFile("webview/graph.css", "dist/graph.css");
 await copyFile("webview/sidebar.css", "dist/sidebar.css");
 if (watch) {
-  for (const options of [host, page, conversation]) await (await esbuild.context(options)).watch();
+  for (const options of [host, termsServer, page, conversation]) await (await esbuild.context(options)).watch();
   console.log("watching");
 } else {
-  await Promise.all([esbuild.build(host), esbuild.build(page), esbuild.build(conversation)]);
+  await Promise.all([esbuild.build(host), esbuild.build(termsServer), esbuild.build(page), esbuild.build(conversation)]);
   console.log("built dist/");
 }

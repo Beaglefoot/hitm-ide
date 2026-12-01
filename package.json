@@ -16,7 +16,8 @@
     "onWebviewPanel:hitm.side",
     "onWebviewPanel:hitm.session",
     "onView:hitm.sidebar",
-    "onView:hitm.outline"
+    "onView:hitm.outline",
+    "onLanguage:markdown"
   ],
   "contributes": {
     "commands": [
@@ -104,6 +105,39 @@
         }
       }
     },
+    "semanticTokenTypes": [
+      {
+        "id": "hitmTerm",
+        "description": "A settled term of the project's term list"
+      },
+      {
+        "id": "hitmRetiredWord",
+        "description": "A word the term list retired in favour of a term"
+      },
+      {
+        "id": "hitmOpenWord",
+        "description": "A word of a term list entry not settled yet"
+      }
+    ],
+    "configurationDefaults": {
+      "[markdown]": {
+        "editor.semanticHighlighting.enabled": true
+      },
+      "editor.semanticTokenColorCustomizations": {
+        "rules": {
+          "hitmTerm": "#4EC9B0",
+          "hitmRetiredWord": "#CCA700",
+          "hitmOpenWord": "#C586C0"
+        },
+        "[*Light*]": {
+          "rules": {
+            "hitmTerm": "#267F99",
+            "hitmRetiredWord": "#BF8803",
+            "hitmOpenWord": "#AF00DB"
+          }
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -150,7 +184,10 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.318",
     "markdown-it": "^15.0.3",
     "mermaid": "^12.3.0",
-    "shiki": "^4.6.0"
+    "shiki": "^4.6.0",
+    "vscode-languageclient": "^12.0.0",
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

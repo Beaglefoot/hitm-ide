@@ -1,0 +1,130 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  entryInGlossary,
+  entryInList,
+  findWords,
+  glossaryPath,
+  hitAt,
+  hoverMarkdown,
+  indexedFiles,
+  prose,
+  rules,
+  semanticTokens,
+  TOKEN_TYPES,
+  tokenType,
+} from "../src/core/termMatch.ts";
+import type { TermEntry } from "../src/core/types.ts";
+
+const card: TermEntry = {
+  id: 1,
+  status: "settled",
+  idea: "The small card over a term",
+  rec: "hover card",
+  term: "hover card",
+  words: ["pop-up", "hover card"],
+};
+const view: TermEntry = { id: 2, status: "settled", idea: "A view of features", rec: "feature view", term: "feature view", words: ["view", "feature view"] };
+const open: TermEntry = { id: 6, status: "open", idea: "test idea", rec: "foo", term: "", words: ["foo", "bar"] };
+const gone: TermEntry = { id: 7, status: "dismissed", idea: "", rec: "", term: "", words: ["baz"] };
+const all = rules([card, view, open, gone]);
+
+const words = (text: string) => findWords(all, text).map((h) => [h.line, h.start, h.matched, h.word]);
+
+test("prose blanks fences, inline code and quotes, keeping positions", () => {
+  const text = "a `pop-up` b\n```\npop-up\n```\n> pop-up\n~~~~\n~~~\npop-up\n~~~~\nend";
+  const lines = prose(text);
+  assert.deepEqual(lines.map((l) => l.trim()), ["a" + " ".repeat(10) + "b", "", "", "", "", "", "", "", "", "end"]);
+  assert.equal(lines[2].length, "pop-up".length);
+});
+
+test("words match whole, any case and spacing, the retired ones too", () => {
+  assert.deepEqual(words("Hover  cards? no: a Hover card, a pop-up."), [
+    [0, 20, "Hover card", "hover card"],
+    [0, 34, "pop-up", "pop-up"],
+  ]);
+});
+
+test("a longer word wins over a shorter one inside it", () => {
+  assert.deepEqual(words("the feature view and a view"), [
+    [0, 4, "feature view", "feature view"],
+    [0, 23, "view", "view"],
+  ]);
+});
+
+test("open entries are matched, dismissed ones are not", () => {
+  assert.deepEqual(words("foo bar baz"), [
+    [0, 0, "foo", "foo"],
+    [0, 4, "bar", "bar"],
+  ]);
+});
+
+test("the hit under a position includes its end", () => {
+  const hits = findWords(all, "x pop-up y");
+  assert.equal(hitAt(hits, 0, 2)?.word, "pop-up");
+  assert.equal(hitAt(hits, 0, 8)?.word, "pop-up");
+  assert.equal(hitAt(hits, 0, 9), undefined);
+  assert.equal(hitAt(hits, 1, 2), undefined);
+});
+
+test("the card names the term, a retired word, or an open entry's recommendation", () => {
+  assert.equal(
+    hoverMarkdown({ entry: card, word: "hover card", matched: "Hover card" }, { places: 3, files: 1 }),
+    "**hover card** · T1\n\nThe small card over a term\n\nNot: `pop-up`\n\n3 places in 1 file of the project's Markdown",
+  );
+  assert.match(hoverMarkdown({ entry: card, word: "pop-up", matched: "Pop-up" }), /^`Pop-up` is retired: use \*\*hover card\*\* · T1\n/);
+  const limit: TermEntry = { id: 3, status: "settled", idea: "", rec: "rate limit", term: "rate limit", words: ["rate limit", "throttle*"] };
+  assert.match(hoverMarkdown({ entry: limit, word: "throttle*", matched: "throttles" }), /^`throttles` is retired/);
+  assert.equal(
+    hoverMarkdown({ entry: open, word: "bar", matched: "bar" }),
+    "**foo** · T6 · open, recommended, not settled\n\ntest idea\n\nOther words: `bar`",
+  );
+});
+
+test("an entry is found in the term list by its key", () => {
+  const list = JSON.stringify({ version: 2, entries: { foo: { words: ["foo"] }, "hover card": { words: ["pop-up"] } } }, null, 2);
+  const lines = list.split("\n");
+  const at = entryInList(list, card)!;
+  assert.equal(lines[at.line].slice(at.start, at.end), '"hover card"');
+  assert.equal(lines[entryInList(list, open)!.line].trim(), '"foo": {');
+  assert.equal(entryInList("{}", card), undefined);
+});
+
+test("in the glossary, a heading naming the term wins over an earlier mention", () => {
+  const glossary = "# Glossary\n\nA hover card shows.\n\n## Hover card\n\nThe card.\n";
+  const at = entryInGlossary(glossary, findWords(all, glossary), card)!;
+  assert.deepEqual(at, { line: 4, start: 3, end: 13 });
+  assert.deepEqual(entryInGlossary("Hover card: the card.", findWords(all, "Hover card: the card."), card), { line: 0, start: 0, end: 10 });
+  assert.equal(entryInGlossary("## foo", findWords(all, "## foo"), open), undefined);
+});
+
+test("the index names the files an entry's words appear in", () => {
+  const index = JSON.stringify({
+    files: {
+      "a.md": { hits: [[1, 0, "Hover card", "hover card"], [2, 0, "view", "view"]] },
+      "b.md": { hits: [[1, 0, "pop-up", "pop-up"], [3, 0, "pop-up", "pop-up"]] },
+      "c.md": { hits: [] },
+    },
+    glossary: { path: "GLOSSARY.md" },
+  });
+  assert.deepEqual([...indexedFiles(index, card.words)], [["a.md", 1], ["b.md", 2]]);
+  assert.equal(indexedFiles("{", card.words).size, 0);
+  assert.equal(glossaryPath(index), "GLOSSARY.md");
+  assert.equal(glossaryPath(JSON.stringify({ glossary: {} })), "");
+});
+
+test("each word is coloured by kind: a term, a retired word, an open entry's word", () => {
+  const hits = findWords(all, "a hover card, a pop-up\nand foo");
+  assert.deepEqual(hits.map(tokenType), ["hitmTerm", "hitmRetiredWord", "hitmOpenWord"]);
+});
+
+test("semantic tokens are encoded relative to the token before", () => {
+  const hits = findWords(all, "a hover card, a pop-up\n\n  foo");
+  const [term, retired, open] = TOKEN_TYPES.map((t) => TOKEN_TYPES.indexOf(t));
+  assert.deepEqual(semanticTokens(hits), [
+    0, 2, 10, term, 0,
+    0, 14, 6, retired, 0,
+    2, 2, 3, open, 0,
+  ]);
+  assert.deepEqual(semanticTokens([]), []);
+});

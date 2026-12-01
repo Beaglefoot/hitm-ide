@@ -589,6 +589,31 @@ server's job.
 - A term is identified by itself, since it is the one name for its idea. T numbers
   are local shortcuts for conversation and never go into shared files. A term left
   twice by a merge stops every `terms` command, and so CI, until one is removed.
+- Our terms language server is written in TypeScript in this repository and runs in
+  Node over stdio, editor-neutral, so Zed can run the same file. Each document belongs
+  to the project `terms path` names for its folder; the server follows that project's
+  term list and the `terms` tool's index as they change.
+- It reads Markdown prose first, as `terms index` reads it: code fences, inline code
+  and `>` quotes skipped, longer words matched first. So a hover and `terms where`
+  agree on what counts. Comments in code come with splitting code names.
+- The words of open entries count as well as settled ones. An open entry's card says
+  it is open and shows the recommendation; a retired word's card names the term that
+  replaced it. A card shows the term, its number, its idea, its other words and how
+  many places its words appear in.
+- Go to definition opens the term's section in the glossary once a glossary sync has
+  run (the first heading that names the term, else the first line that does), and
+  otherwise its entry in `.claude/terms.json`.
+- Find references lists every place the entry's words appear: it brings the index up
+  to date as `terms where` does, then reads the files the index names and the open
+  Markdown files, so unsaved edits count. Conversations come with the transcript
+  index.
+- Every word with a card is coloured, by kind, as semantic tokens from the same
+  server, so another editor colours them too: a settled term (`hitmTerm`, teal), a
+  retired word (`hitmRetiredWord`, amber like `editorWarning.foreground`) and an open
+  entry's word (`hitmOpenWord`, purple). The extension ships these colours, with
+  darker ones for themes named Light, and turns on semantic highlighting for
+  Markdown; the user's `editor.semanticTokenColorCustomizations` override them per
+  type. A change to the term list recolours open documents.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
   they edit `GLOSSARY.md`, and the next glossary sync takes it into the list. The

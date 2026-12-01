@@ -1,0 +1,239 @@
+// Term words in a Markdown document, for the terms language server (P26): where
+// each word of the term list appears, read as the `terms` tool reads prose, so a
+// hover here and `terms where` agree on what counts. Also what a hover card on a
+// word says, and where an entry is defined. Free of VS Code and the language
+// server library, so tests run in Node.
+
+import type { TermEntry } from "./types.ts";
+
+/** A word of an entry found in a document. Lines are 0-based; columns count UTF-16 units, as LSP does. */
+export interface TermHit {
+  line: number;
+  start: number;
+  end: number;
+  /** The text as written: `Hover cards`. */
+  matched: string;
+  /** The entry's word it matched: `hover card`. */
+  word: string;
+  entry: TermEntry;
+}
+
+const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})/;
+const INLINE_CODE = /(`+)(.+?)\1/g;
+const QUOTE = /^[ \t]{0,3}>/;
+const WORD_CHAR = String.raw`[\p{L}\p{N}_]`;
+
+export function splitLines(text: string): string[] {
+  return text.split(/\r\n|\r|\n/);
+}
+
+/**
+ * TEXT's lines with code fences, inline code and > quotes blanked out, so only
+ * prose is read and positions still hold. A word mentioned as a word goes in
+ * inline code and other people's wording in a quote, so neither is a use.
+ */
+export function prose(text: string): string[] {
+  const out: string[] = [];
+  let fence = "";
+  for (const line of splitLines(text)) {
+    const m = FENCE_OPEN.exec(line);
+    if (fence) {
+      if (m && m[1][0] === fence[0] && m[1].length >= fence.length && !line.trim().slice(m[1].length).trim()) fence = "";
+      out.push(" ".repeat(line.length));
+    } else if (m) {
+      fence = m[1];
+      out.push(" ".repeat(line.length));
+    } else if (QUOTE.test(line)) {
+      out.push(" ".repeat(line.length));
+    } else {
+      out.push(line.replace(INLINE_CODE, (c) => " ".repeat(c.length)));
+    }
+  }
+  return out;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** A word as `terms` matches it: whole words, any spaces between parts, a part ending in * takes any ending. */
+export function wordRegExp(word: string): RegExp {
+  const parts = word
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => (part.endsWith("*") ? escapeRegExp(part.slice(0, -1)) + `${WORD_CHAR}*` : escapeRegExp(part)));
+  return new RegExp(`(?<!${WORD_CHAR})${parts.join(String.raw`\s+`)}(?!${WORD_CHAR})`, "giu");
+}
+
+/** The entries whose words are looked for: open and settled ones, as `terms index` reads them. */
+export function indexed(entries: TermEntry[]): TermEntry[] {
+  return entries.filter((e) => e.status !== "dismissed");
+}
+
+interface Rule {
+  word: string;
+  regex: RegExp;
+  entry: TermEntry;
+}
+
+/** Rules for ENTRIES, longest word first, so a retired "view" does not fire inside "feature view". */
+export function rules(entries: TermEntry[]): Rule[] {
+  return indexed(entries)
+    .flatMap((entry) => entry.words.map((word) => ({ word, regex: wordRegExp(word), entry })))
+    .sort((a, b) => b.word.length - a.word.length);
+}
+
+/** Each word of the entries in TEXT's prose, in order of line and column. */
+export function findWords(ruleList: Rule[], text: string): TermHit[] {
+  const hits: TermHit[] = [];
+  prose(text).forEach((source, line) => {
+    let rest = source;
+    const found: TermHit[] = [];
+    for (const { word, regex, entry } of ruleList) {
+      regex.lastIndex = 0;
+      for (const m of rest.matchAll(regex)) {
+        found.push({ line, start: m.index, end: m.index + m[0].length, matched: m[0], word, entry });
+      }
+      rest = rest.replace(regex, (w) => " ".repeat(w.length));
+    }
+    hits.push(...found.sort((a, b) => a.start - b.start));
+  });
+  return hits;
+}
+
+/** The hit under a position, if any; a cursor right after a word still counts. */
+export function hitAt(hits: TermHit[], line: number, character: number): TermHit | undefined {
+  return hits.find((h) => h.line === line && h.start <= character && character <= h.end);
+}
+
+/** The entry's name: its term, else its recommendation, else its first word. */
+export function entryName(entry: TermEntry): string {
+  return entry.term || entry.rec || entry.words[0] || `T${entry.id}`;
+}
+
+/** True when WORD is one the settled ENTRY retired. */
+export function isRetired(entry: TermEntry, word: string): boolean {
+  return entry.status === "settled" && word.toLowerCase() !== entry.term.toLowerCase();
+}
+
+/**
+ * The semantic token types the server colours words with, in legend order. The
+ * extension declares them and their default colours (package.json).
+ */
+export const TOKEN_TYPES = ["hitmTerm", "hitmRetiredWord", "hitmOpenWord"] as const;
+
+/** A hit's token type: a settled term, a word its entry retired, or a word of an open entry. */
+export function tokenType(hit: Pick<TermHit, "word" | "entry">): (typeof TOKEN_TYPES)[number] {
+  if (hit.entry.status === "open") return "hitmOpenWord";
+  return isRetired(hit.entry, hit.word) ? "hitmRetiredWord" : "hitmTerm";
+}
+
+/** HITS as LSP semantic tokens: five numbers each, line and start relative to the token before. */
+export function semanticTokens(hits: TermHit[]): number[] {
+  const data: number[] = [];
+  let line = 0;
+  let start = 0;
+  for (const hit of [...hits].sort((a, b) => a.line - b.line || a.start - b.start)) {
+    const deltaLine = hit.line - line;
+    data.push(deltaLine, deltaLine ? hit.start : hit.start - start, hit.end - hit.start, TOKEN_TYPES.indexOf(tokenType(hit)), 0);
+    line = hit.line;
+    start = hit.start;
+  }
+  return data;
+}
+
+/** Where the words of an entry appear in the project, for the card's last line. */
+export interface Spread {
+  places: number;
+  files: number;
+}
+
+const code = (word: string): string => "`" + word.replace(/`/g, "") + "`";
+
+/** The hover card for a hit, as Markdown. */
+export function hoverMarkdown(hit: Pick<TermHit, "word" | "matched" | "entry">, spread?: Spread): string {
+  const { entry, word, matched } = hit;
+  const name = entryName(entry);
+  const lines: string[] = [];
+  if (entry.status === "open") {
+    lines.push(`**${name}** · T${entry.id} · open, recommended, not settled`);
+  } else if (isRetired(entry, word)) {
+    // As written, so `throttles` rather than the pattern `throttle*` it matched.
+    lines.push(`${code(matched.replace(/\s+/g, " "))} is retired: use **${name}** · T${entry.id}`);
+  } else {
+    lines.push(`**${name}** · T${entry.id}`);
+  }
+  if (entry.idea) lines.push("", entry.idea);
+  const others = entry.words.filter((w) => w.toLowerCase() !== name.toLowerCase());
+  if (others.length) lines.push("", `${entry.status === "settled" ? "Not" : "Other words"}: ${others.map(code).join(", ")}`);
+  if (spread?.places) {
+    lines.push("", `${spread.places} ${spread.places === 1 ? "place" : "places"} in ${spread.files} ${spread.files === 1 ? "file" : "files"} of the project's Markdown`);
+  }
+  return lines.join("\n");
+}
+
+/** Where an entry is defined in a file: a line and the columns of its name. */
+export interface Place {
+  line: number;
+  start: number;
+  end: number;
+}
+
+/**
+ * The entry's place in the term list's text: the line of its key, `"hover card": {`.
+ * The list keys a settled entry by its term and an open one by its recommendation.
+ */
+export function entryInList(text: string, entry: TermEntry): Place | undefined {
+  const lines = splitLines(text);
+  for (const key of [entry.term, entry.rec, ...entry.words].filter(Boolean)) {
+    const quoted = JSON.stringify(key);
+    const line = lines.findIndex((l) => l.trimStart().startsWith(`${quoted}: {`));
+    if (line >= 0) {
+      const start = lines[line].indexOf(quoted);
+      return { line, start, end: start + quoted.length };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The entry's place in the glossary, whose prose hits are HITS: the first heading
+ * that names the term, else the first line that does. The team's format may not use
+ * headings, so a plain line is the fallback; only a settled term has an entry there.
+ */
+export function entryInGlossary(text: string, hits: TermHit[], entry: TermEntry): Place | undefined {
+  if (entry.status !== "settled") return undefined;
+  const lines = splitLines(text);
+  const own = hits.filter((h) => h.entry === entry && h.word.toLowerCase() === entry.term.toLowerCase());
+  const at = own.find((h) => /^ {0,3}#{1,6}\s/.test(lines[h.line] ?? "")) ?? own[0];
+  return at && { line: at.line, start: at.start, end: at.end };
+}
+
+/** The files `terms index` found any of WORDS in, from the index's text, and how many places. */
+export function indexedFiles(indexText: string, words: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  let data: unknown;
+  try {
+    data = JSON.parse(indexText);
+  } catch {
+    return out;
+  }
+  const files = (data as { files?: Record<string, { hits?: unknown[] }> } | null)?.files;
+  if (!files || typeof files !== "object") return out;
+  const wanted = new Set(words);
+  for (const [path, file] of Object.entries(files)) {
+    const n = (Array.isArray(file?.hits) ? file.hits : []).filter((h) => Array.isArray(h) && wanted.has(h[3])).length;
+    if (n) out.set(path, n);
+  }
+  return out;
+}
+
+/** The glossary's path in the project, from the index, once a glossary sync has run; else "". */
+export function glossaryPath(indexText: string): string {
+  try {
+    const g = (JSON.parse(indexText) as { glossary?: { path?: unknown } } | null)?.glossary;
+    return typeof g?.path === "string" ? g.path : "";
+  } catch {
+    return "";
+  }
+}

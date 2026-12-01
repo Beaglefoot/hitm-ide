@@ -39,6 +39,16 @@ changed. Once `GLOSSARY.md` has been synced, a change to it runs glossary sync, 
 the conflicts left show as warnings on the glossary's entries, in the Problems panel
 too; each way to settle one is a quick fix (Ctrl+. on the entry).
 
+In Markdown files the term list's words work as symbols, with or without a panel
+open. Hovering over one shows its card: the term, its idea, its retired words and how
+widely they are used. On a retired word, the card names the term that replaced it.
+F12 opens the term's section in the glossary, or its entry in `.claude/terms.json`
+before the glossary is synced. Shift+F12 lists every place its words appear. Words in
+code, inline code and `>` quotes are not counted, as `terms` reads them. Words with a
+card are coloured by kind: teal for a term, amber for a retired word, purple for a
+word of an open entry. To change one, add a rule for `hitmTerm`, `hitmRetiredWord`
+or `hitmOpenWord` under `editor.semanticTokenColorCustomizations`.
+
 `/dec` and `/terms` run in the panel, so their output shows at once and costs no
 tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 `/terms scan` go to Claude with the skill's instructions. Other slash commands go to
@@ -203,6 +213,11 @@ starts a fresh session with its own ledger.
   the glossary conflicts the index keeps. `src/glossaryConflicts.ts` shows them as
   diagnostics on `GLOSSARY.md`, with quick fixes that run
   `terms glossary sync --take`.
+- `src/termsServer.ts` is the terms language server, run by Node over stdio
+  (`dist/termsServer.cjs`) and free of VS Code: hover, go to definition and find
+  references for term words in Markdown. `src/core/termMatch.ts` finds the words as
+  the `terms` tool does, and writes the card; `src/termsClient.ts` starts the server
+  for Markdown files.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

@@ -63,7 +63,8 @@ direct needs are listed; the list stays after the item is done.
 
 - [ ] P24: Vale style exported from the term list (`terms export vale`), rerun on settle
 - [ ] P25: Your sent messages: underline retired words, hint near matches (stemmer, then edit distance) (needs: P24)
-- [ ] P26: Terms language server: hover, go to definition, find references
+- [x] P26: Terms language server: hover, go to definition, find references for term words in Markdown prose ([terms](DESIGN.md#terms))
+- [x] P79: Colour term words in Markdown by kind (term, retired word, open entry), as semantic tokens from the terms server ([terms](DESIGN.md#terms))
 - [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here (needs: P26, P44)
 - [ ] P28: Rename a term across docs, comments and diagrams in one step (needs: P26)
 - [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching (needs: P26)

@@ -8,6 +8,7 @@ import { tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
 import { registerGlossaryConflicts } from "./glossaryConflicts.ts";
+import { registerTermsServer } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -19,6 +20,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerOutline(context);
   registerSessions(context);
   registerGlossaryConflicts(context);
+  registerTermsServer(context);
   context.subscriptions.push(
     { dispose: () => tickets.dispose() },
     { dispose: () => termIndex.dispose() },
