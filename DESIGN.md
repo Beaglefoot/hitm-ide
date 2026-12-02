@@ -504,8 +504,9 @@ Checks, by confidence:
 | Typo | `diagarm` | Hint in the user's messages and documents |
 | Same meaning, other words | `tooltip` | Not flagged; at most a `terms propose` |
 
-Quick fixes on a diagnostic: **replace** with the term; **add as a word** of the
-entry (`terms alias`), on a near-match hint, so the next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
+Quick fixes on a diagnostic: **replace** with the term; **retire it too**, on a
+near-match hint, which adds the form as a word of the entry (`terms alias`), so the
+next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
 kept in the term list and shared with it, so it does not come back for anyone. The last two make the checker more exact
 over time, each a click, not a chat turn.
 
@@ -516,9 +517,26 @@ server's job.
 **Decided**
 - Near matches are hints in the user's sent messages and in documents only, not in
   Claude's replies. The Stop hook keeps exact matches.
-- Near matches are found with a stemmer for English and Russian (Snowball), then edit
-  distance for typos (words of 5+ letters only). This serves our terms server and the
+- Near matches are found with a stemmer for English (Porter) and Russian (Snowball),
+  from `@orama/stemmers`, then edit distance for typos (words of 5+ letters only). This serves our terms server and the
   panel's check of the user's messages.
+- A near match is looked for only in what exact matches leave, and only as an
+  inflection first, then as a typo, longest word first. It compares the word part
+  by part, with the same text between parts (any spaces for a space, else the exact
+  text: `pop-up`): each part the same, or with the same stem, and at most one part
+  misspelt. A typo is one edit, a swap of two letters counting as one, or two edits
+  in parts of 9+ letters; it compares the words as written, and without a final `s`
+  the word lacks (`diagarms`), not their stems, which are too loose for typos
+  (`discuss` and `dismissal` stem one letter apart). A part with `*` matches only as
+  `terms` reads it.
+- A hint is an inflection of a retired word (`hover summaries`) or a typo of any
+  word (`diagarm`). An inflection of a term or an open entry's word is how the word
+  is used, so it gets no hint, and no card or colour yet either: those wait for
+  stemming in `terms` (P82), so the server and `terms where` still agree on what
+  counts.
+- Hints use the LSP Hint level: faint dots, left out of the Problems panel, since a
+  near match may be wrong. Their text says what the match looks like:
+  `"hover summaries" looks like "hover summary", retired: use "hover card" (T1)`.
 - Our checker is the only one, not Vale: in the editor the terms server flags
   retired words, and over the repo and in CI `terms check` does. Both match as
   `src/core/termMatch.ts` does and leave out places marked "not this idea here";
@@ -624,11 +642,21 @@ server's job.
   covers the repo. A term and an open entry's words are not flagged.
 - Its quick fixes are its own, so another editor gets them too. **Replace** writes
   the term, capitalised when the word started with a capital (`Pop-up` becomes
-  `Hover card`); plurals stay as written until inflections come with near matches.
-  **Not this idea here** runs `terms rm N @ path:line:col --text -` with the open
-  document's text on stdin, so it works with unsaved edits; a mark made in a sentence
-  that is never saved lapses, as after a rewrite. **Add as a word** has nothing to
-  add on an exact match; it comes with near-match hints.
+  `Hover card`) and plural when the word reads as an English plural (ends in `s`,
+  not `ss`, `us` or `is`), so `pop-ups` becomes `hover cards`; other languages get
+  the term as written. **Not this idea here** runs `terms rm N @ path:line:col --text -`
+  with the open document's text on stdin, so it works with unsaved edits; a mark
+  made in a sentence that is never saved lapses, as after a rewrite.
+- On a hint, **Replace** writes the term for a retired word, and otherwise puts the
+  misspelt part right (`diagarm` becomes `diagram`). **Retire it too** comes only
+  on an inflection, titled `Retire "pictures" too, for "diagram" (T2)`, so it says
+  what it does: it runs `terms alias N -w WORD @ path:line`, with a capital that
+  only starts a sentence made small, and the form becomes a retired word, matched
+  exactly by the server, `terms check` and the Stop hook. A typo is not retired, so
+  the shared list holds no misspellings. **Not this idea here** marks the
+  text as written (`terms rm N @ path:line:col -w TEXT`), since it is not one of
+  the entry's words; the mark keeps that text as its word, and the server leaves
+  out a near match whose text and surrounding words a mark names.
 - `terms` will ship with the extension, so every user of it has the tool, and be
   installable on its own, so CI can run `terms check`.
 

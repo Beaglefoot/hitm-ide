@@ -1,6 +1,6 @@
 // The terms language server (P26): hover cards, go to definition and find
-// references for the term list's words in Markdown prose, and diagnostics on
-// retired words with quick fixes (P27). Kept free of VS Code,
+// references for the term list's words in Markdown prose, diagnostics on
+// retired words with quick fixes (P27), and hints on near matches (P80). Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -29,26 +29,29 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
+import { findNear, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
 import {
   charColumn,
   entryInGlossary,
   entryInList,
-  findWords,
   glossaryPath,
   hitAt,
   hoverMarkdown,
   indexedFiles,
   isRetired,
+  oneLine,
   replacement,
   retiredHits,
   retiredMessage,
   rules,
+  scan,
   semanticTokens,
   splitLines,
   TOKEN_TYPES,
   type Place,
+  type Scan,
   type TermHit,
 } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
@@ -87,6 +90,7 @@ class Project {
   readonly termsPath: string;
   entries: TermEntry[] = [];
   ruleList: ReturnType<typeof rules> = [];
+  nearList: ReturnType<typeof nearRules> = [];
   index = "";
   /** Bumped on every reload, so cached hits made with older words are dropped. */
   version = 0;
@@ -109,6 +113,7 @@ class Project {
     ]);
     this.entries = parseTerms(list, local);
     this.ruleList = rules(this.entries);
+    this.nearList = nearRules(this.ruleList);
     this.index = index ?? "";
     // The words changed, so the open documents are coloured again; not on the first read.
     if (this.version++ && canRefreshTokens) void connection.languages.semanticTokens.refresh();
@@ -180,16 +185,27 @@ async function projectFor(uri: string): Promise<Project | undefined> {
   return project;
 }
 
-/** Hits per document text, kept while neither the text nor the words change. */
-const cache = new Map<string, { key: string; hits: TermHit[] }>();
+/** A document's scan per text, kept while neither the text nor the words change; its near matches once asked for. */
+const cache = new Map<string, { key: string; scan: Scan; near?: NearHit[] }>();
 
-function hitsIn(project: Project, uri: string, text: string, version: string | number): TermHit[] {
+function scanned(project: Project, uri: string, text: string, version: string | number) {
   const key = `${project.termsPath}:${project.version}:${version}`;
   const had = cache.get(uri);
-  if (had?.key === key) return had.hits;
-  const hits = findWords(project.ruleList, text, project.pathOf(uri));
-  cache.set(uri, { key, hits });
-  return hits;
+  if (had?.key === key) return had;
+  const entry: { key: string; scan: Scan; near?: NearHit[] } = { key, scan: scan(project.ruleList, text, project.pathOf(uri)) };
+  cache.set(uri, entry);
+  return entry;
+}
+
+function hitsIn(project: Project, uri: string, text: string, version: string | number): TermHit[] {
+  return scanned(project, uri, text, version).scan.hits;
+}
+
+/** The near matches worth a hint in an open document (P80). */
+function hintsIn(project: Project, uri: string, text: string, version: string | number): NearHit[] {
+  const entry = scanned(project, uri, text, version);
+  entry.near ??= nearHints(findNear(project.nearList, entry.scan, project.pathOf(uri)));
+  return entry.near;
 }
 
 /** A file's text: the open document's, unsaved edits included, else what is on disk. */
@@ -221,20 +237,31 @@ const location = (uri: string, p: Place): Location => ({ uri, range: range(p) })
 
 /** What the diagnostics are marked with, so the code actions know their own. */
 const SOURCE = "terms";
-/** The server's command for "not this idea here": `terms rm N @ path:line:col`. */
+/** Diagnostic codes: an exact retired word, or a near match (a hint). */
+const RETIRED = "retired";
+const NEAR = "near";
+/** The server's command for "not this idea here": `terms rm N @ path:line:col [-w TEXT]`. */
 const NOT_HERE = "hitm.terms.notHere";
+/** The server's command for "retire it too": `terms alias N -w WORD @ path:line`. */
+const RETIRE_TOO = "hitm.terms.retireToo";
 
-/** Flags each retired word in an open document of a project; other documents get none. */
+/**
+ * Flags each retired word in an open document of a project, and hints at near
+ * matches with the faint Hint level, which the Problems panel leaves out; other
+ * documents get none.
+ */
 async function publish(doc: TextDocument): Promise<void> {
   const project = await projectFor(doc.uri);
-  const diagnostics: Diagnostic[] = project
-    ? retiredHits(hitsIn(project, doc.uri, doc.getText(), doc.version)).map((h) => ({
-        range: range(h),
-        severity: DiagnosticSeverity.Warning,
-        source: SOURCE,
-        message: retiredMessage(h),
-      }))
-    : [];
+  const diagnostics: Diagnostic[] = [];
+  if (project) {
+    const text = doc.getText();
+    for (const h of retiredHits(hitsIn(project, doc.uri, text, doc.version))) {
+      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message: retiredMessage(h) });
+    }
+    for (const h of hintsIn(project, doc.uri, text, doc.version)) {
+      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Hint, source: SOURCE, code: NEAR, message: nearMessage(h) });
+    }
+  }
   void connection.sendDiagnostics({ uri: doc.uri, version: doc.version, diagnostics });
 }
 
@@ -264,7 +291,7 @@ connection.onInitialize(({ capabilities }) => {
       referencesProvider: true,
       semanticTokensProvider: { legend: { tokenTypes: [...TOKEN_TYPES], tokenModifiers: [] }, full: true },
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
-      executeCommandProvider: { commands: [NOT_HERE] },
+      executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO] },
     },
   };
 });
@@ -324,7 +351,7 @@ connection.onReferences(async ({ textDocument, position, context }) => {
   return out;
 });
 
-/** Quick fixes on a retired word: replace it with the term, or mark it "not this idea here". */
+/** Quick fixes on a retired word: replace it with the term, or mark it "not this idea here"; and on a near match (P80). */
 connection.onCodeAction(async ({ textDocument, context }) => {
   const own = context.diagnostics.filter((d) => d.source === SOURCE);
   const doc = documents.get(textDocument.uri);
@@ -336,6 +363,11 @@ connection.onCodeAction(async ({ textDocument, context }) => {
   const path = project.pathOf(doc.uri);
   const actions: CodeAction[] = [];
   for (const d of own) {
+    if (d.code === NEAR) {
+      const hint = hitAt(hintsIn(project, doc.uri, text, doc.version), d.range.start.line, d.range.start.character);
+      if (hint) actions.push(...nearActions(doc, hint, d, lines, path));
+      continue;
+    }
     const hit = hitAt(hits, d.range.start.line, d.range.start.character);
     if (!hit || !isRetired(hit.entry, hit.word)) continue;
     const term = replacement(hit.matched, hit.entry.term);
@@ -359,23 +391,78 @@ connection.onCodeAction(async ({ textDocument, context }) => {
 });
 
 /**
- * Marks a place "not this idea here" with the `terms` tool, then reads the list
- * again. The tool reads the open document's text, unsaved edits included, from stdin.
+ * Quick fixes on a near match: replace it (with the term for a retired word, else
+ * with the word spelt right); retire an inflection of a retired word too, so the
+ * next match is exact; or mark the text "not this idea here".
+ */
+function nearActions(doc: TextDocument, hit: NearHit, d: Diagnostic, lines: string[], path: string | undefined): CodeAction[] {
+  const fix = nearReplacement(hit);
+  const actions: CodeAction[] = [
+    {
+      title: `Replace with "${fix.reads}"`,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [d],
+      isPreferred: true,
+      edit: { changes: { [doc.uri]: [TextEdit.replace(range({ line: hit.line, start: fix.start, end: fix.end }), fix.text)] } },
+    },
+  ];
+  const matched = oneLine(hit.matched);
+  if (hit.kind === "inflection" && isRetired(hit.entry, hit.word) && doc.uri.startsWith("file:")) {
+    const word = wordToRetire(hit.matched);
+    const title = `Retire "${word}" too, for "${hit.entry.term}" (T${hit.entry.id})`;
+    actions.push({
+      title,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [d],
+      command: { title, command: RETIRE_TOO, arguments: [doc.uri, hit.entry.id, word, hit.line + 1] },
+    });
+  }
+  if (path !== undefined) {
+    const title = `Not this idea here: "${matched}" is not "${hit.word}" in this place`;
+    actions.push({
+      title,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [d],
+      command: { title, command: NOT_HERE, arguments: [doc.uri, hit.entry.id, hit.line + 1, charColumn(lines[hit.line], hit.start), matched] },
+    });
+  }
+  return actions;
+}
+
+/**
+ * Runs the quick fixes that change the term list with the `terms` tool, then reads
+ * the list again. "Not this idea here" marks a place, an entry's word or, given
+ * the text, a near match; the tool reads the open document's text, unsaved edits
+ * included, from stdin. "Retire it too" adds an inflection to its settled entry,
+ * seen at that line, so it is a retired word like the one it inflects.
  */
 connection.onExecuteCommand(async ({ command, arguments: args }) => {
-  if (command !== NOT_HERE || !args) return;
-  const [uri, id, line, column] = args as [string, number, number, number];
-  const project = await projectFor(uri);
-  const path = project?.pathOf(uri);
-  if (!project || path === undefined) return;
-  const text = documents.get(uri)?.getText();
-  const where = `${path}:${line}:${column}`;
-  const { error } = await run(["rm", String(id), "@", where, ...(text === undefined ? [] : ["--text", "-"])], project.root, 10_000, text);
-  if (error) {
-    void connection.window.showErrorMessage(`terms rm: ${error}`);
-    return;
+  if (!args) return;
+  if (command === NOT_HERE) {
+    const [uri, id, line, column, near] = args as [string, number, number, number, string | undefined];
+    const project = await projectFor(uri);
+    const path = project?.pathOf(uri);
+    if (!project || path === undefined) return;
+    const text = documents.get(uri)?.getText();
+    const where = `${path}:${line}:${column}`;
+    const argv = ["rm", String(id), "@", where, ...(near ? ["-w", near] : []), ...(text === undefined ? [] : ["--text", "-"])];
+    const { error } = await run(argv, project.root, 10_000, text);
+    if (error) {
+      void connection.window.showErrorMessage(`terms rm: ${error}`);
+      return;
+    }
+    await project.load();
+  } else if (command === RETIRE_TOO) {
+    const [uri, id, word, line] = args as [string, number, string, number];
+    const project = await projectFor(uri);
+    if (!project) return;
+    const { error } = await run(["alias", String(id), "-w", word, "@", `${fileURLToPath(uri)}:${line}`], project.root, 10_000);
+    if (error) {
+      void connection.window.showErrorMessage(`terms alias: ${error}`);
+      return;
+    }
+    await project.load();
   }
-  await project.load();
 });
 
 documents.onDidChangeContent(({ document }) => void publish(document));

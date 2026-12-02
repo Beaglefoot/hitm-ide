@@ -167,6 +167,13 @@ test("a replacement keeps the capital the retired word started with", () => {
   assert.equal(replacement("1st", "first"), "first");
 });
 
+test("a replacement keeps an English plural", () => {
+  assert.equal(replacement("Pop-ups", "hover card"), "Hover cards");
+  assert.equal(replacement("hover summaries", "hover card"), "hover cards");
+  assert.equal(replacement("focus", "attention"), "attention");
+  assert.equal(replacement("features", "feature views"), "feature views");
+});
+
 test("the column for terms rm counts characters from 1, not UTF-16 units", () => {
   assert.equal(charColumn("a pop-up", 2), 3);
   assert.equal(charColumn("😀 pop-up", 3), 3);

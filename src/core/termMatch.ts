@@ -70,7 +70,8 @@ export function indexed(entries: TermEntry[]): TermEntry[] {
   return entries.filter((e) => e.status !== "dismissed");
 }
 
-interface Rule {
+/** A word of an entry and the expression `terms` matches it with. */
+export interface Rule {
   word: string;
   regex: RegExp;
   entry: TermEntry;
@@ -96,9 +97,19 @@ export function near(line: string, start: number, end: number): string {
   return [...before, line.slice(start, end).split(/\s+/).filter(Boolean).join(" "), ...after].join(" ");
 }
 
-/** Whether HIT, on a line of LINES (prose) in the project file PATH, is marked "not this idea here". */
-function marked(hit: TermHit, path: string, lines: string[]): boolean {
-  const own = (hit.entry.notHere ?? []).filter((d) => d.path === path && d.word.toLowerCase() === hit.word.toLowerCase());
+/** The text of a place as one line: `hover\n  cards` is `hover cards`. */
+export function oneLine(text: string): string {
+  return text.split(/\s+/).filter(Boolean).join(" ");
+}
+
+/**
+ * Whether HIT, on a line of LINES (prose) in the project file PATH, is marked "not
+ * this idea here": a mark of its word, or, given TEXT, of that text, as a near match
+ * is marked by what is written there (`terms rm N @ … -w TEXT`).
+ */
+export function marked(hit: Pick<TermHit, "line" | "start" | "end" | "word" | "entry">, path: string, lines: string[], text?: string): boolean {
+  const word = (text ?? hit.word).toLowerCase();
+  const own = (hit.entry.notHere ?? []).filter((d) => d.path === path && d.word.toLowerCase() === word);
   if (!own.length) return false;
   const here = near(lines[hit.line], hit.start, hit.end).toLowerCase();
   return own.some((d) => d.near.toLowerCase() === here);
@@ -110,9 +121,25 @@ function marked(hit: TermHit, path: string, lines: string[]): boolean {
  * are left out, as the `terms` tool leaves them out of its index.
  */
 export function findWords(ruleList: Rule[], text: string, path?: string): TermHit[] {
+  return scan(ruleList, text, path).hits;
+}
+
+/** What one reading of a document finds: its words, its prose lines, and those lines with every word blanked out. */
+export interface Scan {
+  hits: TermHit[];
+  lines: string[];
+  rest: string[];
+}
+
+/**
+ * Reads TEXT as findWords does, keeping the prose lines and what is left of them
+ * once every word is blanked, marked places too, so near matches are looked for
+ * only in the rest.
+ */
+export function scan(ruleList: Rule[], text: string, path?: string): Scan {
   const hits: TermHit[] = [];
   const lines = prose(text);
-  lines.forEach((source, line) => {
+  const rests = lines.map((source, line) => {
     let rest = source;
     const found: TermHit[] = [];
     for (const { word, regex, entry } of ruleList) {
@@ -123,13 +150,14 @@ export function findWords(ruleList: Rule[], text: string, path?: string): TermHi
       rest = rest.replace(regex, (w) => " ".repeat(w.length));
     }
     hits.push(...found.sort((a, b) => a.start - b.start));
+    return rest;
   });
-  if (path === undefined || !ruleList.some((r) => r.entry.notHere?.some((d) => d.path === path))) return hits;
-  return hits.filter((h) => !marked(h, path, lines));
+  const kept = path === undefined || !ruleList.some((r) => r.entry.notHere?.some((d) => d.path === path)) ? hits : hits.filter((h) => !marked(h, path, lines));
+  return { hits: kept, lines, rest: rests };
 }
 
 /** The hit under a position, if any; a cursor right after a word still counts. */
-export function hitAt(hits: TermHit[], line: number, character: number): TermHit | undefined {
+export function hitAt<H extends TermHit>(hits: H[], line: number, character: number): H | undefined {
   return hits.find((h) => h.line === line && h.start <= character && character <= h.end);
 }
 
@@ -150,17 +178,38 @@ export function retiredHits(hits: TermHit[]): TermHit[] {
 
 /** A diagnostic's text for a retired word, as written: `"pop-ups" is retired: use "hover card" (T1)`. */
 export function retiredMessage(hit: Pick<TermHit, "matched" | "entry">): string {
-  return `"${hit.matched.replace(/\s+/g, " ")}" is retired: use "${hit.entry.term}" (T${hit.entry.id})`;
+  return `"${oneLine(hit.matched)}" is retired: use "${hit.entry.term}" (T${hit.entry.id})`;
+}
+
+const LAST_LATIN_WORD = /(\p{Script=Latin}+)$/u;
+
+/** Whether TEXT ends in what reads as an English plural: `pop-ups`, `summaries`; not `focus`, `class`, `analysis`. */
+export function looksPlural(text: string): boolean {
+  const last = LAST_LATIN_WORD.exec(text)?.[1].toLowerCase() ?? "";
+  return last.length > 2 && last.endsWith("s") && !/(ss|us|is)$/.test(last);
+}
+
+/** PHRASE with its last word in the English plural: `hover cards`, `boxes`, `entries`. */
+export function pluralize(phrase: string): string {
+  const m = LAST_LATIN_WORD.exec(phrase);
+  if (!m) return phrase;
+  const word = m[1];
+  const lower = word.toLowerCase();
+  const more = /(s|x|z|ch|sh)$/.test(lower) ? word + "es" : /[^aeiou]y$/.test(lower) ? word.slice(0, -1) + "ies" : word + "s";
+  return phrase.slice(0, m.index) + more;
 }
 
 /**
  * The term to write in place of MATCHED: capitalised when MATCHED starts with a
- * capital and the term with a small letter, so `Pop-up` becomes `Hover card`.
+ * capital and the term with a small letter, so `Pop-up` becomes `Hover card`; and
+ * plural when MATCHED reads as an English plural and the term does not, so
+ * `pop-ups` becomes `hover cards`.
  */
 export function replacement(matched: string, term: string): string {
   const [first = ""] = matched;
   const capital = first !== first.toLowerCase() && first === first.toUpperCase();
-  return capital && term[0] === term[0]?.toLowerCase() ? term[0].toUpperCase() + term.slice(1) : term;
+  const word = looksPlural(matched) && !looksPlural(term) ? pluralize(term) : term;
+  return capital && word[0] === word[0]?.toLowerCase() ? word[0].toUpperCase() + word.slice(1) : word;
 }
 
 /** The column `terms rm … @ path:line:COL` takes for UTF-16 offset START on LINE: from 1, in characters. */

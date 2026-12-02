@@ -49,6 +49,15 @@ card are coloured by kind: teal for a term, amber for a retired word, purple for
 word of an open entry. To change one, add a rule for `hitmTerm`, `hitmRetiredWord`
 or `hitmOpenWord` under `editor.semanticTokenColorCustomizations`.
 
+In an open Markdown file a retired word gets a diagnostic, a squiggly underline.
+Ctrl+. offers **Replace** with the term, or **Not this idea here** when the word
+means something else in that place. A near match gets faint dots instead, a hint the
+Problems panel leaves out: an inflection of a retired word (`hover summaries`) or a
+typo of any word (`diagarm`). Its quick fixes are Replace, Not this idea here and,
+on an inflection, **Retire "pictures" too**: it adds the form to the term list as a
+retired word, so from then on it is an exact match everywhere, `terms check` and the
+Stop hook included, not only a hint here.
+
 `/dec` and `/terms` run in the panel, so their output shows at once and costs no
 tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
 `/terms scan` go to Claude with the skill's instructions. Other slash commands go to
@@ -215,12 +224,14 @@ starts a fresh session with its own ledger.
   `terms glossary sync --take`.
 - `src/termsServer.ts` is the terms language server, run by Node over stdio
   (`dist/termsServer.cjs`) and free of VS Code: hover, go to definition and find
-  references for term words in Markdown, and diagnostics on retired words with
-  quick fixes (replace; not this idea here, which runs `terms rm` as the server's
-  own command). `src/core/termMatch.ts` finds the words as
-  the `terms` tool does, leaving out the places marked "not this idea here" in the
-  term list (`terms rm N @ path:line`), and writes the card; `src/termsClient.ts` starts the server
-  for Markdown files.
+  references for term words in Markdown, diagnostics on retired words and hints
+  on near matches, with quick fixes (replace; not this idea here and retire it too,
+  which run `terms rm` and `terms alias` as the server's own commands).
+  `src/core/termMatch.ts` finds the words as the `terms` tool does, leaving out the
+  places marked "not this idea here" in the term list (`terms rm N @ path:line`),
+  and writes the card; `src/core/nearMatch.ts` finds near matches in what is left,
+  by stem (`@orama/stemmers`) and by edit distance. `src/termsClient.ts` starts the
+  server for Markdown files.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The
