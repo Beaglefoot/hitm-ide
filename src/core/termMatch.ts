@@ -83,10 +83,36 @@ export function rules(entries: TermEntry[]): Rule[] {
     .sort((a, b) => b.word.length - a.word.length);
 }
 
-/** Each word of the entries in TEXT's prose, in order of line and column. */
-export function findWords(ruleList: Rule[], text: string): TermHit[] {
+const NEAR_WORDS = 4;
+const WORD_RUN = new RegExp(`${WORD_CHAR}+`, "gu");
+
+/**
+ * What identifies a place on a prose LINE, as `terms rm N @ path:line` records it:
+ * the text from START to END with up to four words on each side, spaces collapsed.
+ */
+export function near(line: string, start: number, end: number): string {
+  const before = (line.slice(0, start).match(WORD_RUN) ?? []).slice(-NEAR_WORDS);
+  const after = (line.slice(end).match(WORD_RUN) ?? []).slice(0, NEAR_WORDS);
+  return [...before, line.slice(start, end).split(/\s+/).filter(Boolean).join(" "), ...after].join(" ");
+}
+
+/** Whether HIT, on a line of LINES (prose) in the project file PATH, is marked "not this idea here". */
+function marked(hit: TermHit, path: string, lines: string[]): boolean {
+  const own = (hit.entry.notHere ?? []).filter((d) => d.path === path && d.word.toLowerCase() === hit.word.toLowerCase());
+  if (!own.length) return false;
+  const here = near(lines[hit.line], hit.start, hit.end).toLowerCase();
+  return own.some((d) => d.near.toLowerCase() === here);
+}
+
+/**
+ * Each word of the entries in TEXT's prose, in order of line and column. Given the
+ * file's PATH in the project (`/` separators), places marked "not this idea here"
+ * are left out, as the `terms` tool leaves them out of its index.
+ */
+export function findWords(ruleList: Rule[], text: string, path?: string): TermHit[] {
   const hits: TermHit[] = [];
-  prose(text).forEach((source, line) => {
+  const lines = prose(text);
+  lines.forEach((source, line) => {
     let rest = source;
     const found: TermHit[] = [];
     for (const { word, regex, entry } of ruleList) {
@@ -98,7 +124,8 @@ export function findWords(ruleList: Rule[], text: string): TermHit[] {
     }
     hits.push(...found.sort((a, b) => a.start - b.start));
   });
-  return hits;
+  if (path === undefined || !ruleList.some((r) => r.entry.notHere?.some((d) => d.path === path))) return hits;
+  return hits.filter((h) => !marked(h, path, lines));
 }
 
 /** The hit under a position, if any; a cursor right after a word still counts. */

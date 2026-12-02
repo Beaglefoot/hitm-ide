@@ -84,7 +84,14 @@ export function localTermsPath(terms: string): string {
 
 function termEntry(e: Record<string, unknown>, id: number, words: string[]): TermEntry {
   const status = e.status === "settled" || e.status === "dismissed" ? e.status : "open";
-  return { id, status, idea: str(e.idea), rec: str(e.rec), term: str(e.term), words };
+  const entry: TermEntry = { id, status, idea: str(e.idea), rec: str(e.rec), term: str(e.term), words };
+  const notHere = Array.isArray(e.not_here)
+    ? e.not_here
+        .filter((d): d is Record<string, unknown> => !!d && typeof d === "object")
+        .map((d) => ({ path: str(d.path), word: str(d.word), near: str(d.near) }))
+    : [];
+  if (notHere.length) entry.notHere = notHere;
+  return entry;
 }
 
 /**

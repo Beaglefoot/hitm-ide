@@ -56,6 +56,12 @@ test("terms new to this clone are numbered as the terms tool numbers them: next,
   assert.deepEqual(parseTerms(shared).map((t) => t.id), [1, 2, 3, 4]);
 });
 
+test("not this idea here marks come with their entry", () => {
+  const mark = { path: "docs/api.md", word: "pop-up", near: "shows a pop-up when" };
+  const shared = { version: 2, entries: { card: { idea: "c", rec: "card", words: ["card", "pop-up"], not_here: [mark, "junk"] } } };
+  assert.deepEqual(parseTerms(shared)[0].notHere, [mark]);
+});
+
 test("a term list in the old single file keeps its numbers", () => {
   const old = { next_id: 3, entries: [{ id: 2, status: "open", idea: "i", rec: "r", term: "", words: { r: [], s: [] } }] };
   assert.deepEqual(parseTerms(old), [{ id: 2, status: "open", idea: "i", rec: "r", term: "", words: ["r", "s"] }]);

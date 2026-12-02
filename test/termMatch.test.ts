@@ -8,6 +8,7 @@ import {
   hitAt,
   hoverMarkdown,
   indexedFiles,
+  near,
   prose,
   rules,
   semanticTokens,
@@ -127,4 +128,22 @@ test("semantic tokens are encoded relative to the token before", () => {
     2, 2, 3, open, 0,
   ]);
   assert.deepEqual(semanticTokens([]), []);
+});
+
+test("near keeps up to four words on each side of a place, on its line, as terms records it", () => {
+  const line = "The build prints a warning when the cache is stale.";
+  assert.equal(near(line, 19, 26), "The build prints a warning when the cache is");
+  assert.equal(near("a  hover\tcard!", 3, 13), "a hover card");
+});
+
+test("a place marked not this idea here is left out in its file only, while the words around it stay", () => {
+  const marked: TermEntry = { ...card, notHere: [{ path: "docs/api.md", word: "pop-up", near: "The build shows a POP-UP when the cache is" }] };
+  const list = rules([marked]);
+  const text = "Intro.\nThe build shows a pop-up when the cache is stale.\nA pop-up here.";
+  const at = (path?: string) => findWords(list, text, path).map((h) => [h.line, h.matched]);
+  assert.deepEqual(at("docs/api.md"), [[2, "pop-up"]]);
+  assert.deepEqual(at("docs/other.md"), [[1, "pop-up"], [2, "pop-up"]]);
+  assert.deepEqual(at(), [[1, "pop-up"], [2, "pop-up"]]);
+  const rewritten = "The build shows a loud pop-up when the cache is stale.";
+  assert.equal(findWords(list, rewritten, "docs/api.md").length, 1);
 });

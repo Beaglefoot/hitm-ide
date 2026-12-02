@@ -13,6 +13,22 @@ export interface TermEntry {
   rec: string;
   term: string;
   words: string[];
+  /** Places in the project's files where a word of this entry means something else, shared in the term list. */
+  notHere?: NotHere[];
+}
+
+/**
+ * A "not this idea here" mark: a word of an entry at one place in a project file,
+ * known by the words around it on its line, so it follows the line when lines move
+ * and lapses when the sentence is rewritten.
+ */
+export interface NotHere {
+  /** The file, relative to the project, with `/` separators. */
+  path: string;
+  /** The entry's word there. */
+  word: string;
+  /** The text matched with up to four words on each side, as `terms` records it. */
+  near: string;
 }
 
 export type DecisionStatus = "open" | "decided";

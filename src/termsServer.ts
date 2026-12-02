@@ -109,6 +109,13 @@ class Project {
     return !!rel && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
   }
 
+  /** A document's path in the project with `/` separators, as "not this idea here" marks name it; undefined outside. */
+  pathOf(uri: string): string | undefined {
+    if (!uri.startsWith("file:")) return undefined;
+    const path = fileURLToPath(uri);
+    return this.contains(path) ? relative(this.root, path).split(sep).join("/") : undefined;
+  }
+
   /** Brings the index up to date, as `terms where` does before it answers. */
   async refreshIndex(): Promise<void> {
     const { error } = await run(["index"], this.root, 60_000);
@@ -163,7 +170,7 @@ function hitsIn(project: Project, uri: string, text: string, version: string | n
   const key = `${project.termsPath}:${project.version}:${version}`;
   const had = cache.get(uri);
   if (had?.key === key) return had.hits;
-  const hits = findWords(project.ruleList, text);
+  const hits = findWords(project.ruleList, text, project.pathOf(uri));
   cache.set(uri, { key, hits });
   return hits;
 }

@@ -91,7 +91,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there (needs: P32)
 - [ ] P42: `vscode://` links to a message, opened as P14 opens a session; Discuss from a session open read-only
 - [ ] P43: Archive origin transcripts so cleanup does not break their links (needs: P41)
-- [ ] P44: Shared "not this idea here" dismissals next to the term list
+- [x] P44: Shared "not this idea here" marks in the term list: `terms rm N @ path:line` marks one place, known by the words around it; check, the index, `terms where` and the terms server leave it out ([index](DESIGN.md#index-and-navigation))
 - [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message (needs: P39)
 - [ ] P68: Hover cards in Markdown files on terms, decisions, tickets, file paths and document references, from the same language server (needs: P26)
 

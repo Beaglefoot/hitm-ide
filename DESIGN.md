@@ -505,8 +505,8 @@ Checks, by confidence:
 | Same meaning, other words | `tooltip` | Not flagged; at most a `terms propose` |
 
 Quick fixes on a diagnostic: **replace** with the term; **add as a word** of the
-entry (`terms alias`), so the next match is exact; **not this idea here**, shared in git
-next to the term list so it does not come back for anyone. The last two make the checker more exact
+entry (`terms alias`), so the next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
+kept in the term list and shared with it, so it does not come back for anyone. The last two make the checker more exact
 over time, each a click, not a chat turn.
 
 Code: split identifiers (`hoverCard`, `hover_card`) into words before matching;
@@ -690,7 +690,7 @@ As language extensions do, HITM indexes in the background.
 |---|---|---|
 | Where a word appears in the repo | `pop-up` at `docs/ui.md:40` | Local index, rebuilt from the files |
 | Where a word came up in a conversation | `warning` in session cdf890cd | Local index, rebuilt from the user's transcripts |
-| A person's judgment | "not this idea here" at `api.md:12` | Shared in git next to the term list |
+| A person's judgment | "not this idea here" at `api.md:12` | Shared in git, in the term list with its entry |
 | Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in the term list or its decision file |
 
 Navigation, as for code symbols:
@@ -735,8 +735,25 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   is a quick fix that runs `terms glossary sync --take terms|glossary TERM`.
 - Document items (numbered items, headings) stay with the editor's own Markdown
   reader, apart from the term index, since they are not about terms.
-- "Not this idea here" dismissals are shared in git next to the term list: they are
-  judgments, not data, so a match dismissed once stays dismissed for the team.
+- "Not this idea here" marks are judgments, not data, so they are shared with the
+  term list: a mark lives in `.claude/terms.json` under its entry (`not_here`), goes
+  into git with the same `terms share` opt-in, and a place marked once stays marked
+  for the team.
+- A mark covers one place, not a whole file. It names the file, the entry's word and
+  the words around it on its line (up to four on each side, code blanked as prose is
+  read), not a line number: it follows the line when lines above it move, and lapses
+  when that sentence is rewritten, since the meaning may have changed. Two places
+  with the same words around them are both covered, and the command says so.
+- A marked place drops out of everything that counts uses: `terms check`, the index
+  and `terms where`, and in the editor the hover card, the colour, find references
+  and the card's count. The Stop hook reads Claude's replies, which are not places in
+  files, so marks do not apply there.
+- `terms rm N @ path:line` marks a place (`:COL` picks one of several words on the
+  line); `terms reopen N @ path:line` takes it back, and `terms reopen N @ path`
+  takes back every mark of N in that file, including ones whose words have changed.
+  `terms N` lists the marks with the lines they cover now, or says one no longer
+  matches. Removing a word from an entry drops its marks. Claude marks a place only
+  when the user says the word means something else there.
 - The indexer also reads the project's local transcripts
   (`~/.claude/projects/<project>/*.jsonl`): the user's messages and Claude's replies,
   not tool output. Results stay local; transcripts are never shared automatically.

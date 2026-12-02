@@ -216,7 +216,8 @@ starts a fresh session with its own ledger.
 - `src/termsServer.ts` is the terms language server, run by Node over stdio
   (`dist/termsServer.cjs`) and free of VS Code: hover, go to definition and find
   references for term words in Markdown. `src/core/termMatch.ts` finds the words as
-  the `terms` tool does, and writes the card; `src/termsClient.ts` starts the server
+  the `terms` tool does, leaving out the places marked "not this idea here" in the
+  term list (`terms rm N @ path:line`), and writes the card; `src/termsClient.ts` starts the server
   for Markdown files.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
