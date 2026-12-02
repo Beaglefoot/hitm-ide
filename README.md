@@ -215,7 +215,9 @@ starts a fresh session with its own ledger.
   `terms glossary sync --take`.
 - `src/termsServer.ts` is the terms language server, run by Node over stdio
   (`dist/termsServer.cjs`) and free of VS Code: hover, go to definition and find
-  references for term words in Markdown. `src/core/termMatch.ts` finds the words as
+  references for term words in Markdown, and diagnostics on retired words with
+  quick fixes (replace; not this idea here, which runs `terms rm` as the server's
+  own command). `src/core/termMatch.ts` finds the words as
   the `terms` tool does, leaving out the places marked "not this idea here" in the
   term list (`terms rm N @ path:line`), and writes the card; `src/termsClient.ts` starts the server
   for Markdown files.

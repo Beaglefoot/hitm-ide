@@ -505,7 +505,7 @@ Checks, by confidence:
 | Same meaning, other words | `tooltip` | Not flagged; at most a `terms propose` |
 
 Quick fixes on a diagnostic: **replace** with the term; **add as a word** of the
-entry (`terms alias`), so the next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
+entry (`terms alias`), on a near-match hint, so the next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
 kept in the term list and shared with it, so it does not come back for anyone. The last two make the checker more exact
 over time, each a click, not a chat turn.
 
@@ -517,15 +517,16 @@ server's job.
 - Near matches are hints in the user's sent messages and in documents only, not in
   Claude's replies. The Stop hook keeps exact matches.
 - Near matches are found with a stemmer for English and Russian (Snowball), then edit
-  distance for typos (words of 5+ letters only). This serves the panel's check of the
-  user's messages and, later, our own terms server.
-- Vale comes first for documents: `terms export vale` writes a substitution style
-  (`.vale/styles/Terms/`), with regexes for inflections, and reruns when a term is
-  settled. It covers existing and hand-written documents, files Claude writes, and
-  code comments; it can also run over the repo or in CI. Vale cannot do typos, hover
-  cards, or quick fixes beyond replace; our terms language server comes later for those.
-- The panel's check of the user's messages uses the same exported patterns, so both
-  checks agree.
+  distance for typos (words of 5+ letters only). This serves our terms server and the
+  panel's check of the user's messages.
+- Our checker is the only one, not Vale: in the editor the terms server flags
+  retired words, and over the repo and in CI `terms check` does. Both match as
+  `src/core/termMatch.ts` does and leave out places marked "not this idea here";
+  Vale's rules cannot see those marks, and a second matcher would have to be kept in
+  step. A team that already runs Vale may later get a style exported from the term
+  list, as an option nothing else depends on.
+- The panel's check of the user's messages uses the same matcher, so both checks
+  agree.
 - The term list stays `.claude/terms.json`, the source that `terms` reads and
   writes: entries keyed by their term (an open one by its recommendation), sorted,
   with no T numbers and no sightings, so a merge touches only the entries changed.
@@ -616,9 +617,20 @@ server's job.
   type. A change to the term list recolours open documents.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
-  they edit `GLOSSARY.md`, and the next glossary sync takes it into the list. The
-  Vale style generated from the term list is committed, so anyone with Vale, and CI,
-  gets diagnostics.
+  they edit `GLOSSARY.md`, and the next glossary sync takes it into the list.
+- The terms server flags each retired word in open Markdown documents as a
+  diagnostic: `"pop-up" is retired: use "hover card" (T1)`. Only open documents, so
+  the Problems panel does not list every retired word in the repo; `terms check`
+  covers the repo. A term and an open entry's words are not flagged.
+- Its quick fixes are its own, so another editor gets them too. **Replace** writes
+  the term, capitalised when the word started with a capital (`Pop-up` becomes
+  `Hover card`); plurals stay as written until inflections come with near matches.
+  **Not this idea here** runs `terms rm N @ path:line:col --text -` with the open
+  document's text on stdin, so it works with unsaved edits; a mark made in a sentence
+  that is never saved lapses, as after a rewrite. **Add as a word** has nothing to
+  add on an exact match; it comes with near-match hints.
+- `terms` will ship with the extension, so every user of it has the tool, and be
+  installable on its own, so CI can run `terms check`.
 
 ## Decisions
 

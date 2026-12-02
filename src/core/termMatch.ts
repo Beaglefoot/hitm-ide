@@ -143,6 +143,31 @@ export function isRetired(entry: TermEntry, word: string): boolean {
   return entry.status === "settled" && word.toLowerCase() !== entry.term.toLowerCase();
 }
 
+/** The hits of words their settled entries retired: what the server flags as diagnostics (P27). */
+export function retiredHits(hits: TermHit[]): TermHit[] {
+  return hits.filter((h) => isRetired(h.entry, h.word));
+}
+
+/** A diagnostic's text for a retired word, as written: `"pop-ups" is retired: use "hover card" (T1)`. */
+export function retiredMessage(hit: Pick<TermHit, "matched" | "entry">): string {
+  return `"${hit.matched.replace(/\s+/g, " ")}" is retired: use "${hit.entry.term}" (T${hit.entry.id})`;
+}
+
+/**
+ * The term to write in place of MATCHED: capitalised when MATCHED starts with a
+ * capital and the term with a small letter, so `Pop-up` becomes `Hover card`.
+ */
+export function replacement(matched: string, term: string): string {
+  const [first = ""] = matched;
+  const capital = first !== first.toLowerCase() && first === first.toUpperCase();
+  return capital && term[0] === term[0]?.toLowerCase() ? term[0].toUpperCase() + term.slice(1) : term;
+}
+
+/** The column `terms rm … @ path:line:COL` takes for UTF-16 offset START on LINE: from 1, in characters. */
+export function charColumn(line: string, start: number): number {
+  return [...line.slice(0, start)].length + 1;
+}
+
 /**
  * The semantic token types the server colours words with, in legend order. The
  * extension declares them and their default colours (package.json).

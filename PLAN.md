@@ -61,15 +61,17 @@ direct needs are listed; the list stays after the item is done.
 
 ## [Terms](DESIGN.md#terms)
 
-- [ ] P24: Vale style exported from the term list (`terms export vale`), rerun on settle
-- [ ] P25: Your sent messages: underline retired words, hint near matches (stemmer, then edit distance) (needs: P24)
+- [ ] P24: Optional, for teams that already run Vale: a Vale style exported from the term list (`terms export vale`); nothing else needs it
+- [ ] P80: Near-match hints in Markdown from the terms server (stemmer, then edit distance), with an add as a word quick fix (needs: P27)
+- [ ] P25: Your sent messages: underline retired words, hint near matches, with the terms server's matcher (needs: P80)
+- [ ] P81: `terms` bundled with the extension, and installable on its own so CI can run `terms check`
 - [x] P26: Terms language server: hover, go to definition, find references for term words in Markdown prose ([terms](DESIGN.md#terms))
 - [x] P79: Colour term words in Markdown by kind (term, retired word, open entry), as semantic tokens from the terms server ([terms](DESIGN.md#terms))
-- [ ] P27: Diagnostics with quick fixes: replace, add as a word, not this idea here (needs: P26, P44)
+- [x] P27: Diagnostics on retired words with quick fixes: replace, not this idea here ([terms](DESIGN.md#terms))
 - [ ] P28: Rename a term across docs, comments and diagrams in one step (needs: P26)
 - [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching (needs: P26)
 - [x] P30: `.claude/terms.json` keyed by term, in git once `terms share` opts in; T numbers and sightings in an untracked local file ([terms](DESIGN.md#terms))
-- [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it; Vale style committed (needs: P24)
+- [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it
 - [ ] P74: Propose a term from a selection (`terms propose` with the selected words)
 - [x] P76: `terms glossary analyze`: a model writes a two-way template for `GLOSSARY.md`, accepted when it reproduces the file; `terms glossary sync` keeps `terms.json` and the glossary in step both ways, with a base per term and conflicts asked; its sections are document references (P69) ([terms](DESIGN.md#terms))
 

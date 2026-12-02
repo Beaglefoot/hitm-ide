@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  charColumn,
   entryInGlossary,
   entryInList,
   findWords,
@@ -10,6 +11,9 @@ import {
   indexedFiles,
   near,
   prose,
+  replacement,
+  retiredHits,
+  retiredMessage,
   rules,
   semanticTokens,
   TOKEN_TYPES,
@@ -146,4 +150,24 @@ test("a place marked not this idea here is left out in its file only, while the 
   assert.deepEqual(at(), [[1, "pop-up"], [2, "pop-up"]]);
   const rewritten = "The build shows a loud pop-up when the cache is stale.";
   assert.equal(findWords(list, rewritten, "docs/api.md").length, 1);
+});
+
+test("retired words are flagged; terms and open entries' words are not", () => {
+  const hits = retiredHits(findWords(all, "A Pop-up, a hover card, a foo and a\nview here."));
+  assert.deepEqual(hits.map((h) => [h.line, h.start, h.matched]), [[0, 2, "Pop-up"], [1, 0, "view"]]);
+  assert.equal(retiredMessage(hits[0]), '"Pop-up" is retired: use "hover card" (T1)');
+});
+
+test("a replacement keeps the capital the retired word started with", () => {
+  assert.equal(replacement("Pop-up", "hover card"), "Hover card");
+  assert.equal(replacement("pop-up", "hover card"), "hover card");
+  assert.equal(replacement("POP-UP", "hover card"), "Hover card");
+  assert.equal(replacement("pop-up", "API key"), "API key");
+  assert.equal(replacement("Ёлка", "tree"), "Tree");
+  assert.equal(replacement("1st", "first"), "first");
+});
+
+test("the column for terms rm counts characters from 1, not UTF-16 units", () => {
+  assert.equal(charColumn("a pop-up", 2), 3);
+  assert.equal(charColumn("😀 pop-up", 3), 3);
 });

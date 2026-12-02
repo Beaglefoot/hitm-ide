@@ -1,5 +1,6 @@
 // The terms language server (P26): hover cards, go to definition and find
-// references for the term list's words in Markdown prose. Kept free of VS Code,
+// references for the term list's words in Markdown prose, and diagnostics on
+// retired words with quick fixes (P27). Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -13,19 +14,25 @@ import { existsSync, readFile, unwatchFile, watchFile } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  type CodeAction,
+  CodeActionKind,
   createConnection,
+  type Diagnostic,
+  DiagnosticSeverity,
   type Hover,
   type Location,
   MarkupKind,
   ProposedFeatures,
   TextDocuments,
   TextDocumentSyncKind,
+  TextEdit,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
 import {
+  charColumn,
   entryInGlossary,
   entryInList,
   findWords,
@@ -33,8 +40,13 @@ import {
   hitAt,
   hoverMarkdown,
   indexedFiles,
+  isRetired,
+  replacement,
+  retiredHits,
+  retiredMessage,
   rules,
   semanticTokens,
+  splitLines,
   TOKEN_TYPES,
   type Place,
   type TermHit,
@@ -59,11 +71,13 @@ function readJson(path: string): Promise<unknown> {
   });
 }
 
-function run(args: string[], cwd: string, timeout: number): Promise<{ out: string; error: string }> {
+/** Runs `terms` with ARGS in CWD, writing INPUT to its stdin when given. */
+function run(args: string[], cwd: string, timeout: number, input?: string): Promise<{ out: string; error: string }> {
   return new Promise((resolve) => {
-    execFile(binary("terms"), args, { cwd, timeout, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+    const child = execFile(binary("terms"), args, { cwd, timeout, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
       resolve({ out: stdout.trim(), error: err ? stderr.trim() || err.message : "" });
     });
+    child.stdin?.end(input ?? "");
   });
 }
 
@@ -98,6 +112,9 @@ class Project {
     this.index = index ?? "";
     // The words changed, so the open documents are coloured again; not on the first read.
     if (this.version++ && canRefreshTokens) void connection.languages.semanticTokens.refresh();
+    for (const doc of documents.all()) {
+      if (doc.uri.startsWith("file:") && this.contains(fileURLToPath(doc.uri))) void publish(doc);
+    }
   }
 
   dispose(): void {
@@ -198,10 +215,28 @@ async function hitUnder(uri: string, line: number, character: number): Promise<{
   return hit && { project, hit };
 }
 
-const location = (uri: string, p: Place): Location => ({
-  uri,
-  range: { start: { line: p.line, character: p.start }, end: { line: p.line, character: p.end } },
-});
+const range = (p: Place) => ({ start: { line: p.line, character: p.start }, end: { line: p.line, character: p.end } });
+
+const location = (uri: string, p: Place): Location => ({ uri, range: range(p) });
+
+/** What the diagnostics are marked with, so the code actions know their own. */
+const SOURCE = "terms";
+/** The server's command for "not this idea here": `terms rm N @ path:line:col`. */
+const NOT_HERE = "hitm.terms.notHere";
+
+/** Flags each retired word in an open document of a project; other documents get none. */
+async function publish(doc: TextDocument): Promise<void> {
+  const project = await projectFor(doc.uri);
+  const diagnostics: Diagnostic[] = project
+    ? retiredHits(hitsIn(project, doc.uri, doc.getText(), doc.version)).map((h) => ({
+        range: range(h),
+        severity: DiagnosticSeverity.Warning,
+        source: SOURCE,
+        message: retiredMessage(h),
+      }))
+    : [];
+  void connection.sendDiagnostics({ uri: doc.uri, version: doc.version, diagnostics });
+}
 
 /** Where an entry is defined: its section in the glossary once a glossary sync has run, else its entry in the term list. */
 async function definition(project: Project, entry: TermEntry): Promise<Location | undefined> {
@@ -228,6 +263,8 @@ connection.onInitialize(({ capabilities }) => {
       definitionProvider: true,
       referencesProvider: true,
       semanticTokensProvider: { legend: { tokenTypes: [...TOKEN_TYPES], tokenModifiers: [] }, full: true },
+      codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
+      executeCommandProvider: { commands: [NOT_HERE] },
     },
   };
 });
@@ -287,7 +324,66 @@ connection.onReferences(async ({ textDocument, position, context }) => {
   return out;
 });
 
-documents.onDidClose(({ document }) => cache.delete(document.uri));
+/** Quick fixes on a retired word: replace it with the term, or mark it "not this idea here". */
+connection.onCodeAction(async ({ textDocument, context }) => {
+  const own = context.diagnostics.filter((d) => d.source === SOURCE);
+  const doc = documents.get(textDocument.uri);
+  const project = own.length && doc ? await projectFor(textDocument.uri) : undefined;
+  if (!doc || !project) return [];
+  const text = doc.getText();
+  const lines = splitLines(text);
+  const hits = hitsIn(project, doc.uri, text, doc.version);
+  const path = project.pathOf(doc.uri);
+  const actions: CodeAction[] = [];
+  for (const d of own) {
+    const hit = hitAt(hits, d.range.start.line, d.range.start.character);
+    if (!hit || !isRetired(hit.entry, hit.word)) continue;
+    const term = replacement(hit.matched, hit.entry.term);
+    actions.push({
+      title: `Replace with "${term}"`,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [d],
+      isPreferred: true,
+      edit: { changes: { [doc.uri]: [TextEdit.replace(range(hit), term)] } },
+    });
+    if (path === undefined) continue;
+    const title = `Not this idea here: "${hit.matched.replace(/\s+/g, " ")}" means something else in this place`;
+    actions.push({
+      title,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [d],
+      command: { title, command: NOT_HERE, arguments: [doc.uri, hit.entry.id, hit.line + 1, charColumn(lines[hit.line], hit.start)] },
+    });
+  }
+  return actions;
+});
+
+/**
+ * Marks a place "not this idea here" with the `terms` tool, then reads the list
+ * again. The tool reads the open document's text, unsaved edits included, from stdin.
+ */
+connection.onExecuteCommand(async ({ command, arguments: args }) => {
+  if (command !== NOT_HERE || !args) return;
+  const [uri, id, line, column] = args as [string, number, number, number];
+  const project = await projectFor(uri);
+  const path = project?.pathOf(uri);
+  if (!project || path === undefined) return;
+  const text = documents.get(uri)?.getText();
+  const where = `${path}:${line}:${column}`;
+  const { error } = await run(["rm", String(id), "@", where, ...(text === undefined ? [] : ["--text", "-"])], project.root, 10_000, text);
+  if (error) {
+    void connection.window.showErrorMessage(`terms rm: ${error}`);
+    return;
+  }
+  await project.load();
+});
+
+documents.onDidChangeContent(({ document }) => void publish(document));
+
+documents.onDidClose(({ document }) => {
+  cache.delete(document.uri);
+  void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
+});
 
 connection.onShutdown(async () => {
   for (const project of projects.values()) (await project)?.dispose();
