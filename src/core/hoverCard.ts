@@ -58,7 +58,7 @@ function hex(colour: string | undefined): string | undefined {
  */
 export function pill(label: string, colour: string | undefined, images?: CardImages): string {
   const image = images?.pill(label, hex(colour));
-  if (image) return `<img src="${html(image.src)}" alt="${html(label)}" width="${image.width}" height="${image.height}" align="middle">`;
+  if (image) return `<img src="${html(image.src)}" alt="${html(label)}" width="${image.width}" height="${image.height}" align="absmiddle">`;
   const c = hex(colour);
   const style = c ? `color:${c};background-color:${c}${TINT};` : `color:${MUTED};background-color:${GREY}${TINT};`;
   return `<small><span style="${style}display:inline-block;border-radius:9px;">&nbsp;&nbsp;${html(label)}&nbsp;&nbsp;</span></small>`;
@@ -89,6 +89,8 @@ export interface CardLook {
   muted: string;
   /** The UI font, `--vscode-font-family`. */
   font: string;
+  /** How wide each of MEASURED's labels is in that font, by `size:label`, as the page measures it. */
+  widths?: Record<string, number>;
 }
 
 /** The UI font where none is known. */
@@ -105,6 +107,15 @@ export function defaultLook(dark: boolean): CardLook {
 const BUTTON = { size: 12, padX: 14, padY: 4, line: 16, radius: 3 };
 /** The panel's badge: 11px text, 1px by 7px padding, rounded ends. */
 export const PILL = { size: 11, padX: 7, padY: 1, line: 15 };
+
+/** The labels the page measures in its font, so images fit them: the pills' and the buttons'. */
+export const MEASURED: Array<[number, string]> = [
+  ...["settled", OPEN_STATUS, "retired word", "near match", "typo?"].map((l): [number, string] => [PILL.size, l]),
+  ...["Go to definition", "Find references", "Settle…"].map((l): [number, string] => [BUTTON.size, l]),
+];
+
+/** An estimate falls short on some labels; this much more keeps the padding. */
+const ESTIMATE_MARGIN = 1.1;
 
 /**
  * About how wide LABEL is at SIZE in the system's UI font. An image cannot measure
@@ -123,9 +134,11 @@ export function textWidth(label: string, size: number): number {
   return em * size;
 }
 
-/** LABEL centred on a rounded rectangle, as an SVG image. */
-function labelSvg(label: string, size: number, padX: number, height: number, radius: number, fg: string, bg: string, font: string) {
-  const width = Math.ceil(textWidth(label, size)) + 2 * padX;
+/** LABEL centred on a rounded rectangle, as an SVG image, as wide as the page measured it, else as estimated. */
+function labelSvg(label: string, size: number, padX: number, height: number, radius: number, fg: string, bg: string, look: CardLook) {
+  const font = look.font;
+  const measured = look.widths?.[`${size}:${label}`];
+  const width = Math.ceil(measured ?? textWidth(label, size) * ESTIMATE_MARGIN) + 2 * padX;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<rect width="${width}" height="${height}" rx="${radius}" fill="${html(bg)}"/>` +
@@ -137,14 +150,14 @@ function labelSvg(label: string, size: number, padX: number, height: number, rad
 /** The panel's button as an SVG image: LABEL in the button's colours and the UI font. */
 export function buttonSvg(label: string, primary: boolean, look: CardLook): { svg: string; width: number; height: number } {
   const [fg, bg] = primary ? [look.foreground, look.background] : [look.secondaryForeground, look.secondaryBackground];
-  return labelSvg(label, BUTTON.size, BUTTON.padX, BUTTON.line + 2 * BUTTON.padY, BUTTON.radius, fg, bg, look.font);
+  return labelSvg(label, BUTTON.size, BUTTON.padX, BUTTON.line + 2 * BUTTON.padY, BUTTON.radius, fg, bg, look);
 }
 
 /** The panel's badge as an SVG image: LABEL in COLOUR (the muted grey when undefined) on an 18% tint of it. */
 export function pillSvg(label: string, colour: string | undefined, look: CardLook): { svg: string; width: number; height: number } {
   const fg = hex(colour) ?? hex(look.muted) ?? GREY;
   const height = PILL.line + 2 * PILL.padY;
-  return labelSvg(label, PILL.size, PILL.padX, height, height / 2, fg, `${fg}${TINT}`, look.font);
+  return labelSvg(label, PILL.size, PILL.padX, height, height / 2, fg, `${fg}${TINT}`, look);
 }
 
 /**

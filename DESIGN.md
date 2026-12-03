@@ -680,7 +680,10 @@ server's job.
   extension's storage and wrapped in links with the label as alt text; VS Code
   serves `.svg` files from any folder. Their colours and font are the ones VS Code
   gives the panel's page, overrides included, which the page reports; until it
-  does, the theme file's. The panel's badge has the pill's padding, 1px by 7px. They run the same actions: Go to definition, Find references,
+  does, the theme file's. An image cannot measure its text, so the page also
+  reports how wide the pills' and buttons' labels are in its font; other labels
+  are estimated with a margin. The pill is centred on the text beside it. The
+  panel's badge has the pill's padding, 1px by 7px. They run the same actions: Go to definition, Find references,
   **Settle…** on an open entry (a pick list of its words, or a term typed in, as
   there is no text box), and **Retire it too** on a near match. VS Code's client
   asks the server what the card shows (`hitm/cardAt`; a near match's hint carries

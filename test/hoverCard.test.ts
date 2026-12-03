@@ -63,7 +63,7 @@ test("buttons can be drawn as the panel's, as images inside their links, the lab
   const html = termHover(open, spread, colours, at, images);
   assert.match(html, /<a href="command:hitm\.settleTerm\?[^"]*" title="Settle…"><img src="file:\/\/\/s\/p-Settle….svg" alt="Settle…" width="100" height="24"><\/a>/);
   assert.match(html, /alt="Go to definition"[^>]*><\/a>&ensp;<a [^>]*><img [^>]*alt="Find references"/);
-  assert.match(html, /<img src="file:\/\/\/s\/pill-open, recommended, not settled.svg" alt="open, recommended, not settled" width="60" height="17" align="middle">/);
+  assert.match(html, /<img src="file:\/\/\/s\/pill-open, recommended, not settled.svg" alt="open, recommended, not settled" width="60" height="17" align="absmiddle">/);
   assert.equal(words(html), words(termHover(open, spread, colours, at)).replace(/ Settle… Go to definition Find references$/, "").replace(" open, recommended, not settled", ""));
 });
 
@@ -82,4 +82,11 @@ test("a pill image has the panel badge's padding and its colour on an 18% tint, 
   assert.match(svg, /rx="8.5" fill="#4EC9B02e"/);
   assert.match(svg, /font-family="Inter" font-size="11" fill="#4EC9B0">settled</);
   assert.match(pillSvg("near match", undefined, look).svg, /fill="#9d9d9d2e"/);
+});
+
+test("an image is as wide as the page measured its label, else the estimate with a margin", () => {
+  const look = { ...defaultLook(true), widths: { "11:open, recommended, not settled": 150 } };
+  assert.equal(pillSvg("open, recommended, not settled", "#C586C0", look).width, 150 + 14);
+  const estimated = pillSvg("open, recommended, not settled", "#C586C0", defaultLook(true)).width - 14;
+  assert.ok(estimated > 140, String(estimated));
 });

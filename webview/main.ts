@@ -16,6 +16,7 @@ import { createMarkup, missingSelector, unconfirmedSelector, type Known, type Ma
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
+import { MEASURED } from "../src/core/hoverCard.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
 import { applyTermColours, decisionCard, termKey, documentCard, escapeHtml, excerpt, hintCard, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
@@ -78,10 +79,19 @@ function reportLook(): void {
     muted: get("descriptionForeground"),
     font: get("font-family"),
   };
-  const sent = JSON.stringify(look);
-  if (sent === lookSent || Object.values(look).some((v) => !v)) return;
+  if (Object.values(look).some((v) => !v)) return;
+  // The labels' widths in this font, so the images fit them as the panel's buttons and badges do.
+  const ctx = document.createElement("canvas").getContext("2d");
+  const widths: Record<string, number> = {};
+  for (const [size, label] of MEASURED) {
+    if (!ctx) break;
+    ctx.font = `${size}px ${look.font}`;
+    widths[`${size}:${label}`] = Math.ceil(ctx.measureText(label).width);
+  }
+  const sent = JSON.stringify({ ...look, widths });
+  if (sent === lookSent) return;
   lookSent = sent;
-  vscode.postMessage({ type: "cardLook", look });
+  vscode.postMessage({ type: "cardLook", look: { ...look, widths } });
 }
 new MutationObserver(() => reportLook()).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
 reportLook();
