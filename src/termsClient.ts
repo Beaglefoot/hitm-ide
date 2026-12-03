@@ -9,8 +9,59 @@
 // server offers its quick fixes. Another editor gets the hints as the server
 // sends them and shows them its own way.
 
+import { execFile } from "node:child_process";
+import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind, type Location, type ServerOptions } from "vscode-languageclient/node";
+import { binary } from "./core/commands.ts";
+import { HOVER_COMMANDS, hintHover, retiredHover, termHover, type HoverPlace } from "./core/hoverCard.ts";
+import type { NearHit } from "./core/nearMatch.ts";
+import { isRetired, type Spread } from "./core/termMatch.ts";
+import type { TermEntry } from "./core/types.ts";
+import { editorThemes } from "./theme.ts";
+
+/** What the server says about the word under a hover, to draw its card (hitm/cardAt). */
+interface CardAt {
+  entry: TermEntry;
+  word: string;
+  matched: string;
+  spread: Spread;
+}
+
+/** What a near-match hint carries for its card. */
+type NearData = Pick<NearHit, "entry" | "word" | "matched" | "kind">;
+
+/**
+ * A hover card as the panel draws it (src/core/hoverCard.ts): HTML a hover
+ * accepts, trusted to run only the card's own commands.
+ */
+function cardMarkdown(value: string): vscode.MarkdownString {
+  const md = new vscode.MarkdownString(value);
+  md.supportHtml = true;
+  md.isTrusted = { enabledCommands: Object.values(HOVER_COMMANDS) };
+  return md;
+}
+
+function placeOf(document: vscode.TextDocument, line: number): HoverPlace {
+  return { folder: dirname(document.uri.fsPath), uri: document.uri.toString(), line: line + 1 };
+}
+
+/**
+ * Settle… on an open entry's hover card: pick the recommendation, another of its
+ * words, or type the term, as the panel's box offers; then `terms N TERM`.
+ */
+async function settleTerm(folder: string, id: number, rec: string, others: string[]): Promise<void> {
+  const another = "$(edit) Another term…";
+  const items = [...new Set([rec, ...others].filter(Boolean))].map((label) => ({ label }));
+  const picked = await vscode.window.showQuickPick([...items, { label: another }], { title: `Settle T${id}`, placeHolder: "The term for this idea" });
+  if (!picked) return;
+  const term = picked.label === another ? await vscode.window.showInputBox({ title: `Settle T${id}`, value: rec, prompt: "The term for this idea" }) : picked.label;
+  if (!term?.trim()) return;
+  const error = await new Promise<string>((resolve) =>
+    execFile(binary("terms"), [String(id), term.trim()], { cwd: folder, timeout: 10_000 }, (err, _out, stderr) => resolve(err ? stderr.trim() || err.message : "")),
+  );
+  if (error) void vscode.window.showErrorMessage(`terms ${id}: ${error}`);
+}
 
 /** The server's hints at near matches: its own diagnostics, at the Hint level, coded "near". */
 function isNearMatch(d: vscode.Diagnostic): boolean {
@@ -61,10 +112,14 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     borderWidth: "0 0 1px 0",
     borderColor: new vscode.ThemeColor("editorHint.foreground"),
   });
+  // A near match's hover is its card, from what its hint carries; its text alone without it.
   const draw = (editor: vscode.TextEditor) =>
     editor.setDecorations(
       look,
-      (near.get(editor.document.uri.toString()) ?? []).map((d) => ({ range: d.range, hoverMessage: d.message })),
+      (near.get(editor.document.uri.toString()) ?? []).map((d) => {
+        const data = (d as { data?: NearData }).data;
+        return { range: d.range, hoverMessage: data?.entry ? cardMarkdown(hintHover(data, placeOf(editor.document, d.range.start.line))) : d.message };
+      }),
     );
 
   const client = new LanguageClient("hitm.terms", "HITM terms", server, {
@@ -75,6 +130,19 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
         next(uri, diagnostics.filter((d) => !isNearMatch(d)));
         for (const editor of vscode.window.visibleTextEditors) if (editor.document.uri.toString() === uri.toString()) draw(editor);
       },
+      // A word's hover is its card as the panel draws it; the server's Markdown when it has none.
+      async provideHover(document, position, token, next) {
+        const plain = await next(document, position, token);
+        if (!plain || !running) return plain;
+        const card = await running.sendRequest<CardAt | null>("hitm/cardAt", { uri: document.uri.toString(), line: position.line, character: position.character });
+        if (!card) return plain;
+        const at = placeOf(document, position.line);
+        const colours = editorThemes.termColors();
+        const value = isRetired(card.entry, card.word)
+          ? retiredHover(card.entry, card.matched, card.spread, colours, at)
+          : termHover(card.entry, card.spread, colours, at);
+        return new vscode.Hover(cardMarkdown(value), plain.range);
+      },
       // The hints left out of VS Code's diagnostics go to the server with the
       // request, as VS Code would send them, so it offers their quick fixes.
       provideCodeActions(document, range, context, token, next) {
@@ -84,6 +152,8 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     },
   });
   context.subscriptions.push(
+    vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
+    vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,
     vscode.window.onDidChangeVisibleTextEditors((editors) => editors.forEach(draw)),
     vscode.workspace.onDidCloseTextDocument((doc) => near.delete(doc.uri.toString())),

@@ -296,24 +296,28 @@ body.vscode-light, body.vscode-high-contrast-light {
 .card-key { font-weight: 700; }
 .card-title { margin-top: 4px; font-size: 13px; font-weight: 600; }
 .muted { color: var(--muted); }
+/*
+ * A pill: its text in its colour on a tint of it, as the editor's hover card can
+ * draw one (src/core/hoverCard.ts), which has no borders; a grey tint when muted.
+ */
 .badge {
   padding: 0 6px;
   border-radius: 9px;
-  border: 1px solid var(--border);
   color: var(--muted);
+  background: color-mix(in srgb, currentColor 18%, transparent);
   font-size: 11px;
 }
-.badge.open { color: var(--warn); border-color: var(--warn); }
-.badge.settled, .badge.decided { color: var(--ok); border-color: var(--ok); }
-.badge.retired { color: var(--warn); border-color: var(--warn); }
-/* A term's status in its words' colours, as the editor colours them. */
-.badge.term-open { color: var(--term-open); border-color: var(--term-open); }
-.badge.term-settled { color: var(--term-term); border-color: var(--term-term); }
-.badge.hint { color: var(--muted); }
+.badge.hint, .badge:not([class*=" "]) { background: rgba(128, 128, 128, 0.18); }
+.badge.open { color: var(--warn); }
+.badge.settled, .badge.decided { color: var(--ok); }
+/* A term's status and a retired word in their words' colours, as the editor colours them. */
+.badge.retired { color: var(--term-retired); }
+.badge.term-open { color: var(--term-open); }
+.badge.term-settled { color: var(--term-term); }
 /* tickets */
-.badge.status-done { color: var(--ok); border-color: var(--ok); }
-.badge.status-active { color: var(--link); border-color: var(--link); }
-.badge.missing { color: var(--error); border-color: var(--error); }
+.badge.status-done { color: var(--ok); }
+.badge.status-active { color: var(--link); }
+.badge.missing { color: var(--error); }
 .card-links { margin: 6px 0 0; padding-left: 16px; }
 .card-links li { margin: 0; }
 /* answering a decision from its card */

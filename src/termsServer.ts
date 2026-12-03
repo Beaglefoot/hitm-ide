@@ -296,7 +296,9 @@ async function publish(doc: TextDocument): Promise<void> {
       diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message: retiredMessage(h) });
     }
     for (const h of hintsIn(project, doc.uri, text, doc.version)) {
-      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Hint, source: SOURCE, code: NEAR, message: nearMessage(h) });
+      // What a near match's card needs, so an editor can draw one (VS Code's client does).
+      const data: NearData = { entry: cardEntry(h.entry), word: h.word, matched: h.matched, kind: h.kind };
+      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Hint, source: SOURCE, code: NEAR, message: nearMessage(h), data });
     }
   }
   void connection.sendDiagnostics({ uri: doc.uri, version: doc.version, diagnostics });
@@ -395,6 +397,33 @@ async function references(project: Project, entry: TermEntry, withDefinition: bo
   }
   return out;
 }
+
+/** An entry as a card shows it, without its marks. */
+function cardEntry(e: TermEntry): TermEntry {
+  return { id: e.id, status: e.status, idea: e.idea, rec: e.rec, term: e.term, words: e.words };
+}
+
+/** What a near-match hint carries for its card. */
+interface NearData {
+  entry: TermEntry;
+  word: string;
+  matched: string;
+  kind: NearHit["kind"];
+}
+
+/**
+ * What VS Code's client draws a word's hover card from, as the panel draws it:
+ * the entry, the word and the text matched, and how far its words reach. The
+ * standard hover stays Markdown, for every editor.
+ */
+connection.onRequest("hitm/cardAt", async ({ uri, line, character }: { uri: string; line: number; character: number }) => {
+  const found = await hitUnder(uri, line, character);
+  if (!found) return null;
+  const { project, hit } = found;
+  const files = indexedFiles(project.index, hit.entry.words);
+  const places = [...files.values()].reduce((a, b) => a + b, 0);
+  return { entry: cardEntry(hit.entry), word: hit.word, matched: hit.matched, spread: { places, files: files.size } };
+});
 
 /** What the panel asks of a term it shows (P84): the entry by its number in the project of FOLDER. */
 interface TermRequest {

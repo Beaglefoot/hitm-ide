@@ -669,6 +669,16 @@ server's job.
   on a retired word, and how many places in how many files its words appear in,
   read from the `terms` index. Only the panel's card for an open entry has the box
   to settle it, which lists the other words to pick from.
+- The panel's card is the look both follow. In VS Code the editor's hover card is
+  drawn the same way (`src/core/hoverCard.ts`): the same blocks in the same order
+  and words, in the HTML a hover accepts when trusted, which is spans with a
+  colour, a background, inline-block and a radius, and `command:` links. Status is
+  a pill with a tinted fill, in the panel too, since a hover draws no borders; the
+  buttons are chips that run the same actions: Go to definition, Find references,
+  **Settle…** on an open entry (a pick list of its words, or a term typed in, as
+  there is no text box), and **Retire it too** on a near match. VS Code's client
+  asks the server what the card shows (`hitm/cardAt`; a near match's hint carries
+  it), so the server's own hover stays Markdown and Zed shows that.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
   they edit `GLOSSARY.md`, and the next glossary sync takes it into the list.

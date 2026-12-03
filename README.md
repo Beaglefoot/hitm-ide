@@ -42,8 +42,9 @@ too; each way to settle one is a quick fix (Ctrl+. on the entry).
 
 In Markdown files the term list's words work as symbols, with or without a panel
 open, and so do inflections of terms and open entries' words (`hover cards`).
-Hovering over one shows its card: the term, its idea, its retired words and how
-widely they are used. On a retired word, the card names the term that replaced it.
+Hovering over one shows its card, drawn as in the conversation panel: the term
+and its status, its idea, its retired words, how widely they are used, and chips for
+Go to definition, Find references and, on an open entry, **Settle…**. On a retired word, the card names the term that replaced it.
 F12 opens the term's section in the glossary, or its entry in `.claude/terms.json`
 before the glossary is synced. Shift+F12 lists every place its words appear,
 inflected too, as `terms where` lists them. Words in
