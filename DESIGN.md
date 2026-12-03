@@ -557,7 +557,7 @@ server's job.
   entry's card), then near matches in what those leave. Words in a `>` quote are someone else's wording and are not checked, as the
   server skips quotes, and inline code is not either. Claude's replies are read the
   same way, without hints.
-- A hint in a sent message is three faint dots under its start; its card shows the hint's
+- A hint in a sent message has a faint dotted underline; its card shows the hint's
   text. A sent message cannot be edited and is not a place in a file, so its card
   offers neither **Replace** nor **Not this idea here**; on an inflection of a
   retired word it offers **Retire it too**, which runs `/terms alias N -w WORD` in
@@ -654,9 +654,11 @@ server's job.
   the same in a document and in a message: the same three colours, read from
   `editor.semanticTokenColorCustomizations` for the active theme, the user's
   overrides included, and sent to the panel with the theme. A retired word also
-  has an amber wavy underline, as its diagnostic gives it in the editor; a hint is
-  drawn as the editor draws one, three faint dots under its start in the hint
-  colour, the text uncoloured. A cited open entry (`[[T6]]`) is purple like its
+  has an amber wavy underline, as its diagnostic gives it in the editor; a hint has
+  a dotted underline across the whole match in the editor's hint colour, the text
+  uncoloured, in the panel and in the editor alike: VS Code draws a hint only as
+  three dots under its start, so the extension adds the underline there, from the
+  server's hints; another editor shows a hint its own way. A cited open entry (`[[T6]]`) is purple like its
   words, and a term's status takes the same colours on its card and in the sidebar
   and outline: purple while open, teal once settled.
 - The panel's cards say what the editor's hover says, in the same words, from the

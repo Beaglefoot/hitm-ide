@@ -253,28 +253,18 @@ a { color: var(--link); }
  * them from editor.semanticTokenColorCustomizations; these are its defaults. A
  * retired word also has the wavy underline of its diagnostic.
  */
-body { --term-term: #4ec9b0; --term-retired: #cca700; --term-open: #c586c0; --hint-dots: var(--vscode-editorHint-foreground, rgba(238, 238, 238, 0.7)); }
+body { --term-term: #4ec9b0; --term-retired: #cca700; --term-open: #c586c0; --hint-line: var(--vscode-editorHint-foreground, rgba(238, 238, 238, 0.7)); }
 body.vscode-light, body.vscode-high-contrast-light {
   --term-term: #267f99;
   --term-retired: #bf8803;
   --term-open: #af00db;
-  --hint-dots: var(--vscode-editorHint-foreground, #6c6c6c);
+  --hint-line: var(--vscode-editorHint-foreground, #6c6c6c);
 }
 .ref-term { color: var(--term-term); }
 .ref-retired { color: var(--term-retired); text-decoration: underline wavy var(--warn); text-underline-offset: 3px; }
 .ref-term.ref-open { color: var(--term-open); }
-/* A near match as the editor draws a hint: three dots under its start, in the hint colour, the text as it is. */
-.ref-hint { position: relative; }
-.ref-hint::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -2px;
-  width: 12px;
-  height: 3px;
-  pointer-events: none;
-  background: radial-gradient(circle at 1px 1px, var(--hint-dots) 0.9px, transparent 1.1px) 0 0 / 4px 3px repeat-x;
-}
+/* A near match as the editor underlines it: dotted across the whole match, in the hint colour, the text as it is. */
+.ref-hint { text-decoration: underline dotted var(--hint-line); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ref-decision {
   padding: 0 5px;
   border: 1px solid var(--border);

@@ -12,7 +12,7 @@ coloured with your editor's colour theme.
 |---|---|---|---|
 | Term | The term or an open entry's word in plain text, in your messages and Claude's replies, inflected too (`hover cards`); or cited, `[[hover card]]` or `[[T1]]`, shown as the term. Coloured as in the editor: teal for a term, purple for an open entry's word | What the editor's hover card says: term, idea, retired words, how many places use them; an open one has a box to settle it | Pins the card |
 | Retired word | The word in plain text, in your messages and Claude's replies; inline code is a mention and stays code. Amber with a wavy underline | Which term replaces it | Pins the card |
-| Near match | In your messages only, three faint dots under its start, as the editor marks a hint: an inflection of a retired word (`pop-ups`) or a typo of any word (`diagarm`) | What it looks like; **Retire it too** on an inflection, which adds it to the entry's retired words | Pins the card |
+| Near match | In your messages only, a faint dotted underline across it, as in the editor: an inflection of a retired word (`pop-ups`) or a typo of any word (`diagarm`) | What it looks like; **Retire it too** on an inflection, which adds it to the entry's retired words | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
 | Ticket | `PLT-123` | Title, type, status and where it came from, a gist, links; **Fetch**, **Show graph**, **Open** | Opens `hitm.ticketUrl` |
@@ -54,8 +54,9 @@ or `hitmOpenWord` under `editor.semanticTokenColorCustomizations`.
 
 In an open Markdown file a retired word gets a diagnostic, a squiggly underline.
 Ctrl+. offers **Replace** with the term, or **Not this idea here** when the word
-means something else in that place. A near match gets faint dots instead, a hint the
-Problems panel leaves out: an inflection of a retired word (`hover summaries`) or a
+means something else in that place. A near match gets a hint instead, which the
+Problems panel leaves out: a faint dotted underline across the match, as in the
+conversation panel. It is an inflection of a retired word (`hover summaries`) or a
 typo of any word (`diagarm`). Its quick fixes are Replace, Not this idea here and,
 on an inflection, **Retire "pictures" too**: it adds the form to the term list as a
 retired word, so from then on it is an exact match everywhere, `terms check` and the
