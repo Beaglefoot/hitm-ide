@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buttonSvg, chip, defaultButtonColours, hintHover, pill, retiredHover, termHover } from "../src/core/hoverCard.ts";
+import { buttonSvg, chip, defaultLook, hintHover, pill, pillSvg, retiredHover, termHover } from "../src/core/hoverCard.ts";
 import type { TermEntry } from "../src/core/types.ts";
 import { hintCard, retiredCard, termCard } from "../webview/cards.ts";
 
@@ -56,17 +56,30 @@ test("pills and chips use only what a hover allows: spans with colour, backgroun
 });
 
 test("buttons can be drawn as the panel's, as images inside their links, the label as alt text", () => {
-  const buttons = (label: string, primary: boolean) => ({ src: `file:///s/${primary ? "p" : "s"}-${label}.svg`, width: 100, height: 24 });
-  const html = termHover(open, spread, colours, at, buttons);
+  const images = {
+    button: (label: string, primary: boolean) => ({ src: `file:///s/${primary ? "p" : "s"}-${label}.svg`, width: 100, height: 24 }),
+    pill: (label: string) => ({ src: `file:///s/pill-${label}.svg`, width: 60, height: 17 }),
+  };
+  const html = termHover(open, spread, colours, at, images);
   assert.match(html, /<a href="command:hitm\.settleTerm\?[^"]*" title="Settle…"><img src="file:\/\/\/s\/p-Settle….svg" alt="Settle…" width="100" height="24"><\/a>/);
   assert.match(html, /alt="Go to definition"[^>]*><\/a>&ensp;<a [^>]*><img [^>]*alt="Find references"/);
-  assert.equal(words(html), words(termHover(open, spread, colours, at)).replace(/ Settle… Go to definition Find references$/, ""));
+  assert.match(html, /<img src="file:\/\/\/s\/pill-open, recommended, not settled.svg" alt="open, recommended, not settled" width="60" height="17" align="middle">/);
+  assert.equal(words(html), words(termHover(open, spread, colours, at)).replace(/ Settle… Go to definition Find references$/, "").replace(" open, recommended, not settled", ""));
 });
 
 test("a button image has the panel's padding and colours, its label centred", () => {
-  const { svg, width, height } = buttonSvg("Find references", false, defaultButtonColours(true));
+  const { svg, width, height } = buttonSvg("Find references", false, defaultLook(true));
   assert.equal(height, 24);
   assert.ok(width > 28 + 70 && width < 28 + 110, String(width));
   assert.match(svg, /<rect width="\d+" height="24" rx="3" fill="#3a3d41"\/>/);
   assert.match(svg, /text-anchor="middle"[^>]*font-size="12" fill="#ffffff">Find references<\/text>/);
+});
+
+test("a pill image has the panel badge's padding and its colour on an 18% tint, grey when muted", () => {
+  const look = { ...defaultLook(true), font: "Inter" };
+  const { svg, height } = pillSvg("settled", "#4EC9B0", look);
+  assert.equal(height, 17);
+  assert.match(svg, /rx="8.5" fill="#4EC9B02e"/);
+  assert.match(svg, /font-family="Inter" font-size="11" fill="#4EC9B0">settled</);
+  assert.match(pillSvg("near match", undefined, look).svg, /fill="#9d9d9d2e"/);
 });

@@ -18,13 +18,15 @@ import { LanguageClient, TransportKind, type Location, type ServerOptions } from
 import { binary } from "./core/commands.ts";
 import {
   buttonSvg,
-  defaultButtonColours,
+  defaultLook,
   HOVER_COMMANDS,
   hintHover,
+  pillSvg,
   retiredHover,
   termHover,
-  type ButtonColours,
-  type ButtonImages,
+  type CardImage,
+  type CardImages,
+  type CardLook,
   type HoverPlace,
 } from "./core/hoverCard.ts";
 import type { NearHit } from "./core/nearMatch.ts";
@@ -55,39 +57,61 @@ function cardMarkdown(value: string): vscode.MarkdownString {
 }
 
 /**
- * The panel's buttons as images for the editor's hover cards, which cannot pad a
- * button: SVG files in the extension's storage, one per label and colours, in
- * the active theme's button colours.
+ * The look the panel's cards are drawn with, as the panel's page reports it: the
+ * colours and font VS Code gives it, overrides included. Until a page reports,
+ * the theme file's colours, VS Code's defaults filling the gaps.
  */
-function buttonImages(context: vscode.ExtensionContext): ButtonImages {
-  const dir = join(context.globalStorageUri.fsPath, "hover-buttons");
+let reported: CardLook | undefined;
+
+/** Called by a panel with the colours and font its page is drawn with, so the editor's cards match. */
+export function setCardLook(look: CardLook): void {
+  reported = look;
+}
+
+/**
+ * The panel's buttons and badges as images for the editor's hover cards, which
+ * cannot pad a span: SVG files in the extension's storage, one per label and look.
+ */
+function cardImages(context: vscode.ExtensionContext): CardImages {
+  const dir = join(context.globalStorageUri.fsPath, "hover-cards");
   const dark = () => vscode.window.activeColorTheme.kind !== vscode.ColorThemeKind.Light && vscode.window.activeColorTheme.kind !== vscode.ColorThemeKind.HighContrastLight;
-  let colours: ButtonColours = defaultButtonColours(dark());
+  let fromTheme: CardLook = defaultLook(dark());
   const refresh = async () => {
     const theme = await editorThemes.current();
     const own = theme?.colors ?? {};
-    const base = defaultButtonColours(theme ? theme.type === "dark" : dark());
-    colours = {
+    const base = defaultLook(theme ? theme.type === "dark" : dark());
+    fromTheme = {
+      ...base,
       background: own["button.background"] ?? base.background,
       foreground: own["button.foreground"] ?? base.foreground,
       secondaryBackground: own["button.secondaryBackground"] ?? base.secondaryBackground,
       secondaryForeground: own["button.secondaryForeground"] ?? base.secondaryForeground,
+      muted: own.descriptionForeground ?? base.muted,
     };
   };
   void refresh();
-  context.subscriptions.push(editorThemes.onDidChange(() => void refresh()));
-  return (label, primary) => {
+  // A new theme: the theme's colours until a panel reports the new look.
+  context.subscriptions.push(
+    editorThemes.onDidChange(() => {
+      reported = undefined;
+      void refresh();
+    }),
+  );
+  const file = (drawn: { svg: string; width: number; height: number }): CardImage => {
     try {
-      const { svg, width, height } = buttonSvg(label, primary, colours);
-      const path = join(dir, `${createHash("sha1").update(svg).digest("hex").slice(0, 16)}.svg`);
+      const path = join(dir, `${createHash("sha1").update(drawn.svg).digest("hex").slice(0, 16)}.svg`);
       if (!existsSync(path)) {
         mkdirSync(dir, { recursive: true });
-        writeFileSync(path, svg);
+        writeFileSync(path, drawn.svg);
       }
-      return { src: vscode.Uri.file(path).toString(), width, height };
+      return { src: vscode.Uri.file(path).toString(), width: drawn.width, height: drawn.height };
     } catch {
-      return undefined; // The flat chip, then.
+      return undefined; // The span, then.
     }
+  };
+  return {
+    button: (label, primary) => file(buttonSvg(label, primary, reported ?? fromTheme)),
+    pill: (label, colour) => file(pillSvg(label, colour, reported ?? fromTheme)),
   };
 }
 
@@ -154,7 +178,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     debug: { module, transport: TransportKind.stdio, options: { execArgv: ["--nolazy", "--inspect=6011"] } },
   };
 
-  const buttons = buttonImages(context);
+  const images = cardImages(context);
   /** The near-match hints of each document, by its URI, as the server last sent them. */
   const near = new Map<string, vscode.Diagnostic[]>();
   const look = vscode.window.createTextEditorDecorationType({
@@ -168,7 +192,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       look,
       (near.get(editor.document.uri.toString()) ?? []).map((d) => {
         const data = (d as { data?: NearData }).data;
-        return { range: d.range, hoverMessage: data?.entry ? cardMarkdown(hintHover(data, placeOf(editor.document, d.range.start.line), buttons)) : d.message };
+        return { range: d.range, hoverMessage: data?.entry ? cardMarkdown(hintHover(data, placeOf(editor.document, d.range.start.line), images)) : d.message };
       }),
     );
 
@@ -189,8 +213,8 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
         const at = placeOf(document, position.line);
         const colours = editorThemes.termColors();
         const value = isRetired(card.entry, card.word)
-          ? retiredHover(card.entry, card.matched, card.spread, colours, at, buttons)
-          : termHover(card.entry, card.spread, colours, at, buttons);
+          ? retiredHover(card.entry, card.matched, card.spread, colours, at, images)
+          : termHover(card.entry, card.spread, colours, at, images);
         return new vscode.Hover(cardMarkdown(value), plain.range);
       },
       // The hints left out of VS Code's diagnostics go to the server with the

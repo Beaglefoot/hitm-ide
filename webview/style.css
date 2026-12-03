@@ -301,11 +301,13 @@ body.vscode-light, body.vscode-high-contrast-light {
  * draw one (src/core/hoverCard.ts), which has no borders; a grey tint when muted.
  */
 .badge {
-  padding: 0 6px;
+  /* As the editor's hover draws it (PILL in src/core/hoverCard.ts): 11px text, 1px by 7px padding, rounded ends. */
+  padding: 1px 7px;
   border-radius: 9px;
   color: var(--muted);
   background: color-mix(in srgb, currentColor 18%, transparent);
   font-size: 11px;
+  line-height: 15px;
 }
 .badge.hint, .badge:not([class*=" "]) { background: rgba(128, 128, 128, 0.18); }
 .badge.open { color: var(--warn); }

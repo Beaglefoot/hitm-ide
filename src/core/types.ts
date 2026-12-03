@@ -1,5 +1,6 @@
 // Shapes shared by the extension host and the webview.
 
+import type { CardLook } from "./hoverCard.ts";
 import type { EditorTheme, TermColors } from "./theme.ts";
 import type { CommandInfo, Completion } from "./complete.ts";
 import type { IssueContext } from "./issues.ts";
@@ -397,6 +398,8 @@ export type FromWebview =
   | { type: "stopTask"; id: string }
   | { type: "openFile"; path: string; line?: number }
   | { type: "openUrl"; url: string }
+  /** The colours and font the page's cards are drawn with, as VS Code gives them to it, so the editor's hover cards match (P85). */
+  | { type: "cardLook"; look: CardLook }
   /** Go to definition, or with references Find references, for term T<id> (P84), as F12 and Shift+F12 in a document. */
   | { type: "showTerm"; id: number; references: boolean }
   /** A copy button: the extension writes the clipboard, which a webview may not. */

@@ -60,6 +60,31 @@ let settings: MarkupSettings = { ticketUrl: "", ticketPrefixes: [] };
 /** Colours code fences once Shiki has loaded, the editor's theme has come and the fence's grammar is in. */
 let highlighter: CodeHighlighter | undefined;
 let editorTheme: EditorTheme | null = null;
+
+/**
+ * Tells the extension the colours and font this page's cards are drawn with, as
+ * VS Code gives them to it, so the editor's hover cards draw the same buttons and
+ * badges (P85). Sent when they change: VS Code sets them on the page's root.
+ */
+let lookSent = "";
+function reportLook(): void {
+  const css = getComputedStyle(document.documentElement);
+  const get = (name: string) => css.getPropertyValue(`--vscode-${name}`).trim();
+  const look = {
+    background: get("button-background"),
+    foreground: get("button-foreground"),
+    secondaryBackground: get("button-secondaryBackground"),
+    secondaryForeground: get("button-secondaryForeground"),
+    muted: get("descriptionForeground"),
+    font: get("font-family"),
+  };
+  const sent = JSON.stringify(look);
+  if (sent === lookSent || Object.values(look).some((v) => !v)) return;
+  lookSent = sent;
+  vscode.postMessage({ type: "cardLook", look });
+}
+new MutationObserver(() => reportLook()).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+reportLook();
 const colourCode = (code: string, lang: string) => highlighter?.highlight(code, lang) ?? "";
 let markup: Markup = createMarkup(settings, colourCode);
 let sides: SideInfo[] = [];
@@ -1370,6 +1395,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       if (document.activeElement === input) updateCompletion(false);
       break;
     case "theme":
+      reportLook();
       editorTheme = m.theme;
       if (highlighter) recolour(highlighter);
       applyTermColours(m.terms);

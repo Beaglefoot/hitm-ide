@@ -675,10 +675,12 @@ server's job.
   colour, a background, inline-block and a radius, and `command:` links. Status is
   a pill with a tinted fill, in the panel too, since a hover draws no borders, in
   smaller text as the panel's badge; the name sits close under the head and the
-  grey lines close together, as in the panel. The buttons are the panel's buttons
-  drawn as SVG images (a hover cannot pad a span), written to the extension's
-  storage in the theme's button colours and wrapped in links with the label as alt
-  text; VS Code serves `.svg` files from any folder. They run the same actions: Go to definition, Find references,
+  grey lines close together, as in the panel. The buttons and the pill are the
+  panel's drawn as SVG images (a hover cannot pad a span), written to the
+  extension's storage and wrapped in links with the label as alt text; VS Code
+  serves `.svg` files from any folder. Their colours and font are the ones VS Code
+  gives the panel's page, overrides included, which the page reports; until it
+  does, the theme file's. The panel's badge has the pill's padding, 1px by 7px. They run the same actions: Go to definition, Find references,
   **Settle…** on an open entry (a pick list of its words, or a term typed in, as
   there is no text box), and **Retire it too** on a near match. VS Code's client
   asks the server what the card shows (`hitm/cardAt`; a near match's hint carries
