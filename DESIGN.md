@@ -86,16 +86,16 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 
 **Decided**
 - Claude writes markdown plus these references; the panel resolves them. No raw HTML.
-- In Claude's replies, terms are marked only where Claude cites them (`[[T1]]`),
-  since Claude knows the meaning. Marking by spelling is for the user's messages and
-  documents, where nobody tags the meaning.
+- Term words are found by spelling everywhere, in Claude's replies as in the user's
+  messages and in documents, so a word looks the same in the editor and in the
+  panel. Claude may still cite a term (`[[T1]]`), where it names it otherwise, and a
+  cited term gets the same card. Hints at near matches stay in the user's messages.
 - Claude cites a term by its name in the sentence (`[[hover card]]`), so the whole
   term is the link. A number (`[[T1]]`) is shown as the term's name too, since the
   card shows the number; after the name (`hover card [[T1]]`) it is dropped.
 - A retired word mentioned as a word is written in inline code (`` `pop-up` ``), as
-  the Stop hook asks. Inline code holding exactly a retired word is marked as retired,
-  in replies and in the user's messages, and shown as plain text: the underline
-  already marks it as a word.
+  the Stop hook asks. Inline code is a mention, not a use, so it is left as code, in
+  replies and in the user's messages, as the terms server leaves it in documents.
 - A reference to an item that does not exist is an error, underlined in red like
   other errors: `[[M9]]` before message 9, `[[D42]]` or `[[T42]]` with no such
   entry, `[[S5]]` with no such side discussion, `[[name]]` naming no term, and a
@@ -555,8 +555,8 @@ server's job.
 - The panel's check of the user's messages uses the same matcher, so both checks
   agree: settled terms, retired words and open entries' words (with the open
   entry's card), then near matches in what those leave. Words in a `>` quote are someone else's wording and are not checked, as the
-  server skips quotes; a retired word in inline code is still marked. Sessions run
-  in the CLI have their replies read by spelling for terms, but get no hints.
+  server skips quotes, and inline code is not either. Claude's replies are read the
+  same way, without hints.
 - A hint in a sent message is three faint dots under its start; its card shows the hint's
   text. A sent message cannot be edited and is not a place in a file, so its card
   offers neither **Replace** nor **Not this idea here**; on an inflection of a
@@ -659,6 +659,12 @@ server's job.
   colour, the text uncoloured. A cited open entry (`[[T6]]`) is purple like its
   words, and a term's status takes the same colours on its card and in the sidebar
   and outline: purple while open, teal once settled.
+- The panel's cards say what the editor's hover says, in the same words, from the
+  same functions (`src/core/termMatch.ts`): `Not:` for a settled term's retired
+  words, `Other words:` for an open entry's, `"pop-ups" is retired: use "hover card"`
+  on a retired word, and how many places in how many files its words appear in,
+  read from the `terms` index. Only the panel's card for an open entry has the box
+  to settle it, which lists the other words to pick from.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
   they edit `GLOSSARY.md`, and the next glossary sync takes it into the list.

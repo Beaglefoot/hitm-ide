@@ -261,13 +261,36 @@ export interface Spread {
 
 const code = (word: string): string => "`" + word.replace(/`/g, "") + "`";
 
+// The wording of a term's card, shared by the editor's hover (hoverMarkdown) and
+// the panel's cards (webview/cards.ts), so both say the same thing.
+
+/** An entry's words other than its name: the words a settled term retired, or an open entry's other words. */
+export function otherWords(entry: TermEntry): string[] {
+  const name = entryName(entry).toLowerCase();
+  return entry.words.filter((w) => w.toLowerCase() !== name);
+}
+
+/** What the card calls them: `Not` for a settled term, as the glossary and CLAUDE.md do; else `Other words`. */
+export function otherWordsLabel(entry: TermEntry): string {
+  return entry.status === "settled" ? "Not" : "Other words";
+}
+
+/** The card's last line: `3 places in 1 file of the project's Markdown`; "" when there are none. */
+export function placesText(spread: Spread | undefined): string {
+  if (!spread?.places) return "";
+  return `${spread.places} ${spread.places === 1 ? "place" : "places"} in ${spread.files} ${spread.files === 1 ? "file" : "files"} of the project's Markdown`;
+}
+
+/** What an open entry's card says after its name: it is only recommended. */
+export const OPEN_STATUS = "open, recommended, not settled";
+
 /** The hover card for a hit, as Markdown. */
 export function hoverMarkdown(hit: Pick<TermHit, "word" | "matched" | "entry">, spread?: Spread): string {
   const { entry, word, matched } = hit;
   const name = entryName(entry);
   const lines: string[] = [];
   if (entry.status === "open") {
-    lines.push(`**${name}** · T${entry.id} · open, recommended, not settled`);
+    lines.push(`**${name}** · T${entry.id} · ${OPEN_STATUS}`);
   } else if (isRetired(entry, word)) {
     // As written, so `throttles` rather than the pattern `throttle*` it matched.
     lines.push(`${code(matched.replace(/\s+/g, " "))} is retired: use **${name}** · T${entry.id}`);
@@ -275,12 +298,38 @@ export function hoverMarkdown(hit: Pick<TermHit, "word" | "matched" | "entry">, 
     lines.push(`**${name}** · T${entry.id}`);
   }
   if (entry.idea) lines.push("", entry.idea);
-  const others = entry.words.filter((w) => w.toLowerCase() !== name.toLowerCase());
-  if (others.length) lines.push("", `${entry.status === "settled" ? "Not" : "Other words"}: ${others.map(code).join(", ")}`);
-  if (spread?.places) {
-    lines.push("", `${spread.places} ${spread.places === 1 ? "place" : "places"} in ${spread.files} ${spread.files === 1 ? "file" : "files"} of the project's Markdown`);
-  }
+  const others = otherWords(entry);
+  if (others.length) lines.push("", `${otherWordsLabel(entry)}: ${others.map(code).join(", ")}`);
+  const places = placesText(spread);
+  if (places) lines.push("", places);
   return lines.join("\n");
+}
+
+/** How far each entry's words reach in the project, by its id, from the index's text: what the cards' last line says. */
+export function spreads(indexText: string, entries: TermEntry[]): Map<number, Spread> {
+  const out = new Map<number, Spread>();
+  let data: unknown;
+  try {
+    data = JSON.parse(indexText);
+  } catch {
+    return out;
+  }
+  const files = (data as { files?: Record<string, { hits?: unknown[] }> } | null)?.files;
+  if (!files || typeof files !== "object") return out;
+  const owner = new Map<string, number>();
+  for (const e of entries) for (const w of e.words) owner.set(w, e.id);
+  const places = new Map<number, number>();
+  const inFiles = new Map<number, Set<string>>();
+  for (const [path, file] of Object.entries(files)) {
+    for (const h of Array.isArray(file?.hits) ? file.hits : []) {
+      const id = Array.isArray(h) ? owner.get(h[3]) : undefined;
+      if (id === undefined) continue;
+      places.set(id, (places.get(id) ?? 0) + 1);
+      inFiles.set(id, (inFiles.get(id) ?? new Set()).add(path));
+    }
+  }
+  for (const [id, n] of places) out.set(id, { places: n, files: inFiles.get(id)!.size });
+  return out;
 }
 
 /** Where an entry is defined in a file: a line and the columns of its name. */

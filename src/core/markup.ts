@@ -1,11 +1,10 @@
 // Turns a message's markdown into HTML, marking references for hover cards:
-// [[T1]] terms, [[D3]] decisions, ticket keys, path:line and, in the user's
-// messages only, term words found by spelling, with the terms server's matcher
-// (src/core/termMatch.ts), and hints at near matches (src/core/nearMatch.ts).
-// Claude knows what it means, so in its replies a term is marked only where it
-// cites one, and never hinted at.
-// Inline code holding exactly a retired word is that word mentioned as a word,
-// so it is marked as retired everywhere. Document references (P13, [[P13]],
+// [[T1]] terms, [[D3]] decisions, ticket keys, path:line, and term words found by
+// spelling, with the terms server's matcher (src/core/termMatch.ts), so a word
+// looks as it does in the editor, in the user's messages and Claude's replies
+// alike; hints at near matches (src/core/nearMatch.ts) in the user's messages
+// only. Inline code is a word mentioned as a word, left as code, as the terms
+// server leaves it. Document references (P13, [[P13]],
 // [[DESIGN#outline]], DESIGN.md#outline) resolve against the items the project's
 // Markdown files define (src/core/documents.ts). Text written without the markup
 // instructions, as in a CLI session, is read for plain forms too (dec 3, D3, T6)
@@ -87,15 +86,6 @@ function wordPattern(word: string): string {
       part.endsWith("*") ? escapeRegExp(part.slice(0, -1)) + String.raw`[\p{L}\p{N}]*` : escapeRegExp(part),
     )
     .join(String.raw`\s+`);
-}
-
-/** Each retired word as a whole-text pattern, for a word mentioned in inline code. */
-function retiredWords(snapshot: Snapshot): Array<{ whole: RegExp; entry: TermEntry }> {
-  return snapshot.terms.flatMap((entry) =>
-    entry.status === "settled" && entry.term
-      ? entry.words.filter((w) => isRetired(entry, w)).map((w) => ({ whole: new RegExp(`^${wordPattern(w)}$`, "iu"), entry }))
-      : [],
-  );
 }
 
 export function findTerm(snapshot: Snapshot, name: string): TermEntry | undefined {
@@ -217,7 +207,6 @@ class Scanner {
   private readonly words: Rule[];
   private readonly near: NearRule[];
   private readonly hints: boolean;
-  private readonly retired: Array<{ whole: RegExp; entry: TermEntry }>;
   private readonly snapshot: Snapshot;
   private readonly settings: MarkupSettings;
   private readonly docs: DocumentIndex;
@@ -231,7 +220,6 @@ class Scanner {
     this.words = spelling ? termRules(snapshot.terms) : [];
     this.near = spelling ? nearRules(this.words) : [];
     this.hints = hints;
-    this.retired = retiredWords(snapshot);
     const issues = issuePattern(settings);
     const parts = [
       `(?<wiki>${WIKI})`,
@@ -408,13 +396,6 @@ class Scanner {
     return resolveWiki(inner, this.snapshot, this.docs);
   }
 
-  /** A retired word mentioned as a word, in inline code. */
-  retiredWord(code: string): RefMeta | undefined {
-    const text = code.trim();
-    const hit = this.retired.find((r) => r.whole.test(text));
-    return hit && { kind: "retired", key: `T${hit.entry.id}`, label: text };
-  }
-
   private toRef(m: RegExpExecArray): RefMeta | undefined {
     const g = m.groups ?? {};
     if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot, this.docs);
@@ -567,14 +548,6 @@ function refsRule(md: MarkdownIt) {
             children.push(t);
             continue;
           }
-          // Shown without the code box: the underline already marks it as a word.
-          const retired = scanner.retiredWord(token.content);
-          if (retired) {
-            const t = new state.Token("hitm_ref", "", 0);
-            t.meta = retired as unknown as Record<string, unknown>;
-            children.push(t);
-            continue;
-          }
         }
         children.push(token);
       }
@@ -609,7 +582,7 @@ function diagramHtml(source: string, scanner: Scanner | undefined, settings: Mar
 }
 
 export interface RenderOptions {
-  /** Mark term words by spelling: for the user's messages, not Claude's. */
+  /** Mark term words by spelling, as the editor colours them; on unless turned off. */
   spelling?: boolean;
   /** Hint at near matches of term words, with spelling: only in the user's messages. */
   hints?: boolean;
@@ -667,7 +640,7 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
   };
   return {
     render(text, snapshot, options = {}) {
-      const env: Env = { scanner: scannerFor(snapshot, options.spelling ?? false, options.plain ?? false, options.hints ?? false) };
+      const env: Env = { scanner: scannerFor(snapshot, options.spelling ?? true, options.plain ?? false, options.hints ?? false) };
       return md.render(text, env);
     },
     marks(text, snapshot) {

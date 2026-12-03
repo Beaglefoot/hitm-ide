@@ -10,10 +10,11 @@ link. Use these instead of restating what a card shows:
 - Cite a term of the project's term list by its name in the sentence, such as
   "a [[hover card]] shows", not "a hover card [[T1]] shows". [[T3]] also works
   and is shown as the term's name. [[D5]] is decision 5 in this session's
-  decision ledger (the number \`dec\` gave it). Terms in your plain text are
-  not marked, so cite a term where the reader may want its meaning, such as its
-  first use in a reply, and write it plainly elsewhere. When you discuss a retired word as a word, write it in inline
-  code, such as \`pop-up\`: the panel marks it and links its replacement.
+  decision ledger (the number \`dec\` gave it). Term words in your plain text
+  get their card too, found by spelling, so write them plainly; cite one where
+  you name it otherwise, such as by its number. When you discuss a retired word
+  as a word, write it in inline code, such as \`pop-up\`: code is read as a
+  mention, not a use.
 - The user's messages are numbered M1, M2, ... in order, and each reaches you
   starting with its number, such as [M7]. Cite one as [[M7]]; the panel links it
   and scrolls to it. Your replies have no numbers: cite one as "the answer to

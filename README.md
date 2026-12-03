@@ -10,8 +10,8 @@ coloured with your editor's colour theme.
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
-| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the term or an open entry's word in plain text, inflected too (`hover cards`). Coloured as in the editor: teal for a term, purple for an open entry's word | Term, idea, retired words; an open one has a box to settle it | Pins the card |
-| Retired word | The word in inline code; in your messages, also in plain text. Amber with a wavy underline | Which term replaces it | Pins the card |
+| Term | The term or an open entry's word in plain text, in your messages and Claude's replies, inflected too (`hover cards`); or cited, `[[hover card]]` or `[[T1]]`, shown as the term. Coloured as in the editor: teal for a term, purple for an open entry's word | What the editor's hover card says: term, idea, retired words, how many places use them; an open one has a box to settle it | Pins the card |
+| Retired word | The word in plain text, in your messages and Claude's replies; inline code is a mention and stays code. Amber with a wavy underline | Which term replaces it | Pins the card |
 | Near match | In your messages only, three faint dots under its start, as the editor marks a hint: an inflection of a retired word (`pop-ups`) or a typo of any word (`diagarm`) | What it looks like; **Retire it too** on an inflection, which adds it to the entry's retired words | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |
@@ -176,8 +176,7 @@ discussions are left out; they open from their main conversation.
 - The main conversation opens in its panel. Any other session opens read-only beside
   it: the panel's own history when it kept one, otherwise the session's transcript
   (your messages, Claude's replies, a line per tool call; no thinking). Its decisions come from its own ledger. Claude in the CLI writes `dec 3`,
-  `D3` and `T6` rather than `[[D3]]`, and cites no terms, so those forms get hover
-  cards too, and terms are found by spelling. Answering a decision from its card
+  `D3` and `T6` rather than `[[D3]]`, so those forms get hover cards too. Answering a decision from its card
   answers it in that session's ledger.
 - **Continue this session** makes it the main conversation, resuming the same session,
   so its ledger and message numbers carry on. If the transcript changed in the last

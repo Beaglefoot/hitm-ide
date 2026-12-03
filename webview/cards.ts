@@ -4,6 +4,7 @@
 
 import { settleChoices } from "../src/core/lists.ts";
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "../src/core/nearMatch.ts";
+import { OPEN_STATUS, otherWords, otherWordsLabel, placesText } from "../src/core/termMatch.ts";
 import type { TermColors } from "../src/core/theme.ts";
 import type { Decision, DocItem, SideInfo, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
@@ -35,22 +36,29 @@ function settleControls(t: TermEntry): string {
     `<input type="text" class="term-name" data-id="${t.id}" value="${escapeHtml(t.rec)}" aria-label="The term" placeholder="The term for this idea">` +
     `<button type="button" data-action="settle-term" data-id="${t.id}">Settle</button></div>` +
     (words.length
-      ? `<p class="muted">Or: ${words.map((w) => `<button type="button" class="word" data-action="use-word" data-word="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join(" ")}</p>`
+      ? `<p class="muted">${otherWordsLabel(t)}: ${words.map((w) => `<button type="button" class="word" data-action="use-word" data-word="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join(" ")}</p>`
       : "")
   );
 }
 
+/** The card's lines after the idea, as the editor's hover has them: the other words, then how far they reach. */
+function termTail(t: TermEntry, withWords: boolean): string {
+  const others = otherWords(t);
+  const places = placesText(t.spread);
+  return (
+    (withWords && others.length ? `<p class="muted">${otherWordsLabel(t)}: ${others.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>` : "") +
+    (places ? `<p class="muted">${escapeHtml(places)}</p>` : "")
+  );
+}
+
+/** A term's card, worded as the editor's hover: an open entry's adds the box to settle it, which lists its other words. */
 export function termCard(t: TermEntry): string {
-  const name = t.term || t.rec;
-  const retired = t.words.filter((w) => w.toLowerCase() !== name.toLowerCase());
-  const label = t.status;
   const open = t.status === "open";
   return (
-    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge term-${t.status}">${label}</span></div>` +
-    (open ? "" : `<div class="card-title">${escapeHtml(name)}</div>`) +
+    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge term-${t.status}">${open ? OPEN_STATUS : t.status}</span></div>` +
+    (open ? "" : `<div class="card-title">${escapeHtml(t.term)}</div>`) +
     `<p>${plain(t.idea)}</p>` +
-    (retired.length && !open ? `<p class="muted">Retired: ${retired.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>` : "") +
-    (open ? settleControls(t) : "")
+    (open ? settleControls(t) + termTail(t, false) : termTail(t, true))
   );
 }
 
@@ -92,11 +100,13 @@ export function hintCard(hit: Pick<NearHit, "entry" | "matched" | "word" | "kind
   );
 }
 
+/** A retired word's card, worded as the editor's hover. */
 export function retiredCard(t: TermEntry, word: string): string {
   return (
     `<div class="card-head"><span class="badge retired">retired word</span></div>` +
-    `<p>Use <strong>${escapeHtml(t.term)}</strong> (T${t.id}) instead of <code>${escapeHtml(word)}</code>.</p>` +
-    `<p class="muted">${plain(t.idea)}</p>`
+    `<p><code>${escapeHtml(word.replace(/\s+/g, " "))}</code> is retired: use <strong>${escapeHtml(t.term)}</strong> · T${t.id}</p>` +
+    `<p>${plain(t.idea)}</p>` +
+    termTail(t, true)
   );
 }
 

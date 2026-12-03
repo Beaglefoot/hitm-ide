@@ -226,10 +226,9 @@ function entryElement(entry: Entry): HTMLElement {
   } else if (entry.kind === "error" || entry.kind === "status") {
     el.textContent = entry.text;
   } else {
-    // Claude cites terms only where it had the markup instructions; elsewhere they are found by spelling.
-    // Near matches are hinted at only in the user's messages.
+    // Term words are found by spelling everywhere, as the editor finds them; near matches are hinted at only in the user's messages.
     const user = entry.kind === "user";
-    el.innerHTML = markup.render(entry.text, snapshot, { spelling: user || entry.unmarked, plain: entry.unmarked, hints: user });
+    el.innerHTML = markup.render(entry.text, snapshot, { plain: entry.unmarked, hints: user });
   }
   if (entry.kind === "user") el.prepend(copyButton("copy", "message", "Copy this message as typed", entry.id));
   if (entry.n !== undefined) {

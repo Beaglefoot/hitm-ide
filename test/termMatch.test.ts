@@ -8,6 +8,7 @@ import {
   glossaryPath,
   hitAt,
   hoverMarkdown,
+  spreads,
   indexedFiles,
   near,
   prose,
@@ -177,4 +178,17 @@ test("a replacement keeps an English plural", () => {
 test("the column for terms rm counts characters from 1, not UTF-16 units", () => {
   assert.equal(charColumn("a pop-up", 2), 3);
   assert.equal(charColumn("😀 pop-up", 3), 3);
+});
+
+test("spreads count each entry's places and files from the index, as the hover card's last line does", () => {
+  const index = JSON.stringify({
+    files: {
+      "a.md": { hits: [[1, 0, "hover card", "hover card"], [2, 0, "pop-ups", "pop-up", "inflection"]] },
+      "b.md": { hits: [[1, 0, "bar", "bar"]] },
+    },
+  });
+  const reach = spreads(index, [card, open]);
+  assert.deepEqual(reach.get(card.id), { places: 2, files: 1 });
+  assert.deepEqual(reach.get(open.id), { places: 1, files: 1 });
+  assert.equal(spreads("not json", [card]).size, 0);
 });

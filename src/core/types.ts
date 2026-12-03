@@ -15,6 +15,8 @@ export interface TermEntry {
   words: string[];
   /** Places in the project's files where a word of this entry means something else, shared in the term list. */
   notHere?: NotHere[];
+  /** How many places in how many files of the project's Markdown its words appear in, from the `terms` index. */
+  spread?: { places: number; files: number };
 }
 
 /**

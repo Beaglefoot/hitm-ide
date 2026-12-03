@@ -148,27 +148,18 @@ test("no hints in Claude's replies, CLI sessions' included, and none without ask
   assert.doesNotMatch(renderUser(text), /ref-hint/);
 });
 
-test("words in a > quote are not found by spelling; a retired word in its inline code still is", () => {
-  const html = markup.render("> the pop-up, two pop-ups, `pop-up`\n\nmy pop-up", snapshot, { spelling: true, hints: true });
-  assert.equal(html.match(/data-kind="retired"/g)?.length, 2);
+test("words in a > quote and in inline code are not found by spelling, as the terms server skips them", () => {
+  const html = markup.render("> the pop-up, two pop-ups, `pop-up`\n\nmy pop-up, `pop-up`", snapshot, { hints: true });
+  assert.equal(html.match(/data-kind="retired"/g)?.length, 1);
   assert.doesNotMatch(html, /ref-hint/);
-  assert.match(html, /my <span [^>]*data-kind="retired"[^>]*>pop-up</);
+  assert.match(html, /my <span [^>]*data-kind="retired"[^>]*>pop-up<\/span>, <code>pop-up<\/code>/);
 });
 
-test("in replies, terms are marked only where cited", () => {
+test("replies are read by spelling as the editor reads documents, and cited terms are marked too", () => {
   const html = render("A hover card replaces the pop-up; see [[T1]] and [[feature set]].");
-  assert.doesNotMatch(html, /ref-retired/);
-  assert.match(html, /^<p>A hover card replaces/);
-  assert.match(html, /data-kind="term" data-key="T1"[^>]*>hover card</);
+  assert.match(html, /^<p>A <span [^>]*data-kind="term" data-key="T1"[^>]*>hover card<\/span> replaces the <span [^>]*data-kind="retired"/);
   assert.match(html, /data-kind="term" data-key="T5"[^>]*>feature set</);
-});
-
-test("a retired word mentioned in inline code is marked, without the code box", () => {
-  for (const html of [render("Do not say `pop-up`."), renderUser("Do not say `pop-up`.")]) {
-    assert.match(html, /data-kind="retired" data-key="T1"[^>]*>pop-up<\/span>\./);
-    assert.doesNotMatch(html, /<code>/);
-  }
-  assert.match(render("Not `pop-up.ts` or `hover card`."), /<code>pop-up.ts<\/code>[^]*<code>hover card<\/code>/);
+  assert.doesNotMatch(markup.render("A hover card.", snapshot, { spelling: false }), /data-kind/);
 });
 
 test("[[T1]] shows the term's name; a number with no entry stays a number", () => {

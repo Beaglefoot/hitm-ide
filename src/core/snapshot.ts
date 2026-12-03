@@ -6,6 +6,8 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFile, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { spreads } from "./termMatch.ts";
+import { indexPath } from "./termIndex.ts";
 import type { Decision, Snapshot, TermEntry } from "./types.ts";
 
 const run = promisify(execFile);
@@ -147,12 +149,20 @@ export function parseDecisions(data: unknown): Decision[] {
 }
 
 export async function readSnapshot(sessionId: string, project: string, where: Locations): Promise<Snapshot> {
-  const [terms, local, decisions] = await Promise.all([
+  const [terms, local, decisions, index] = await Promise.all([
     readJson(where.terms),
     readJson(localTermsPath(where.terms)),
     readJson(where.decisions),
+    promisify(readFile)(indexPath(where.terms), "utf8").catch(() => ""),
   ]);
-  return { sessionId, project, terms: parseTerms(terms, local), decisions: parseDecisions(decisions) };
+  const entries = parseTerms(terms, local);
+  // How far each entry's words reach, for the card's last line, as the editor's hover says it.
+  const reach = spreads(index, entries);
+  for (const e of entries) {
+    const spread = reach.get(e.id);
+    if (spread) e.spread = spread;
+  }
+  return { sessionId, project, terms: entries, decisions: parseDecisions(decisions) };
 }
 
 /**
@@ -173,7 +183,7 @@ export function watchSnapshot(
       if (!stopped) onChange(s);
     });
   };
-  const paths = [where.terms, localTermsPath(where.terms), where.decisions];
+  const paths = [where.terms, localTermsPath(where.terms), where.decisions, indexPath(where.terms)];
   for (const path of paths) watchFile(path, { interval: 700 }, reload);
   return () => {
     stopped = true;
