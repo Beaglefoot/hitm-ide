@@ -115,6 +115,32 @@ test("settled terms and retired words in the user's plain text", () => {
   assert.match(html, /data-kind="retired" data-key="T5"[^>]*>наборы фич</);
 });
 
+test("an open entry's words are marked too, as open", () => {
+  assert.match(renderUser("The conversation page shows it."), /class="ref ref-term ref-open" data-kind="term" data-key="T4"[^>]*>conversation page</);
+});
+
+test("near matches in the user's messages are hints: a retired word inflected, any word misspelt", () => {
+  const html = markup.render("Two pop-ups in the convresation page; hover cards are fine.", snapshot, { spelling: true, hints: true });
+  assert.match(html, /class="ref ref-hint" data-kind="hint" data-key="T1" data-word="pop-up" data-near="inflection"[^>]*>pop-ups</);
+  assert.match(html, /data-kind="hint" data-key="T4" data-word="conversation page" data-near="typo"[^>]*>convresation page</);
+  // An inflected term is how the word is used: no hint.
+  assert.match(html, /; hover cards are fine/);
+});
+
+test("no hints in Claude's replies, CLI sessions' included, and none without asking", () => {
+  const text = "Two pop-ups.";
+  assert.doesNotMatch(render(text), /data-kind/);
+  assert.doesNotMatch(markup.render(text, snapshot, { spelling: true, plain: true }), /ref-hint/);
+  assert.doesNotMatch(renderUser(text), /ref-hint/);
+});
+
+test("words in a > quote are not found by spelling; a retired word in its inline code still is", () => {
+  const html = markup.render("> the pop-up, two pop-ups, `pop-up`\n\nmy pop-up", snapshot, { spelling: true, hints: true });
+  assert.equal(html.match(/data-kind="retired"/g)?.length, 2);
+  assert.doesNotMatch(html, /ref-hint/);
+  assert.match(html, /my <span [^>]*data-kind="retired"[^>]*>pop-up</);
+});
+
 test("in replies, terms are marked only where cited", () => {
   const html = render("A hover card replaces the pop-up; see [[T1]] and [[feature set]].");
   assert.doesNotMatch(html, /ref-retired/);

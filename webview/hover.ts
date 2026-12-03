@@ -223,6 +223,10 @@ export class Hover {
     } else if (action === "settle-term") {
       const name = this.page.card.querySelector<HTMLInputElement>("input.term-name");
       if (name) this.settle(Number(button.dataset.id), name.value);
+    } else if (action === "retire-too") {
+      // As `/terms alias N -w WORD` typed in the composer would; the word needs no quotes.
+      this.page.post({ type: "send", text: `/terms alias ${button.dataset.id} -w ${button.dataset.word ?? ""}` });
+      this.close();
     } else if (action === "use-word") {
       const name = this.page.card.querySelector<HTMLInputElement>("input.term-name");
       if (!name) return;

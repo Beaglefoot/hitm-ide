@@ -29,7 +29,7 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
-import { findNear, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, wordToRetire } from "./core/nearMatch.ts";
+import { canRetire, findNear, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
 import {
@@ -407,9 +407,9 @@ function nearActions(doc: TextDocument, hit: NearHit, d: Diagnostic, lines: stri
     },
   ];
   const matched = oneLine(hit.matched);
-  if (hit.kind === "inflection" && isRetired(hit.entry, hit.word) && doc.uri.startsWith("file:")) {
+  if (canRetire(hit) && doc.uri.startsWith("file:")) {
     const word = wordToRetire(hit.matched);
-    const title = `Retire "${word}" too, for "${hit.entry.term}" (T${hit.entry.id})`;
+    const title = retireTitle(hit);
     actions.push({
       title,
       kind: CodeActionKind.QuickFix,

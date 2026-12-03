@@ -222,9 +222,22 @@ export function nearHints(hits: NearHit[]): NearHit[] {
 }
 
 /** A hint's text: `"hover summaries" looks like "hover summary", retired: use "hover card" (T1)`. */
-export function nearMessage(hit: NearHit): string {
+export function nearMessage(hit: Pick<NearHit, "matched" | "word" | "entry">): string {
   const looks = `"${oneLine(hit.matched)}" looks like "${hit.word}"`;
   return isRetired(hit.entry, hit.word) ? `${looks}, retired: use "${hit.entry.term}" (T${hit.entry.id})` : `${looks} (T${hit.entry.id})`;
+}
+
+/**
+ * Whether "Retire it too" applies: an inflection of a retired word, which becomes a
+ * retired word itself. A typo is not retired, so the shared list holds no misspellings.
+ */
+export function canRetire(hit: Pick<NearHit, "kind" | "word" | "entry">): boolean {
+  return hit.kind === "inflection" && isRetired(hit.entry, hit.word);
+}
+
+/** "Retire it too", saying what it does: `Retire "pictures" too, for "diagram" (T2)`. */
+export function retireTitle(hit: Pick<NearHit, "matched" | "entry">): string {
+  return `Retire "${wordToRetire(hit.matched)}" too, for "${hit.entry.term}" (T${hit.entry.id})`;
 }
 
 /** What Replace writes over a hint, where on the hit's line, and the whole hit as it will read. */

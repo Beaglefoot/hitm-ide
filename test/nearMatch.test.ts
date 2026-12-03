@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  canRetire,
   editDistance,
   findNear,
   type NearHit,
@@ -8,6 +9,7 @@ import {
   nearMessage,
   nearReplacement,
   nearRules,
+  retireTitle,
   wordToRetire,
 } from "../src/core/nearMatch.ts";
 import { looksPlural, pluralize, rules, scan } from "../src/core/termMatch.ts";
@@ -150,4 +152,11 @@ test("the word to add keeps what is written, less a sentence's capital", () => {
   assert.equal(wordToRetire("Hover\n  summaries"), "hover summaries");
   assert.equal(wordToRetire("APIs"), "APIs");
   assert.equal(wordToRetire("Наборы фичей"), "наборы фичей");
+});
+
+test("only an inflection of a retired word can be retired too, and its title says what it does", () => {
+  assert.equal(canRetire(hit("Hover summaries")), true);
+  assert.equal(retireTitle(hit("Hover summaries")), `Retire "hover summaries" too, for "hover card" (T1)`);
+  assert.equal(canRetire(hit("a diagarm")), false);
+  assert.equal(canRetire(hit("a pictrue")), false);
 });

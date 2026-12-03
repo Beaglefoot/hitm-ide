@@ -249,6 +249,9 @@ a { color: var(--link); }
 .ref:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
 .ref-term { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .ref-retired { text-decoration: underline wavy var(--warn); text-underline-offset: 3px; }
+/* An open entry's word, purple as the terms server colours it; a near match, faint, as it may be wrong. */
+.ref-term.ref-open { text-decoration-color: var(--vscode-charts-purple, #c586c0); }
+.ref-hint { text-decoration: underline dotted color-mix(in srgb, var(--warn) 60%, transparent); text-underline-offset: 3px; }
 .ref-decision {
   padding: 0 5px;
   border: 1px solid var(--border);
@@ -290,6 +293,7 @@ a { color: var(--link); }
 .badge.open { color: var(--warn); border-color: var(--warn); }
 .badge.settled, .badge.decided { color: var(--ok); border-color: var(--ok); }
 .badge.retired { color: var(--warn); border-color: var(--warn); }
+.badge.hint { color: var(--muted); }
 /* tickets */
 .badge.status-done { color: var(--ok); border-color: var(--ok); }
 .badge.status-active { color: var(--link); border-color: var(--link); }

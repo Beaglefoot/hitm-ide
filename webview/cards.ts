@@ -1,8 +1,9 @@
-// What hover cards say about terms, retired words, decisions, side discussions and
+// What hover cards say about terms, retired words, near matches, decisions, side discussions and
 // document references, shared by the conversation panel, the sidebar and the
 // outline. Tickets have their own, in ticketCard.ts.
 
 import { settleChoices } from "../src/core/lists.ts";
+import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "../src/core/nearMatch.ts";
 import type { Decision, DocItem, SideInfo, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
 
@@ -69,6 +70,24 @@ export function sideCard(s: SideInfo, o: { onPassage?: boolean; click: string; b
     `<p>${o.onPassage ? "A side discussion about this passage." : `«${escapeHtml(excerpt(s.quote, 200))}»`}</p>` +
     `<p class="muted">${s.messages} messages. ${escapeHtml(o.click)}</p>` +
     (button ? `<div class="card-actions">${button}</div>` : "")
+  );
+}
+
+/**
+ * A near match in the user's message: what it looks like, and, for an inflection
+ * of a retired word, Retire it too, which runs `/terms alias N -w WORD`. A sent
+ * message cannot be edited, so there is no Replace.
+ */
+export function hintCard(hit: Pick<NearHit, "entry" | "matched" | "word" | "kind">): string {
+  const t = hit.entry;
+  const button = canRetire(hit)
+    ? `<div class="card-actions"><button type="button" data-action="retire-too" data-id="${t.id}" data-word="${escapeHtml(wordToRetire(hit.matched))}">${escapeHtml(retireTitle(hit))}</button></div>`
+    : "";
+  return (
+    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge hint">${hit.kind === "typo" ? "typo?" : "near match"}</span></div>` +
+    `<p>${escapeHtml(nearMessage(hit))}</p>` +
+    `<p class="muted">${plain(t.idea)}</p>` +
+    button
   );
 }
 

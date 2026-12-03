@@ -544,7 +544,16 @@ server's job.
   step. A team that already runs Vale may later get a style exported from the term
   list, as an option nothing else depends on.
 - The panel's check of the user's messages uses the same matcher, so both checks
-  agree.
+  agree: settled terms, retired words (amber wavy underline) and open entries'
+  words (purple, with the open entry's card), then near matches in what those
+  leave. Words in a `>` quote are someone else's wording and are not checked, as the
+  server skips quotes; a retired word in inline code is still marked. Sessions run
+  in the CLI have their replies read by spelling for terms, but get no hints.
+- A hint in a sent message is a faint dotted underline; its card shows the hint's
+  text. A sent message cannot be edited and is not a place in a file, so its card
+  offers neither **Replace** nor **Not this idea here**; on an inflection of a
+  retired word it offers **Retire it too**, which runs `/terms alias N -w WORD` in
+  the panel, and the word is then underlined as retired.
 - The term list stays `.claude/terms.json`, the source that `terms` reads and
   writes: entries keyed by their term (an open one by its recommendation), sorted,
   with no T numbers and no sightings, so a merge touches only the entries changed.

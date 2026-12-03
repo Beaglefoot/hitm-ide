@@ -140,20 +140,30 @@ export function scan(ruleList: Rule[], text: string, path?: string): Scan {
   const hits: TermHit[] = [];
   const lines = prose(text);
   const rests = lines.map((source, line) => {
-    let rest = source;
-    const found: TermHit[] = [];
-    for (const { word, regex, entry } of ruleList) {
-      regex.lastIndex = 0;
-      for (const m of rest.matchAll(regex)) {
-        found.push({ line, start: m.index, end: m.index + m[0].length, matched: m[0], word, entry });
-      }
-      rest = rest.replace(regex, (w) => " ".repeat(w.length));
-    }
-    hits.push(...found.sort((a, b) => a.start - b.start));
-    return rest;
+    const found = scanLine(ruleList, source, line);
+    hits.push(...found.hits);
+    return found.rest;
   });
   const kept = path === undefined || !ruleList.some((r) => r.entry.notHere?.some((d) => d.path === path)) ? hits : hits.filter((h) => !marked(h, path, lines));
   return { hits: kept, lines, rest: rests };
+}
+
+/**
+ * The words in one line of prose, SOURCE, as LINE, in order of column, and the line
+ * with each blanked out: what scan does for every line. The panel reads the user's
+ * messages with it, a run of text at a time.
+ */
+export function scanLine(ruleList: Rule[], source: string, line = 0): { hits: TermHit[]; rest: string } {
+  let rest = source;
+  const hits: TermHit[] = [];
+  for (const { word, regex, entry } of ruleList) {
+    regex.lastIndex = 0;
+    for (const m of rest.matchAll(regex)) {
+      hits.push({ line, start: m.index, end: m.index + m[0].length, matched: m[0], word, entry });
+    }
+    rest = rest.replace(regex, (w) => " ".repeat(w.length));
+  }
+  return { hits: hits.sort((a, b) => a.start - b.start), rest };
 }
 
 /** The hit under a position, if any; a cursor right after a word still counts. */

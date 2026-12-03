@@ -1,7 +1,9 @@
 // Turns a message's markdown into HTML, marking references for hover cards:
 // [[T1]] terms, [[D3]] decisions, ticket keys, path:line and, in the user's
-// messages only, settled or retired term words found by spelling. Claude knows
-// what it means, so in its replies a term is marked only where it cites one.
+// messages only, term words found by spelling, with the terms server's matcher
+// (src/core/termMatch.ts), and hints at near matches (src/core/nearMatch.ts).
+// Claude knows what it means, so in its replies a term is marked only where it
+// cites one, and never hinted at.
 // Inline code holding exactly a retired word is that word mentioned as a word,
 // so it is marked as retired everywhere. Document references (P13, [[P13]],
 // [[DESIGN#outline]], DESIGN.md#outline) resolve against the items the project's
@@ -16,12 +18,15 @@ import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "mark
 import { bindDiagram } from "./diagram.ts";
 import { DocumentIndex } from "./documents.ts";
 import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
+import { findNear, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
+import { isRetired, rules as termRules, type Rule, scanLine } from "./termMatch.ts";
 import { ticketLink } from "./tickets.ts";
 import type { MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
 // "file" is a name that may be a file (scratch.txt, src/x.ts). The webview asks the
 // extension which exist and turns only those into "path" links.
-export type RefKind = "term" | "decision" | "message" | "side" | "ticket" | "path" | "file" | "document" | "retired" | "unknown";
+// "hint" is a near match of a term word: an inflection of a retired word or a typo.
+export type RefKind = "term" | "decision" | "message" | "side" | "ticket" | "path" | "file" | "document" | "retired" | "hint" | "unknown";
 
 export interface RefMeta {
   kind: RefKind;
@@ -31,6 +36,11 @@ export interface RefMeta {
   missing?: boolean;
   /** An issue written as #12: shown as a reference only once the host says it exists. */
   bare?: boolean;
+  /** A word of an open term entry, found by spelling. */
+  open?: boolean;
+  /** For a hint: the entry's word it looks like, and how. */
+  word?: string;
+  near?: "inflection" | "typo";
   /** Text shown in the reply. */
   label: string;
   line?: number;
@@ -79,25 +89,13 @@ function wordPattern(word: string): string {
     .join(String.raw`\s+`);
 }
 
-interface WordRule {
-  pattern: string;
-  entry: TermEntry;
-  retired: boolean;
-}
-
-function wordRules(snapshot: Snapshot): WordRule[] {
-  const rules: WordRule[] = [];
-  for (const entry of snapshot.terms) {
-    if (entry.status !== "settled" || !entry.term) continue;
-    rules.push({ pattern: wordPattern(entry.term), entry, retired: false });
-    for (const word of entry.words) {
-      if (word.toLowerCase() !== entry.term.toLowerCase()) {
-        rules.push({ pattern: wordPattern(word), entry, retired: true });
-      }
-    }
-  }
-  // Longest first, so "hover card" wins over "card".
-  return rules.sort((a, b) => b.pattern.length - a.pattern.length);
+/** Each retired word as a whole-text pattern, for a word mentioned in inline code. */
+function retiredWords(snapshot: Snapshot): Array<{ whole: RegExp; entry: TermEntry }> {
+  return snapshot.terms.flatMap((entry) =>
+    entry.status === "settled" && entry.term
+      ? entry.words.filter((w) => isRetired(entry, w)).map((w) => ({ whole: new RegExp(`^${wordPattern(w)}$`, "iu"), entry }))
+      : [],
+  );
 }
 
 export function findTerm(snapshot: Snapshot, name: string): TermEntry | undefined {
@@ -210,23 +208,23 @@ export function isListedPrefix(key: string, settings: MarkupSettings): boolean {
 
 class Scanner {
   private readonly regex: RegExp;
-  private readonly rules: WordRule[];
+  /** Term words found by spelling, and their near matches for hints; empty when not asked for. */
+  private readonly words: Rule[];
+  private readonly near: NearRule[];
   private readonly retired: Array<{ whole: RegExp; entry: TermEntry }>;
   private readonly snapshot: Snapshot;
   private readonly settings: MarkupSettings;
   private readonly docs: DocumentIndex;
 
-  constructor(snapshot: Snapshot, settings: MarkupSettings, spelling: boolean, plain: boolean) {
+  constructor(snapshot: Snapshot, settings: MarkupSettings, spelling: boolean, plain: boolean, hints: boolean) {
     this.snapshot = snapshot;
     this.settings = settings;
     this.docs = new DocumentIndex(snapshot.documents);
     // Plain item forms (P13) for the prefixes some file defines; matched by case after.
     const items = this.docs.prefixes.length ? String.raw`(?:${this.docs.prefixes.join("|")})\d{1,5}` : "";
-    const all = wordRules(snapshot);
-    this.rules = spelling ? all : [];
-    this.retired = all
-      .filter((rule) => rule.retired)
-      .map((rule) => ({ whole: new RegExp(`^${rule.pattern}$`, "iu"), entry: rule.entry }));
+    this.words = spelling ? termRules(snapshot.terms) : [];
+    this.near = spelling && hints ? nearRules(this.words) : [];
+    this.retired = retiredWords(snapshot);
     const issues = issuePattern(settings);
     const parts = [
       `(?<wiki>${WIKI})`,
@@ -239,23 +237,57 @@ class Scanner {
       `${NOT_WORD_BEFORE}(?<ticket>${TICKET})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<file>${FILE})(?![\p{L}\p{N}_]|:\d)`,
     ];
-    this.rules.forEach((rule, i) => parts.push(`${NOT_WORD_BEFORE}(?<w${i}>${rule.pattern})${NOT_WORD_AFTER}`));
     this.regex = new RegExp(parts.join("|"), "giu");
   }
 
-  /** Splits text into plain strings and references. */
-  scan(text: string): Array<string | RefMeta> {
+  /**
+   * Splits text into plain strings and references. With SPELL, term words are found
+   * by spelling in the text between references, as the scanner was asked to.
+   */
+  scan(text: string, spell = true): Array<string | RefMeta> {
     const out: Array<string | RefMeta> = [];
+    const plain = (part: string) => (spell && this.words.length ? out.push(...this.spell(part)) : out.push(part));
     let last = 0;
     this.regex.lastIndex = 0;
     for (let m = this.regex.exec(text); m; m = this.regex.exec(text)) {
       const ref = this.toRef(m);
       if (!ref) continue;
       const start = m.index - this.termBefore(ref, m[0], text.slice(last, m.index));
-      if (start > last) out.push(text.slice(last, start));
+      if (start > last) plain(text.slice(last, start));
       if (start < m.index) ref.label = text.slice(start, m.index).trimEnd();
       out.push(ref);
       last = m.index + m[0].length;
+    }
+    if (last < text.length) plain(text.slice(last));
+    return out;
+  }
+
+  /**
+   * Term words in TEXT as the terms server finds them in prose: settled terms,
+   * retired words and open entries' words, then hints at near matches in what
+   * those leave.
+   */
+  private spell(text: string): Array<string | RefMeta> {
+    const { hits, rest } = scanLine(this.words, text);
+    const found: Array<{ start: number; end: number; ref: RefMeta }> = hits.map((h) => ({
+      start: h.start,
+      end: h.end,
+      ref: isRetired(h.entry, h.word)
+        ? { kind: "retired", key: `T${h.entry.id}`, label: h.matched }
+        : { kind: "term", key: `T${h.entry.id}`, label: h.matched, ...(h.entry.status === "open" ? { open: true } : {}) },
+    }));
+    if (this.near.length) {
+      for (const h of nearHints(findNear(this.near, { rest: [rest], lines: [text] }))) {
+        found.push({ start: h.start, end: h.end, ref: { kind: "hint", key: `T${h.entry.id}`, label: h.matched, word: h.word, near: h.kind } });
+      }
+      found.sort((a, b) => a.start - b.start);
+    }
+    const out: Array<string | RefMeta> = [];
+    let last = 0;
+    for (const { start, end, ref } of found) {
+      if (start > last) out.push(text.slice(last, start));
+      out.push(ref);
+      last = end;
     }
     if (last < text.length) out.push(text.slice(last));
     return out;
@@ -393,13 +425,6 @@ class Scanner {
       return isTicketPrefix(prefix, this.settings) ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
     }
     if (g.file) return { kind: "file", key: g.file, label: g.file };
-    for (let i = 0; i < this.rules.length; i++) {
-      const word = g[`w${i}`];
-      if (word) {
-        const rule = this.rules[i];
-        return { kind: rule.retired ? "retired" : "term", key: `T${rule.entry.id}`, label: word };
-      }
-    }
     return undefined;
   }
 }
@@ -448,10 +473,12 @@ function refHtml(ref: RefMeta, settings: MarkupSettings, inner?: string): string
 /** A reference element's attributes, unescaped: the same in text and in a drawn diagram. */
 export function refAttrs(ref: RefMeta, settings: MarkupSettings): Record<string, string> {
   const attrs: Record<string, string> = {
-    class: `ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}${ref.bare ? " ref-bare" : ""}`,
+    class: `ref ref-${ref.kind}${ref.missing ? " ref-missing" : ""}${ref.bare ? " ref-bare" : ""}${ref.open ? " ref-open" : ""}`,
     "data-kind": ref.kind,
     "data-key": ref.key,
   };
+  if (ref.word !== undefined) attrs["data-word"] = ref.word;
+  if (ref.near) attrs["data-near"] = ref.near;
   if (ref.line !== undefined) attrs["data-line"] = String(ref.line);
   const url = ref.kind === "ticket" ? ticketLink(ref.key, settings.ticketUrl) : undefined;
   if (url) attrs["data-url"] = url;
@@ -472,7 +499,12 @@ function refsRule(md: MarkdownIt) {
   md.core.ruler.push("hitm_refs", (state) => {
     const scanner = (state.env as Env).scanner;
     if (!scanner) return;
+    // Words in a > quote are someone else's wording, so they are not found by
+    // spelling there, as the terms server and `terms index` skip quotes.
+    let quoted = 0;
     for (const block of state.tokens) {
+      if (block.type === "blockquote_open") quoted++;
+      if (block.type === "blockquote_close") quoted--;
       if (block.type !== "inline" || !block.children) continue;
       const children: Token[] = [];
       let linkDepth = 0;
@@ -504,7 +536,7 @@ function refsRule(md: MarkdownIt) {
           continue;
         }
         if (token.type === "text") {
-          for (const part of scanner.scan(token.content)) {
+          for (const part of scanner.scan(token.content, quoted === 0)) {
             if (typeof part === "string") {
               const text = new state.Token("text", "", 0);
               text.content = part;
@@ -568,8 +600,10 @@ function diagramHtml(source: string, scanner: Scanner | undefined, settings: Mar
 }
 
 export interface RenderOptions {
-  /** Mark settled and retired term words by spelling: for the user's messages, not Claude's. */
+  /** Mark term words by spelling: for the user's messages, not Claude's. */
   spelling?: boolean;
+  /** Hint at near matches of term words, with spelling: only in the user's messages. */
+  hints?: boolean;
   /** Written without the markup instructions, as in a CLI session: read plain forms (dec 3, D3, T6) too. */
   plain?: boolean;
 }
@@ -612,23 +646,23 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
   };
 
   let cached: { snapshot: Snapshot; scanners: Map<string, Scanner> } | undefined;
-  const scannerFor = (snapshot: Snapshot, spelling: boolean, plain: boolean) => {
+  const scannerFor = (snapshot: Snapshot, spelling: boolean, plain: boolean, hints: boolean) => {
     if (cached?.snapshot !== snapshot) cached = { snapshot, scanners: new Map() };
-    const key = `${spelling}:${plain}`;
+    const key = `${spelling}:${plain}:${hints}`;
     let scanner = cached.scanners.get(key);
     if (!scanner) {
-      scanner = new Scanner(snapshot, settings, spelling, plain);
+      scanner = new Scanner(snapshot, settings, spelling, plain, hints);
       cached.scanners.set(key, scanner);
     }
     return scanner;
   };
   return {
     render(text, snapshot, options = {}) {
-      const env: Env = { scanner: scannerFor(snapshot, options.spelling ?? false, options.plain ?? false) };
+      const env: Env = { scanner: scannerFor(snapshot, options.spelling ?? false, options.plain ?? false, options.hints ?? false) };
       return md.render(text, env);
     },
     marks(text, snapshot) {
-      return scannerFor(snapshot, false, false)
+      return scannerFor(snapshot, false, false, false)
         .scanAsTyped(text)
         .map((part) => (typeof part === "string" ? escapeHtml(part) : refHtml({ ...part.ref, label: part.raw }, settings)))
         .join("");

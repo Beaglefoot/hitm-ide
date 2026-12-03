@@ -17,7 +17,7 @@ import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlig
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
-import { decisionCard, documentCard, escapeHtml, excerpt, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
+import { decisionCard, documentCard, escapeHtml, excerpt, hintCard, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -227,7 +227,9 @@ function entryElement(entry: Entry): HTMLElement {
     el.textContent = entry.text;
   } else {
     // Claude cites terms only where it had the markup instructions; elsewhere they are found by spelling.
-    el.innerHTML = markup.render(entry.text, snapshot, { spelling: entry.kind === "user" || entry.unmarked, plain: entry.unmarked });
+    // Near matches are hinted at only in the user's messages.
+    const user = entry.kind === "user";
+    el.innerHTML = markup.render(entry.text, snapshot, { spelling: user || entry.unmarked, plain: entry.unmarked, hints: user });
   }
   if (entry.kind === "user") el.prepend(copyButton("copy", "message", "Copy this message as typed", entry.id));
   if (entry.n !== undefined) {
@@ -783,6 +785,11 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "retired") {
     const t = term(key);
     return t ? retiredCard(t, el.textContent ?? "") : "";
+  }
+  if (kind === "hint") {
+    const t = term(key);
+    const near = el.dataset.near === "typo" ? "typo" : "inflection";
+    return t ? hintCard({ entry: t, matched: el.textContent ?? "", word: el.dataset.word ?? "", kind: near }) : "";
   }
   if (kind === "decision") {
     const d = snapshot.decisions.find((x) => `D${x.id}` === key);
