@@ -9,6 +9,7 @@ import { outline } from "./core/outline.ts";
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
 import { listedChanged, type Listed } from "./listed.ts";
 import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -66,6 +67,9 @@ class OutlineView implements vscode.WebviewViewProvider {
         return;
       case "openSide":
         panel?.openSide(m.id);
+        return;
+      case "showTerm":
+        if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
         return;
       case "send":
         // What a card sends: `/dec N …` or `/terms N …`, run against the conversation's ledger.

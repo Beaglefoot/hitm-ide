@@ -858,6 +858,14 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 - Claude Code deletes transcripts after `cleanupPeriodDays` (30 by default), so HITM
   copies a transcript into a local archive once a term or decision names it as its
   origin. Other transcripts are cleaned up as usual.
+- A term in the conversation panel, the sidebar or the outline has Go to definition
+  and Find references, as its words have in a document: buttons on its card (a
+  retired word's too, for its term), and F12 and Shift+F12 on a focused term.
+  Clicking it still pins the card. The panel asks the terms server for the entry
+  by its number, so the answers are those F12 and Shift+F12 give in a document:
+  the definition opens in the editor, and the references show in VS Code's peek at
+  the definition, the definition among them. They cover the project's files for
+  now; places in conversations come with the transcript index (P39, P40).
 
 **Open**
 - Hover cards in Markdown files: which forms count as a reference in a document a

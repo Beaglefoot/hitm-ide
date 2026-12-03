@@ -10,8 +10,8 @@ coloured with your editor's colour theme.
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
-| Term | The term or an open entry's word in plain text, in your messages and Claude's replies, inflected too (`hover cards`); or cited, `[[hover card]]` or `[[T1]]`, shown as the term. Coloured as in the editor: teal for a term, purple for an open entry's word | What the editor's hover card says: term, idea, retired words, how many places use them; an open one has a box to settle it | Pins the card |
-| Retired word | The word in plain text, in your messages and Claude's replies; inline code is a mention and stays code. Amber with a wavy underline | Which term replaces it | Pins the card |
+| Term | The term or an open entry's word in plain text, in your messages and Claude's replies, inflected too (`hover cards`); or cited, `[[hover card]]` or `[[T1]]`, shown as the term. Coloured as in the editor: teal for a term, purple for an open entry's word | What the editor's hover card says: term, idea, retired words, how many places use them; an open one has a box to settle it; **Go to definition** and **Find references** (F12 and Shift+F12 on a focused term) | Pins the card |
+| Retired word | The word in plain text, in your messages and Claude's replies; inline code is a mention and stays code. Amber with a wavy underline | Which term replaces it; **Go to definition** and **Find references** for that term | Pins the card |
 | Near match | In your messages only, a faint dotted underline across it, as in the editor: an inflection of a retired word (`pop-ups`) or a typo of any word (`diagarm`) | What it looks like; **Retire it too** on an inflection, which adds it to the entry's retired words | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |

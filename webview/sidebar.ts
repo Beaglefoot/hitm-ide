@@ -4,7 +4,7 @@
 
 import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
 import type { Decision, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
-import { applyTermColours, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
+import { applyTermColours, termKey, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
 
@@ -232,6 +232,8 @@ lists.addEventListener("keydown", (e) => {
   const el = rowOf(e.target);
   if (e.key === "Escape") return hover.close();
   if (!el) return;
+  const go = termKey(e, el);
+  if (go) return vscode.postMessage(go);
   const rows = Array.from(lists.querySelectorAll<HTMLElement>(".row")).filter((r) => r.offsetParent !== null);
   const at = rows.indexOf(el);
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {

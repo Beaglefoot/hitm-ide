@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { retiredCard, termCard } from "../webview/cards.ts";
+import { retiredCard, termCard, termKey } from "../webview/cards.ts";
 import { hoverMarkdown } from "../src/core/termMatch.ts";
 import type { TermEntry } from "../src/core/types.ts";
 
@@ -33,4 +33,21 @@ test("an open entry's card says it is open as the hover does, and lists its othe
 test("a retired word's card opens with the hover's sentence", () => {
   const hover = hoverMarkdown({ entry: card, word: "pop-up", matched: "Pop-up" });
   assert.equal(text(retiredCard(card, "Pop-up")).split(" The small")[0], "retired word " + hover.split("\n")[0].replace(/`|\*\*/g, ""));
+});
+
+test("a term's card and a retired word's card offer Go to definition and Find references (P84)", () => {
+  for (const html of [termCard(card), termCard(open), retiredCard(card, "pop-up")]) {
+    assert.match(html, /data-action="term-definition" data-id="\d+"[^>]*>Go to definition</);
+    assert.match(html, /data-action="term-references" data-id="\d+"[^>]*>Find references</);
+  }
+});
+
+test("F12 and Shift+F12 on a focused term or retired word ask for its definition or references", () => {
+  const key = (k: string, shiftKey = false) => ({ key: k, shiftKey, preventDefault() {} }) as unknown as KeyboardEvent;
+  const el = (kind: string, k: string) => ({ dataset: { kind, key: k } }) as unknown as HTMLElement;
+  assert.deepEqual(termKey(key("F12"), el("term", "T1")), { type: "showTerm", id: 1, references: false });
+  assert.deepEqual(termKey(key("F12", true), el("retired", "T3")), { type: "showTerm", id: 3, references: true });
+  assert.equal(termKey(key("F12"), el("decision", "D1")), undefined);
+  assert.equal(termKey(key("Enter"), el("term", "T1")), undefined);
+  assert.equal(termKey(key("F12"), undefined), undefined);
 });

@@ -168,7 +168,12 @@ function termsPathFor(folder: string): Promise<string | undefined> {
 
 async function projectFor(uri: string): Promise<Project | undefined> {
   if (!uri.startsWith("file:")) return undefined;
-  const termsPath = await termsPathFor(dirname(fileURLToPath(uri)));
+  return projectIn(dirname(fileURLToPath(uri)));
+}
+
+/** The project whose term list `terms path` names for FOLDER, read once and kept. */
+async function projectIn(folder: string): Promise<Project | undefined> {
+  const termsPath = await termsPathFor(folder);
   if (!termsPath) return undefined;
   let project = projects.get(termsPath);
   if (!project) {
@@ -341,12 +346,18 @@ connection.onDefinition(async ({ textDocument, position }) => {
 
 connection.onReferences(async ({ textDocument, position, context }) => {
   const found = await hitUnder(textDocument.uri, position.line, position.character);
-  if (!found) return null;
-  const { project, hit } = found;
+  return found ? references(found.project, found.hit.entry, context.includeDeclaration) : null;
+});
+
+/**
+ * Every place in the project's Markdown where ENTRY's words appear, inflected too,
+ * as `terms where` lists them; its definition first when asked, unless it is one.
+ */
+async function references(project: Project, entry: TermEntry, withDefinition: boolean): Promise<Location[]> {
   await project.refreshIndex();
   // The files the index found the entry's words in, and every open Markdown file of
   // the project, since an unsaved edit may have added or removed some.
-  const paths = new Set([...indexedFiles(project.index, hit.entry.words).keys()].map((p) => join(project.root, p)));
+  const paths = new Set([...indexedFiles(project.index, entry.words).keys()].map((p) => join(project.root, p)));
   for (const doc of documents.all()) {
     if (!doc.uri.startsWith("file:")) continue;
     const path = fileURLToPath(doc.uri);
@@ -359,16 +370,35 @@ connection.onReferences(async ({ textDocument, position, context }) => {
     if (!file) continue;
     const { hits, retiredInflections } = read(project, file.uri, file.text, file.version);
     for (const h of [...hits, ...retiredInflections].sort(byPlace)) {
-      if (h.entry.id === hit.entry.id) out.push(location(file.uri, h));
+      if (h.entry.id === entry.id) out.push(location(file.uri, h));
     }
   }
-  if (context.includeDeclaration) {
-    const def = await definition(project, hit.entry);
+  if (withDefinition) {
+    const def = await definition(project, entry);
     if (def && !out.some((l) => l.uri === def.uri && l.range.start.line === def.range.start.line && l.range.start.character === def.range.start.character)) {
       out.unshift(def);
     }
   }
   return out;
+}
+
+/** What the panel asks of a term it shows (P84): the entry by its number in the project of FOLDER. */
+interface TermRequest {
+  folder: string;
+  id: number;
+  references: boolean;
+}
+
+/**
+ * Go to definition and find references for a term in the conversation panel,
+ * which is not a document: the same answers F12 and Shift+F12 give on its words
+ * in a document.
+ */
+connection.onRequest("hitm/term", async ({ folder, id, references: all }: TermRequest) => {
+  const project = await projectIn(folder);
+  const entry = project?.entries.find((e) => e.id === id);
+  if (!project || !entry) return { definition: null, references: [] };
+  return { definition: (await definition(project, entry)) ?? null, references: all ? await references(project, entry, true) : [] };
 });
 
 /** Quick fixes on a retired word: replace it with the term, or mark it "not this idea here"; and on a near match (P80). */

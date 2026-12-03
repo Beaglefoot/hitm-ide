@@ -20,6 +20,7 @@ import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
 import { readTranscript, toolCall } from "./toolCalls.ts";
+import { showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -308,6 +309,9 @@ class SessionView implements Listed {
         return;
       case "openFile":
         await openProjectFile(this.cwd, m.path, m.line);
+        return;
+      case "showTerm":
+        await showTerm(this.cwd, m.id, m.references);
         return;
       case "resolveFiles":
         this.post({ type: "files", found: await this.files.resolveAll(m.names.slice(0, 200)) });

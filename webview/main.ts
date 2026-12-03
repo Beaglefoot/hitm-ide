@@ -17,7 +17,7 @@ import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlig
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
-import { applyTermColours, decisionCard, documentCard, escapeHtml, excerpt, hintCard, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
+import { applyTermColours, decisionCard, termKey, documentCard, escapeHtml, excerpt, hintCard, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -944,6 +944,8 @@ document.addEventListener("click", (e) => {
 });
 log.addEventListener("keydown", (e) => {
   const ref = refOf(e.target);
+  const go = termKey(e, ref);
+  if (go) return vscode.postMessage(go);
   if (ref && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
     activate(ref);

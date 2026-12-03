@@ -6,7 +6,7 @@ import { settleChoices } from "../src/core/lists.ts";
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "../src/core/nearMatch.ts";
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText } from "../src/core/termMatch.ts";
 import type { TermColors } from "../src/core/theme.ts";
-import type { Decision, DocItem, SideInfo, TermEntry } from "../src/core/types.ts";
+import type { Decision, DocItem, FromWebview, SideInfo, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
 
 export { escapeHtml };
@@ -58,7 +58,8 @@ export function termCard(t: TermEntry): string {
     `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge term-${t.status}">${open ? OPEN_STATUS : t.status}</span></div>` +
     (open ? "" : `<div class="card-title">${escapeHtml(t.term)}</div>`) +
     `<p>${plain(t.idea)}</p>` +
-    (open ? settleControls(t) + termTail(t, false) : termTail(t, true))
+    (open ? settleControls(t) + termTail(t, false) : termTail(t, true)) +
+    termNav(t)
   );
 }
 
@@ -106,7 +107,8 @@ export function retiredCard(t: TermEntry, word: string): string {
     `<div class="card-head"><span class="badge retired">retired word</span></div>` +
     `<p><code>${escapeHtml(word.replace(/\s+/g, " "))}</code> is retired: use <strong>${escapeHtml(t.term)}</strong> · T${t.id}</p>` +
     `<p>${plain(t.idea)}</p>` +
-    termTail(t, true)
+    termTail(t, true) +
+    termNav(t)
   );
 }
 
@@ -200,4 +202,26 @@ export function applyTermColours(colours: TermColors): void {
     if (colour) document.body.style.setProperty(`--term-${name}`, colour);
     else document.body.style.removeProperty(`--term-${name}`);
   }
+}
+
+/** Go to definition and Find references for a term (P84), the same answers F12 and Shift+F12 give in a document. */
+function termNav(t: TermEntry): string {
+  return (
+    `<div class="card-actions">` +
+    `<button type="button" class="secondary" data-action="term-definition" data-id="${t.id}" title="F12 on a focused term">Go to definition</button>` +
+    `<button type="button" class="secondary" data-action="term-references" data-id="${t.id}" title="Shift+F12 on a focused term">Find references</button>` +
+    `</div>`
+  );
+}
+
+/**
+ * F12 or Shift+F12 on a focused term or retired word, as on its words in a
+ * document (P84): the message that opens its definition or its references, with
+ * the key's default stopped; otherwise nothing.
+ */
+export function termKey(e: KeyboardEvent, el: HTMLElement | undefined): FromWebview | undefined {
+  const m = /^T(\d+)$/.exec(el?.dataset.key ?? "");
+  if (e.key !== "F12" || !m || (el?.dataset.kind !== "term" && el?.dataset.kind !== "retired")) return undefined;
+  e.preventDefault();
+  return { type: "showTerm", id: Number(m[1]), references: e.shiftKey };
 }

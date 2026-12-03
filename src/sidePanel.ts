@@ -19,6 +19,7 @@ import { tickets } from "./tickets.ts";
 import { commandsFor } from "./completion.ts";
 import { startModel } from "./core/models.ts";
 import { ModelPick, modelSetting } from "./modelPick.ts";
+import { showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -238,6 +239,9 @@ export class SidePanel {
         return;
       case "openFile":
         await this.main.openFile(m.path, m.line);
+        return;
+      case "showTerm":
+        await showTerm(this.main.cwd, m.id, m.references);
         return;
       case "resolveFiles":
         this.post({ type: "files", found: await this.main.resolveFiles(m.names) });

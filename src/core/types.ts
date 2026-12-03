@@ -397,6 +397,8 @@ export type FromWebview =
   | { type: "stopTask"; id: string }
   | { type: "openFile"; path: string; line?: number }
   | { type: "openUrl"; url: string }
+  /** Go to definition, or with references Find references, for term T<id> (P84), as F12 and Shift+F12 in a document. */
+  | { type: "showTerm"; id: number; references: boolean }
   /** A copy button: the extension writes the clipboard, which a webview may not. */
   | { type: "copy"; text: string }
   | { type: "resolveFiles"; names: string[] }

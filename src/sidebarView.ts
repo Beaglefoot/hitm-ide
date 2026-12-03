@@ -9,6 +9,7 @@ import { ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import type { FromSidebar, ToSidebar } from "./core/types.ts";
 import { listedChanged } from "./listed.ts";
 import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -67,6 +68,9 @@ class SidebarView implements vscode.WebviewViewProvider {
         return;
       case "openSide":
         panel?.openSide(m.id);
+        return;
+      case "showTerm":
+        if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
         return;
       case "revealSide": {
         const s = panel?.sides.find((x) => x.id === m.id);
