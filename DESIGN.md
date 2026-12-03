@@ -656,9 +656,11 @@ server's job.
   overrides included, and sent to the panel with the theme. A retired word also
   has an amber wavy underline, as its diagnostic gives it in the editor; a hint has
   a dotted underline across the whole match in the editor's hint colour, the text
-  uncoloured, in the panel and in the editor alike: VS Code draws a hint only as
-  three dots under its start, so the extension adds the underline there, from the
-  server's hints; another editor shows a hint its own way. A cited open entry (`[[T6]]`) is purple like its
+  uncoloured, in the panel and in the editor alike. VS Code would draw a hint as
+  three dots under its start, so its client keeps the server's near-match hints
+  from VS Code's diagnostics and draws them itself, as that underline with the
+  hint's text on hover; Ctrl+. still sends them to the server for their quick
+  fixes. Another editor gets the hints as the server sends them. A cited open entry (`[[T6]]`) is purple like its
   words, and a term's status takes the same colours on its card and in the sidebar
   and outline: purple while open, teal once settled.
 - The panel's cards say what the editor's hover says, in the same words, from the
