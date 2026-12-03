@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chip, hintHover, pill, retiredHover, termHover } from "../src/core/hoverCard.ts";
+import { buttonSvg, chip, defaultButtonColours, hintHover, pill, retiredHover, termHover } from "../src/core/hoverCard.ts";
 import type { TermEntry } from "../src/core/types.ts";
 import { hintCard, retiredCard, termCard } from "../webview/cards.ts";
 
@@ -16,7 +16,7 @@ const at = { folder: "/p", uri: "file:///p/a.md", line: 4 };
 const words = (s: string) =>
   s
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
+    .replace(/&nbsp;|&ensp;/g, " ")
     .replace(/&#39;/g, "'")
     .replace(/&quot;|&#34;/g, '"')
     .replace(/&amp;/g, "&")
@@ -53,4 +53,20 @@ test("pills and chips use only what a hover allows: spans with colour, backgroun
   assert.match(pill("settled", "#4ec9b0"), /color:#4ec9b0;background-color:#4ec9b02e;/);
   assert.match(pill("x", "teal"), /color:var\(--vscode-descriptionForeground\);background-color:#8080802e;/);
   assert.match(chip("Go", "hitm.showTerm", ["/p", 1, false]), /^<a href="command:hitm\.showTerm\?%5B%22%2Fp%22%2C1%2Cfalse%5D">/);
+});
+
+test("buttons can be drawn as the panel's, as images inside their links, the label as alt text", () => {
+  const buttons = (label: string, primary: boolean) => ({ src: `file:///s/${primary ? "p" : "s"}-${label}.svg`, width: 100, height: 24 });
+  const html = termHover(open, spread, colours, at, buttons);
+  assert.match(html, /<a href="command:hitm\.settleTerm\?[^"]*" title="Settle…"><img src="file:\/\/\/s\/p-Settle….svg" alt="Settle…" width="100" height="24"><\/a>/);
+  assert.match(html, /alt="Go to definition"[^>]*><\/a>&ensp;<a [^>]*><img [^>]*alt="Find references"/);
+  assert.equal(words(html), words(termHover(open, spread, colours, at)).replace(/ Settle… Go to definition Find references$/, ""));
+});
+
+test("a button image has the panel's padding and colours, its label centred", () => {
+  const { svg, width, height } = buttonSvg("Find references", false, defaultButtonColours(true));
+  assert.equal(height, 24);
+  assert.ok(width > 28 + 70 && width < 28 + 110, String(width));
+  assert.match(svg, /<rect width="\d+" height="24" rx="3" fill="#3a3d41"\/>/);
+  assert.match(svg, /text-anchor="middle"[^>]*font-size="12" fill="#ffffff">Find references<\/text>/);
 });

@@ -673,8 +673,12 @@ server's job.
   drawn the same way (`src/core/hoverCard.ts`): the same blocks in the same order
   and words, in the HTML a hover accepts when trusted, which is spans with a
   colour, a background, inline-block and a radius, and `command:` links. Status is
-  a pill with a tinted fill, in the panel too, since a hover draws no borders; the
-  buttons are chips that run the same actions: Go to definition, Find references,
+  a pill with a tinted fill, in the panel too, since a hover draws no borders, in
+  smaller text as the panel's badge; the name sits close under the head and the
+  grey lines close together, as in the panel. The buttons are the panel's buttons
+  drawn as SVG images (a hover cannot pad a span), written to the extension's
+  storage in the theme's button colours and wrapped in links with the label as alt
+  text; VS Code serves `.svg` files from any folder. They run the same actions: Go to definition, Find references,
   **Settle…** on an open entry (a pick list of its words, or a term typed in, as
   there is no text box), and **Retire it too** on a near match. VS Code's client
   asks the server what the card shows (`hitm/cardAt`; a near match's hint carries
