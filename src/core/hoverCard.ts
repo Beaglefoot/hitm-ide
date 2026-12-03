@@ -105,8 +105,13 @@ export function defaultLook(dark: boolean): CardLook {
 
 /** The panel's button, in its card: 12px text, 4px by 14px padding, a 3px radius. */
 const BUTTON = { size: 12, padX: 14, padY: 4, line: 16, radius: 3 };
-/** The panel's badge: 11px text, 1px by 7px padding, rounded ends. */
-export const PILL = { size: 11, padX: 7, padY: 1, line: 15 };
+/**
+ * The panel's badge: 11px text, 1px by 7px padding, rounded ends. LIFT raises it
+ * by that many pixels in its image: centred (absmiddle) on the text beside it, an
+ * image meets the middle of lowercase letters, below the middle of the capitals
+ * and digits of a number like `T6`, which the panel's card centres it on.
+ */
+export const PILL = { size: 11, padX: 7, padY: 1, line: 15, lift: 1.5 };
 
 /** The labels the page measures in its font, so images fit them: the pills' and the buttons'. */
 export const MEASURED: Array<[number, string]> = [
@@ -135,16 +140,18 @@ export function textWidth(label: string, size: number): number {
 }
 
 /** LABEL centred on a rounded rectangle, as an SVG image, as wide as the page measured it, else as estimated. */
-function labelSvg(label: string, size: number, padX: number, height: number, radius: number, fg: string, bg: string, look: CardLook) {
+function labelSvg(label: string, size: number, padX: number, height: number, radius: number, fg: string, bg: string, look: CardLook, lift = 0) {
   const font = look.font;
   const measured = look.widths?.[`${size}:${label}`];
   const width = Math.ceil(measured ?? textWidth(label, size) * ESTIMATE_MARGIN) + 2 * padX;
+  // Raised by LIFT: the image is taller by twice that, the space left clear below.
+  const box = height + 2 * lift;
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${box}" viewBox="0 0 ${width} ${box}">` +
     `<rect width="${width}" height="${height}" rx="${radius}" fill="${html(bg)}"/>` +
     `<text x="${width / 2}" y="${height / 2}" dominant-baseline="central" text-anchor="middle" font-family="${html(font)}" font-size="${size}" fill="${html(fg)}">${html(label)}</text>` +
     `</svg>`;
-  return { svg, width, height };
+  return { svg, width, height: box };
 }
 
 /** The panel's button as an SVG image: LABEL in the button's colours and the UI font. */
@@ -157,7 +164,7 @@ export function buttonSvg(label: string, primary: boolean, look: CardLook): { sv
 export function pillSvg(label: string, colour: string | undefined, look: CardLook): { svg: string; width: number; height: number } {
   const fg = hex(colour) ?? hex(look.muted) ?? GREY;
   const height = PILL.line + 2 * PILL.padY;
-  return labelSvg(label, PILL.size, PILL.padX, height, height / 2, fg, `${fg}${TINT}`, look);
+  return labelSvg(label, PILL.size, PILL.padX, height, height / 2, fg, `${fg}${TINT}`, look, PILL.lift);
 }
 
 /**

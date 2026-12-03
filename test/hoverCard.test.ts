@@ -78,8 +78,10 @@ test("a button image has the panel's padding and colours, its label centred", ()
 test("a pill image has the panel badge's padding and its colour on an 18% tint, grey when muted", () => {
   const look = { ...defaultLook(true), font: "Inter" };
   const { svg, height } = pillSvg("settled", "#4EC9B0", look);
-  assert.equal(height, 17);
-  assert.match(svg, /rx="8.5" fill="#4EC9B02e"/);
+  // 17px drawn, raised 1.5px in a 20px image, so it centres on a number like T6.
+  assert.equal(height, 20);
+  assert.match(svg, /<rect width="\d+" height="17" rx="8.5" fill="#4EC9B02e"\/>/);
+  assert.match(svg, /y="8.5" dominant-baseline="central"/);
   assert.match(svg, /font-family="Inter" font-size="11" fill="#4EC9B0">settled</);
   assert.match(pillSvg("near match", undefined, look).svg, /fill="#9d9d9d2e"/);
 });
