@@ -97,7 +97,8 @@ export function hintCard(hit: Pick<NearHit, "entry" | "matched" | "word" | "kind
     `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge hint">${hit.kind === "typo" ? "typo?" : "near match"}</span></div>` +
     `<p>${escapeHtml(nearMessage(hit))}</p>` +
     `<p class="muted">${plain(t.idea)}</p>` +
-    button
+    button +
+    termNav(t)
   );
 }
 
@@ -215,13 +216,13 @@ function termNav(t: TermEntry): string {
 }
 
 /**
- * F12 or Shift+F12 on a focused term or retired word, as on its words in a
- * document (P84): the message that opens its definition or its references, with
+ * F12 or Shift+F12 on a focused term, retired word or near match, as on its
+ * words in a document (P84): the message that opens its definition or its references, with
  * the key's default stopped; otherwise nothing.
  */
 export function termKey(e: KeyboardEvent, el: HTMLElement | undefined): FromWebview | undefined {
   const m = /^T(\d+)$/.exec(el?.dataset.key ?? "");
-  if (e.key !== "F12" || !m || (el?.dataset.kind !== "term" && el?.dataset.kind !== "retired")) return undefined;
+  if (e.key !== "F12" || !m || !["term", "retired", "hint"].includes(el?.dataset.kind ?? "")) return undefined;
   e.preventDefault();
   return { type: "showTerm", id: Number(m[1]), references: e.shiftKey };
 }

@@ -254,6 +254,20 @@ async function hitUnder(uri: string, line: number, character: number): Promise<{
   return hit && { project, hit };
 }
 
+/**
+ * The entry a position names, for go to definition and find references: a word
+ * with a card, or else a near match, whose hint says which entry it looks like.
+ * The hover card stays the word's own: a near match has its hint.
+ */
+async function entryUnder(uri: string, line: number, character: number): Promise<{ project: Project; entry: TermEntry } | undefined> {
+  const found = await hitUnder(uri, line, character);
+  if (found) return { project: found.project, entry: found.hit.entry };
+  const doc = documents.get(uri);
+  const project = doc && (await projectFor(uri));
+  const hint = doc && project && hitAt(hintsIn(project, uri, doc.getText(), doc.version), line, character);
+  return hint && project ? { project, entry: hint.entry } : undefined;
+}
+
 const range = (p: Place) => ({ start: { line: p.line, character: p.start }, end: { line: p.line, character: p.end } });
 
 const location = (uri: string, p: Place): Location => ({ uri, range: range(p) });
@@ -340,13 +354,13 @@ connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => 
 });
 
 connection.onDefinition(async ({ textDocument, position }) => {
-  const found = await hitUnder(textDocument.uri, position.line, position.character);
-  return found ? ((await definition(found.project, found.hit.entry)) ?? null) : null;
+  const found = await entryUnder(textDocument.uri, position.line, position.character);
+  return found ? ((await definition(found.project, found.entry)) ?? null) : null;
 });
 
 connection.onReferences(async ({ textDocument, position, context }) => {
-  const found = await hitUnder(textDocument.uri, position.line, position.character);
-  return found ? references(found.project, found.hit.entry, context.includeDeclaration) : null;
+  const found = await entryUnder(textDocument.uri, position.line, position.character);
+  return found ? references(found.project, found.entry, context.includeDeclaration) : null;
 });
 
 /**

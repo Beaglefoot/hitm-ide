@@ -860,7 +860,9 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   origin. Other transcripts are cleaned up as usual.
 - A term in the conversation panel, the sidebar or the outline has Go to definition
   and Find references, as its words have in a document: buttons on its card (a
-  retired word's too, for its term), and F12 and Shift+F12 on a focused term.
+  retired word's and a near match's too, for the entry they point to), and F12 and
+  Shift+F12 on a focused term. A near match in a document answers F12 and
+  Shift+F12 the same way, with the entry its hint names; its hover stays the hint.
   Clicking it still pins the card. The panel asks the terms server for the entry
   by its number, so the answers are those F12 and Shift+F12 give in a document:
   the definition opens in the editor, and the references show in VS Code's peek at

@@ -92,7 +92,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P77: Document references at repo scale: the Markdown reader (`src/core/documentStore.ts`, P69) keeps its items in a cache on disk instead of the 2000-file cap, and records where each item is cited
 - [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
 - [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets (needs: P26, P32, P39)
-- [x] P84: Go to definition and Find references for a term in the conversation panel, sidebar and outline: card buttons, F12 and Shift+F12, answered by the terms server as in a document; files only until P39 ([index](DESIGN.md#index-and-navigation))
+- [x] P84: Go to definition and Find references for a term in the conversation panel, sidebar and outline, and for near matches there and in documents: card buttons, F12 and Shift+F12, answered by the terms server as in a document; files only until P39 ([index](DESIGN.md#index-and-navigation))
 - [ ] P41: Go to origin: record session and message id with a gist; open the panel there (needs: P32)
 - [ ] P42: `vscode://` links to a message, opened as P14 opens a session; Discuss from a session open read-only
 - [ ] P43: Archive origin transcripts so cleanup does not break their links (needs: P41)
