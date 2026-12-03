@@ -500,7 +500,7 @@ Checks, by confidence:
 | Match | Example | Shown |
 |---|---|---|
 | Exact retired word | `pop-up` | Diagnostic in documents; underline in the user's messages; Stop hook makes Claude restate |
-| Inflection | `hover summaries`, "наборы фич" | Hint in the user's messages and documents |
+| Inflection | `hover summaries`, "наборы фич" | Of a retired word, a hint in the user's messages and documents; of a term or an open entry's word, its card and colour |
 | Typo | `diagarm` | Hint in the user's messages and documents |
 | Same meaning, other words | `tooltip` | Not flagged; at most a `terms propose` |
 
@@ -519,7 +519,10 @@ server's job.
   Claude's replies. The Stop hook keeps exact matches.
 - Near matches are found with a stemmer for English (Porter) and Russian (Snowball),
   from `@orama/stemmers`, then edit distance for typos (words of 5+ letters only). This serves our terms server and the
-  panel's check of the user's messages.
+  panel's check of the user's messages. `terms` stems with the same two stemmers,
+  rewritten in Python, so it keeps to the standard library; `test/stems.json` holds
+  words and the stems Orama gives them, and a copy beside the tool's tests checks
+  the Python against it.
 - A near match is looked for only in what exact matches leave, and only as an
   inflection first, then as a typo, longest word first. It compares the word part
   by part, with the same text between parts (any spaces for a space, else the exact
@@ -531,9 +534,15 @@ server's job.
   `terms` reads it.
 - A hint is an inflection of a retired word (`hover summaries`) or a typo of any
   word (`diagarm`). An inflection of a term or an open entry's word is how the word
-  is used, so it gets no hint, and no card or colour yet either: those wait for
-  stemming in `terms` (P82), so the server and `terms where` still agree on what
-  counts.
+  is used, so it gets no hint but the word's card and colour, wherever the exact
+  word gets them: documents, the user's sent messages and Claude's replies in the
+  panel.
+- The index and `terms where` count inflections of every word, retired ones too,
+  found as the server finds them, so the card's count and `terms where` agree;
+  `where` lists each as `inflection of 'hover card'`, and find references lists the
+  same places. `terms check` and the Stop hook stay exact. A mark on an inflection
+  keeps its text as written, as on a near match. A stemmer can join unrelated words
+  (`dismissed` and `dismissal`); "not this idea here" takes such a place out.
 - Hints use the LSP Hint level: faint dots, left out of the Problems panel, since a
   near match may be wrong. Their text says what the match looks like:
   `"hover summaries" looks like "hover summary", retired: use "hover card" (T1)`.

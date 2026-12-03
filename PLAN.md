@@ -63,7 +63,7 @@ direct needs are listed; the list stays after the item is done.
 
 - [ ] P24: Optional, for teams that already run Vale: a Vale style exported from the term list (`terms export vale`); nothing else needs it
 - [x] P25: Your sent messages: underline retired words, hint near matches, with the terms server's matcher; open entries' words marked too; Retire it too from a hint's card ([terms](DESIGN.md#terms))
-- [ ] P82: An inflected word (`hover cards`) gets its word's hover card and colour, with stemming in `terms` too, so `terms where` agrees (needs: P80)
+- [x] P82: An inflected word (`hover cards`) gets its word's hover card and colour, with stemming in `terms` too, so `terms where` agrees ([terms](DESIGN.md#terms))
 - [ ] P81: `terms` bundled with the extension, and installable on its own so CI can run `terms check`
 - [x] P26: Terms language server: hover, go to definition, find references for term words in Markdown prose ([terms](DESIGN.md#terms))
 - [x] P79: Colour term words in Markdown by kind (term, retired word, open entry), as semantic tokens from the terms server ([terms](DESIGN.md#terms))

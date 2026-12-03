@@ -29,7 +29,7 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
-import { canRetire, findNear, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
+import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
 import {
@@ -185,27 +185,45 @@ async function projectFor(uri: string): Promise<Project | undefined> {
   return project;
 }
 
-/** A document's scan per text, kept while neither the text nor the words change; its near matches once asked for. */
-const cache = new Map<string, { key: string; scan: Scan; near?: NearHit[] }>();
+/** What one reading of a document finds, kept while neither the text nor the words change. */
+interface Reading {
+  key: string;
+  /** Words with a card: exact matches, and inflections of terms and open entries' words (P82). */
+  hits: TermHit[];
+  /** Near matches worth a hint (P80). */
+  hints: NearHit[];
+  /** Inflections of retired words: hints, but places of their entry all the same. */
+  retiredInflections: NearHit[];
+}
 
-function scanned(project: Project, uri: string, text: string, version: string | number) {
+const cache = new Map<string, Reading>();
+
+const byPlace = (a: TermHit, b: TermHit) => a.line - b.line || a.start - b.start;
+
+function read(project: Project, uri: string, text: string, version: string | number): Reading {
   const key = `${project.termsPath}:${project.version}:${version}`;
   const had = cache.get(uri);
   if (had?.key === key) return had;
-  const entry: { key: string; scan: Scan; near?: NearHit[] } = { key, scan: scan(project.ruleList, text, project.pathOf(uri)) };
-  cache.set(uri, entry);
-  return entry;
+  const path = project.pathOf(uri);
+  const found: Scan = scan(project.ruleList, text, path);
+  const near = findNear(project.nearList, found, path);
+  const hints = nearHints(near);
+  const reading: Reading = {
+    key,
+    hits: [...found.hits, ...inflectedUses(near)].sort(byPlace),
+    hints,
+    retiredInflections: hints.filter((h) => h.kind === "inflection"),
+  };
+  cache.set(uri, reading);
+  return reading;
 }
 
 function hitsIn(project: Project, uri: string, text: string, version: string | number): TermHit[] {
-  return scanned(project, uri, text, version).scan.hits;
+  return read(project, uri, text, version).hits;
 }
 
-/** The near matches worth a hint in an open document (P80). */
 function hintsIn(project: Project, uri: string, text: string, version: string | number): NearHit[] {
-  const entry = scanned(project, uri, text, version);
-  entry.near ??= nearHints(findNear(project.nearList, entry.scan, project.pathOf(uri)));
-  return entry.near;
+  return read(project, uri, text, version).hints;
 }
 
 /** A file's text: the open document's, unsaved edits included, else what is on disk. */
@@ -334,11 +352,13 @@ connection.onReferences(async ({ textDocument, position, context }) => {
     const path = fileURLToPath(doc.uri);
     if (project.contains(path)) paths.add(path);
   }
+  // Every place the index counts: inflections of retired words too, as `terms where` lists them.
   const out: Location[] = [];
   for (const path of [...paths].sort()) {
     const file = await textOf(path);
     if (!file) continue;
-    for (const h of hitsIn(project, file.uri, file.text, file.version)) {
+    const { hits, retiredInflections } = read(project, file.uri, file.text, file.version);
+    for (const h of [...hits, ...retiredInflections].sort(byPlace)) {
       if (h.entry.id === hit.entry.id) out.push(location(file.uri, h));
     }
   }

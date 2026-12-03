@@ -1,15 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   canRetire,
   editDistance,
   findNear,
+  inflectedUses,
   type NearHit,
   nearHints,
   nearMessage,
   nearReplacement,
   nearRules,
   retireTitle,
+  stem,
   wordToRetire,
 } from "../src/core/nearMatch.ts";
 import { looksPlural, pluralize, rules, scan } from "../src/core/termMatch.ts";
@@ -90,6 +93,30 @@ test("an inflection is preferred to a typo, and dismissed entries are left out",
 test("hints: a retired word inflected or misspelt, any word misspelt; not an inflected term", () => {
   const hints = (text: string) => nearHints(near(text)).map((h) => h.matched);
   assert.deepEqual(hints("Hover cards, hover summaries, a diagarm, composers, the comopser."), ["hover summaries", "diagarm", "comopser"]);
+});
+
+test("an inflection of a term or an open word reads as its word; of a retired word it stays a hint", () => {
+  const uses = (text: string) => inflectedUses(near(text)).map((h) => [h.matched, h.word]);
+  assert.deepEqual(uses("Hover cards, hover summaries, two diagrams, composers, a diagarm."), [
+    ["Hover cards", "hover card"],
+    ["diagrams", "diagram"],
+    ["composers", "composer"],
+  ]);
+});
+
+test("without typos only inflections are looked for", () => {
+  const hits = findNear(nearList, scan(ruleList, "Two diagrams and a diagarm."), undefined, false);
+  assert.deepEqual(hits.map((h) => h.matched), ["diagrams"]);
+});
+
+test("stems are the ones the terms tool gives: test/stems.json, which its tests read too", () => {
+  // The `terms` tool rewrites these stemmers in Python and checks them against a copy
+  // of this file (stems.json beside its tests). A change here means one there.
+  const cases = JSON.parse(readFileSync(new URL("./stems.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
+  for (const [lang, words] of Object.entries(cases)) {
+    const wrong = Object.entries(words).filter(([word, want]) => stem(word) !== want);
+    assert.deepEqual(wrong.slice(0, 5), [], `${lang}: ${wrong.length} stems differ`);
+  }
 });
 
 test("a place marked not this idea here by its text is left out", () => {

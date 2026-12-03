@@ -18,8 +18,8 @@ import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "mark
 import { bindDiagram } from "./diagram.ts";
 import { DocumentIndex } from "./documents.ts";
 import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
-import { findNear, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
-import { isRetired, rules as termRules, type Rule, scanLine } from "./termMatch.ts";
+import { findNear, inflectedUses, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
+import { isRetired, rules as termRules, type Rule, scanLine, type TermHit } from "./termMatch.ts";
 import { ticketLink } from "./tickets.ts";
 import type { MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
@@ -208,9 +208,10 @@ export function isListedPrefix(key: string, settings: MarkupSettings): boolean {
 
 class Scanner {
   private readonly regex: RegExp;
-  /** Term words found by spelling, and their near matches for hints; empty when not asked for. */
+  /** Term words found by spelling, and their near matches: inflections, and hints when asked for; empty when not asked for. */
   private readonly words: Rule[];
   private readonly near: NearRule[];
+  private readonly hints: boolean;
   private readonly retired: Array<{ whole: RegExp; entry: TermEntry }>;
   private readonly snapshot: Snapshot;
   private readonly settings: MarkupSettings;
@@ -223,7 +224,8 @@ class Scanner {
     // Plain item forms (P13) for the prefixes some file defines; matched by case after.
     const items = this.docs.prefixes.length ? String.raw`(?:${this.docs.prefixes.join("|")})\d{1,5}` : "";
     this.words = spelling ? termRules(snapshot.terms) : [];
-    this.near = spelling && hints ? nearRules(this.words) : [];
+    this.near = spelling ? nearRules(this.words) : [];
+    this.hints = hints;
     this.retired = retiredWords(snapshot);
     const issues = issuePattern(settings);
     const parts = [
@@ -264,20 +266,21 @@ class Scanner {
 
   /**
    * Term words in TEXT as the terms server finds them in prose: settled terms,
-   * retired words and open entries' words, then hints at near matches in what
-   * those leave.
+   * retired words and open entries' words, then in what those leave inflections of
+   * terms and open entries' words, which read as their word (P82), and hints at
+   * near matches when asked for.
    */
   private spell(text: string): Array<string | RefMeta> {
     const { hits, rest } = scanLine(this.words, text);
-    const found: Array<{ start: number; end: number; ref: RefMeta }> = hits.map((h) => ({
-      start: h.start,
-      end: h.end,
-      ref: isRetired(h.entry, h.word)
+    const word = (h: TermHit): RefMeta =>
+      isRetired(h.entry, h.word)
         ? { kind: "retired", key: `T${h.entry.id}`, label: h.matched }
-        : { kind: "term", key: `T${h.entry.id}`, label: h.matched, ...(h.entry.status === "open" ? { open: true } : {}) },
-    }));
+        : { kind: "term", key: `T${h.entry.id}`, label: h.matched, ...(h.entry.status === "open" ? { open: true } : {}) };
+    const found: Array<{ start: number; end: number; ref: RefMeta }> = hits.map((h) => ({ start: h.start, end: h.end, ref: word(h) }));
     if (this.near.length) {
-      for (const h of nearHints(findNear(this.near, { rest: [rest], lines: [text] }))) {
+      const near = findNear(this.near, { rest: [rest], lines: [text] }, undefined, this.hints);
+      for (const h of inflectedUses(near)) found.push({ start: h.start, end: h.end, ref: word(h) });
+      for (const h of this.hints ? nearHints(near) : []) {
         found.push({ start: h.start, end: h.end, ref: { kind: "hint", key: `T${h.entry.id}`, label: h.matched, word: h.word, near: h.kind } });
       }
       found.sort((a, b) => a.start - b.start);

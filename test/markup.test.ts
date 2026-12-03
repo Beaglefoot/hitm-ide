@@ -123,8 +123,16 @@ test("near matches in the user's messages are hints: a retired word inflected, a
   const html = markup.render("Two pop-ups in the convresation page; hover cards are fine.", snapshot, { spelling: true, hints: true });
   assert.match(html, /class="ref ref-hint" data-kind="hint" data-key="T1" data-word="pop-up" data-near="inflection"[^>]*>pop-ups</);
   assert.match(html, /data-kind="hint" data-key="T4" data-word="conversation page" data-near="typo"[^>]*>convresation page</);
-  // An inflected term is how the word is used: no hint.
-  assert.match(html, /; hover cards are fine/);
+  // An inflected term is how the word is used: no hint, but the term's card.
+  assert.match(html, /; <span [^>]*data-kind="term" data-key="T1"[^>]*>hover cards<\/span> are fine/);
+  assert.doesNotMatch(html, /data-kind="hint"[^>]*>hover cards/);
+});
+
+test("replies read by spelling give inflected terms and open words their card, with no hints", () => {
+  const html = markup.render("Hover cards and conversation pages, two pop-ups.", snapshot, { spelling: true, plain: true });
+  assert.match(html, /data-kind="term" data-key="T1"[^>]*>Hover cards</);
+  assert.match(html, /class="ref ref-term ref-open" data-kind="term" data-key="T4"[^>]*>conversation pages</);
+  assert.doesNotMatch(html, /ref-hint|>pop-ups</);
 });
 
 test("no hints in Claude's replies, CLI sessions' included, and none without asking", () => {

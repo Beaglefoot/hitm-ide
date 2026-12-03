@@ -10,7 +10,7 @@ coloured with your editor's colour theme.
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
-| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the term or an open entry's word in plain text (an open one underlined in purple) | Term, idea, retired words; an open one has a box to settle it | Pins the card |
+| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the term or an open entry's word in plain text, inflected too (`hover cards`; an open one underlined in purple) | Term, idea, retired words; an open one has a box to settle it | Pins the card |
 | Retired word | The word in inline code; in your messages, also in plain text | Which term replaces it | Pins the card |
 | Near match | In your messages only, a faint dotted underline: an inflection of a retired word (`pop-ups`) or a typo of any word (`diagarm`) | What it looks like; **Retire it too** on an inflection, which adds it to the entry's retired words | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
@@ -41,10 +41,12 @@ the conflicts left show as warnings on the glossary's entries, in the Problems p
 too; each way to settle one is a quick fix (Ctrl+. on the entry).
 
 In Markdown files the term list's words work as symbols, with or without a panel
-open. Hovering over one shows its card: the term, its idea, its retired words and how
+open, and so do inflections of terms and open entries' words (`hover cards`).
+Hovering over one shows its card: the term, its idea, its retired words and how
 widely they are used. On a retired word, the card names the term that replaced it.
 F12 opens the term's section in the glossary, or its entry in `.claude/terms.json`
-before the glossary is synced. Shift+F12 lists every place its words appear. Words in
+before the glossary is synced. Shift+F12 lists every place its words appear,
+inflected too, as `terms where` lists them. Words in
 code, inline code and `>` quotes are not counted, as `terms` reads them. Words with a
 card are coloured by kind: teal for a term, amber for a retired word, purple for a
 word of an open entry. To change one, add a rule for `hitmTerm`, `hitmRetiredWord`
@@ -231,7 +233,9 @@ starts a fresh session with its own ledger.
   `src/core/termMatch.ts` finds the words as the `terms` tool does, leaving out the
   places marked "not this idea here" in the term list (`terms rm N @ path:line`),
   and writes the card; `src/core/nearMatch.ts` finds near matches in what is left,
-  by stem (`@orama/stemmers`) and by edit distance. `src/termsClient.ts` starts the
+  by stem (`@orama/stemmers`) and by edit distance. An inflection of a term or an
+  open word gets the word's card; `terms` counts inflections with the same
+  stemmers, rewritten in Python, and both test them against `test/stems.json`. `src/termsClient.ts` starts the
   server for Markdown files.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and

@@ -2,7 +2,9 @@
 // retired `hover summary`, "наборы фич") found with a stemmer for English and
 // Russian, or a typo (`diagarm` for `diagram`) found by edit distance. They are
 // hints, less sure than an exact match: shown in documents and in the user's
-// messages, never in Claude's replies. Free of VS Code and the language server
+// messages, never in Claude's replies. An inflection of a term or an open entry's
+// word is how the word is used, so it gets the word's card and colour (P82), as the
+// `terms` tool counts it in its index with the same stemmers. Free of VS Code and the language server
 // library, so the panel can use the same matcher for the user's messages (P25).
 
 import { stemmer as english } from "@orama/stemmers/english";
@@ -180,9 +182,10 @@ function fitAt(line: number, source: string, tokens: Token[], i: number, rule: N
  * blanked out, in order of line and column. Inflections are looked for first,
  * then typos, longest word first each time, so `cards` is read as `card` before it
  * is read as a typo of another word. Given the file's PATH in the project, places
- * marked "not this idea here" by their text are left out.
+ * marked "not this idea here" by their text are left out. Without TYPOS, only
+ * inflections are looked for, where no hints are shown.
  */
-export function findNear(rules: NearRule[], { rest, lines }: Pick<Scan, "rest" | "lines">, path?: string): NearHit[] {
+export function findNear(rules: NearRule[], { rest, lines }: Pick<Scan, "rest" | "lines">, path?: string, typos = true): NearHit[] {
   const hits: NearHit[] = [];
   rest.forEach((source, line) => {
     if (!source.trim()) return;
@@ -195,11 +198,11 @@ export function findNear(rules: NearRule[], { rest, lines }: Pick<Scan, "rest" |
       for (let k = i; k < i + n; k++) if (taken[k]) return false;
       return true;
     };
-    for (const typos of [false, true]) {
+    for (const pass of typos ? [false, true] : [false]) {
       for (const rule of rules) {
         for (let i = 0; i < tokens.length; i++) {
           if (!free(i, rule.parts.length)) continue;
-          const hit = fitAt(line, source, tokens, i, rule, typos);
+          const hit = fitAt(line, source, tokens, i, rule, pass);
           if (!hit) continue;
           hits.push(hit);
           taken.fill(true, i, i + rule.parts.length);
@@ -219,6 +222,15 @@ export function findNear(rules: NearRule[], { rest, lines }: Pick<Scan, "rest" |
  */
 export function nearHints(hits: NearHit[]): NearHit[] {
   return hits.filter((h) => h.kind === "typo" || isRetired(h.entry, h.word));
+}
+
+/**
+ * The near matches that read as their word: an inflection of a term or an open
+ * entry's word (`hover cards`), which gets the word's card and colour. The `terms`
+ * tool's index counts the same ones, with the same stemmers.
+ */
+export function inflectedUses(hits: NearHit[]): NearHit[] {
+  return hits.filter((h) => h.kind === "inflection" && !isRetired(h.entry, h.word));
 }
 
 /** A hint's text: `"hover summaries" looks like "hover summary", retired: use "hover card" (T1)`. */
