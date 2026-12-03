@@ -1,6 +1,6 @@
 // Shapes shared by the extension host and the webview.
 
-import type { EditorTheme } from "./theme.ts";
+import type { EditorTheme, TermColors } from "./theme.ts";
 import type { CommandInfo, Completion } from "./complete.ts";
 import type { IssueContext } from "./issues.ts";
 
@@ -294,8 +294,8 @@ export type ToWebview =
   | { type: "working"; label: string | null }
   /** The model the session runs on, for the top bar; null when it is not known. */
   | { type: "model"; model: { id: string; name: string } | null }
-  /** The editor's colour theme for code fences; null leaves them plain. */
-  | { type: "theme"; theme: EditorTheme | null }
+  /** The editor's colour theme for code fences, null leaving them plain; and the colours term words take in the editor. */
+  | { type: "theme"; theme: EditorTheme | null; terms: TermColors }
   /** The skills and commands `/` completes. */
   | { type: "commands"; commands: CommandInfo[] }
   /** Files and folders matching what the composer asked for with `@`; id is the request's. */

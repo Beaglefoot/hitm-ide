@@ -125,6 +125,46 @@ export function customize(rules: TokenRule[], customizations: unknown, theme: st
   return [...rules, ...rulesOf(custom), ...own];
 }
 
+/** The colours term words take in the editor, as the terms server's semantic tokens; unset ones keep the page's defaults. */
+export interface TermColors {
+  term?: string;
+  retired?: string;
+  open?: string;
+}
+
+const TERM_TOKENS = { term: "hitmTerm", retired: "hitmRetiredWord", open: "hitmOpenWord" } as const;
+
+/**
+ * The colours editor.semanticTokenColorCustomizations gives the terms server's
+ * token types under THEME, as the editor colours term words: the general rules,
+ * then those for this theme (`[*Light*]`), which win. The extension's own defaults
+ * come in the setting's value. A rule is a colour or `{ foreground }`; one for
+ * Markdown only (`hitmTerm:markdown`) counts too, as the server serves Markdown.
+ */
+export function termColors(customizations: unknown, theme: string): TermColors {
+  if (!customizations || typeof customizations !== "object") return {};
+  const custom = customizations as Customization;
+  const blocks = [
+    custom,
+    ...Object.entries(custom)
+      .filter(([key, value]) => key.startsWith("[") && value && typeof value === "object" && keyNames(key, theme))
+      .map(([, value]) => value as Customization),
+  ];
+  const out: TermColors = {};
+  for (const block of blocks) {
+    const rules = block.rules;
+    if (!rules || typeof rules !== "object") continue;
+    for (const [name, token] of Object.entries(TERM_TOKENS) as Array<[keyof TermColors, string]>) {
+      for (const selector of [token, `${token}:markdown`]) {
+        const value = (rules as Customization)[selector];
+        const color = typeof value === "string" ? value : (value as { foreground?: unknown } | null)?.foreground;
+        if (typeof color === "string") out[name] = color;
+      }
+    }
+  }
+  return out;
+}
+
 /** Whether a contribution is the theme the colorTheme setting names, by its id or its label. */
 export function isNamed(name: string, theme: ThemeContribution, label: string | undefined): boolean {
   // Built-in themes are named "Default Dark Modern" in settings, "Dark Modern" in package.json.

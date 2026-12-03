@@ -10,8 +10,8 @@ coloured with your editor's colour theme.
 
 | Reference | Written as | Card shows | Click |
 |---|---|---|---|
-| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the term or an open entry's word in plain text, inflected too (`hover cards`; an open one underlined in purple) | Term, idea, retired words; an open one has a box to settle it | Pins the card |
-| Retired word | The word in inline code; in your messages, also in plain text | Which term replaces it | Pins the card |
+| Term | `[[hover card]]` or `[[T1]]`, both shown as the term; in your messages, also the term or an open entry's word in plain text, inflected too (`hover cards`). Coloured as in the editor: teal for a term, purple for an open entry's word | Term, idea, retired words; an open one has a box to settle it | Pins the card |
+| Retired word | The word in inline code; in your messages, also in plain text. Amber with a wavy underline | Which term replaces it | Pins the card |
 | Near match | In your messages only, a faint dotted underline: an inflection of a retired word (`pop-ups`) or a typo of any word (`diagarm`) | What it looks like; **Retire it too** on an inflection, which adds it to the entry's retired words | Pins the card |
 | Decision | `[[D3]]` or `[[#3]]` | Question, recommendation, answer; **Agree** or your own answer, **Change answer** once decided | Pins the card |
 | Your message | `[[M5]]`; click a message's badge to insert it. Claude cites its replies as "the answer to [[M5]]" | How the message and its answer start | Scrolls to it |

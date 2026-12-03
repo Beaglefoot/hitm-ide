@@ -524,7 +524,7 @@ export class ConversationPanel implements Listed {
   }
 
   private async postTheme(): Promise<void> {
-    this.post({ type: "theme", theme: await editorThemes.current() });
+    this.post({ type: "theme", ...(await editorThemes.forPage()) });
   }
 
   // --- side discussions ---------------------------------------------------------------

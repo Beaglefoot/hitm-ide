@@ -553,9 +553,8 @@ server's job.
   step. A team that already runs Vale may later get a style exported from the term
   list, as an option nothing else depends on.
 - The panel's check of the user's messages uses the same matcher, so both checks
-  agree: settled terms, retired words (amber wavy underline) and open entries'
-  words (purple, with the open entry's card), then near matches in what those
-  leave. Words in a `>` quote are someone else's wording and are not checked, as the
+  agree: settled terms, retired words and open entries' words (with the open
+  entry's card), then near matches in what those leave. Words in a `>` quote are someone else's wording and are not checked, as the
   server skips quotes; a retired word in inline code is still marked. Sessions run
   in the CLI have their replies read by spelling for terms, but get no hints.
 - A hint in a sent message is a faint dotted underline; its card shows the hint's
@@ -651,6 +650,12 @@ server's job.
   darker ones for themes named Light, and turns on semantic highlighting for
   Markdown; the user's `editor.semanticTokenColorCustomizations` override them per
   type. A change to the term list recolours open documents.
+- The conversation panel colours term words as the editor does, so a word looks
+  the same in a document and in a message: the same three colours, read from
+  `editor.semanticTokenColorCustomizations` for the active theme, the user's
+  overrides included, and sent to the panel with the theme. A retired word also
+  has an amber wavy underline, as its diagnostic gives it in the editor; a hint
+  stays a faint dotted underline with the text uncoloured.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
   they edit `GLOSSARY.md`, and the next glossary sync takes it into the list.

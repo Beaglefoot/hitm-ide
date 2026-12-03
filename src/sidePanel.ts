@@ -173,7 +173,7 @@ export class SidePanel {
   }
 
   private async postTheme(): Promise<void> {
-    this.post({ type: "theme", theme: await editorThemes.current() });
+    this.post({ type: "theme", ...(await editorThemes.forPage()) });
   }
 
   /** Bring back: writing the summary reads the side discussion once. Merge: its length joins the main context. */

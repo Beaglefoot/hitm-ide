@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { customize, isNamed, parseJsonc, readThemeFile, themeType } from "../src/core/theme.ts";
+import { customize, isNamed, parseJsonc, readThemeFile, termColors, themeType } from "../src/core/theme.ts";
 
 test("theme files may have comments and trailing commas, but strings keep theirs", () => {
   const text = `{
@@ -55,4 +55,17 @@ test("the colorTheme setting names a theme by its id or label, built-ins with De
   assert.equal(themeType("vs"), "light");
   assert.equal(themeType("hc-light"), "light");
   assert.equal(themeType("hc-black"), "dark");
+});
+
+test("term words take the colours the editor gives the terms server's tokens: general rules, then this theme's", () => {
+  // As VS Code merges the extension's defaults with the user's setting.
+  const setting = {
+    rules: { hitmTerm: "#4EC9B0", hitmRetiredWord: "#CCA700", hitmOpenWord: "#C586C0" },
+    "[*Light*]": { rules: { hitmTerm: "#267F99", hitmRetiredWord: "#BF8803", hitmOpenWord: "#AF00DB" } },
+    "[Monokai]": { rules: { "hitmTerm:markdown": { foreground: "#A6E22E", bold: true } } },
+  };
+  assert.deepEqual(termColors(setting, "Default Dark Modern"), { term: "#4EC9B0", retired: "#CCA700", open: "#C586C0" });
+  assert.deepEqual(termColors(setting, "Default Light Modern"), { term: "#267F99", retired: "#BF8803", open: "#AF00DB" });
+  assert.equal(termColors(setting, "Monokai").term, "#A6E22E");
+  assert.deepEqual(termColors(undefined, "x"), {});
 });

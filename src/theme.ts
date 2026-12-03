@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { customize, isNamed, readThemeFile, themeType, type EditorTheme, type ThemeContribution } from "./core/theme.ts";
+import { customize, isNamed, readThemeFile, termColors, themeType, type EditorTheme, type TermColors, type ThemeContribution } from "./core/theme.ts";
 
 type Log = (line: string) => void;
 
@@ -34,6 +34,7 @@ const SETTINGS = [
   "workbench.preferredHighContrastColorTheme",
   "workbench.preferredHighContrastLightColorTheme",
   "editor.tokenColorCustomizations",
+  "editor.semanticTokenColorCustomizations",
 ];
 
 interface Found {
@@ -109,6 +110,14 @@ class EditorThemes {
   /** The active theme, read once until it changes; null when it cannot be found or read. */
   current(): Promise<EditorTheme | null> {
     return (this.cached ??= this.read());
+  }
+
+  /** What a page needs: the theme for code fences, and the colours term words take in the editor. */
+  async forPage(): Promise<{ theme: EditorTheme | null; terms: TermColors }> {
+    const theme = await this.current();
+    const name = theme?.name ?? activeTheme()?.name ?? DEFAULTS[(KINDS[vscode.window.activeColorTheme.kind] ?? KINDS[vscode.ColorThemeKind.Dark]).ui];
+    const customizations = vscode.workspace.getConfiguration("editor").get("semanticTokenColorCustomizations");
+    return { theme, terms: termColors(customizations, name) };
   }
 
   private async read(): Promise<EditorTheme | null> {

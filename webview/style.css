@@ -247,10 +247,18 @@ a { color: var(--link); }
 /* references */
 .ref { cursor: pointer; border-radius: 3px; outline-offset: 1px; }
 .ref:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
-.ref-term { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
-.ref-retired { text-decoration: underline wavy var(--warn); text-underline-offset: 3px; }
-/* An open entry's word, purple as the terms server colours it; a near match, faint, as it may be wrong. */
-.ref-term.ref-open { text-decoration-color: var(--vscode-charts-purple, #c586c0); }
+/*
+ * Term words take the colours the editor gives them (the terms server's semantic
+ * tokens), so a word looks the same in a document and here: the extension sends
+ * them from editor.semanticTokenColorCustomizations; these are its defaults. A
+ * retired word also has the wavy underline of its diagnostic; a near match is
+ * faint, as it may be wrong.
+ */
+body { --term-term: #4ec9b0; --term-retired: #cca700; --term-open: #c586c0; }
+body.vscode-light, body.vscode-high-contrast-light { --term-term: #267f99; --term-retired: #bf8803; --term-open: #af00db; }
+.ref-term { color: var(--term-term); }
+.ref-retired { color: var(--term-retired); text-decoration: underline wavy var(--warn); text-underline-offset: 3px; }
+.ref-term.ref-open { color: var(--term-open); }
 .ref-hint { text-decoration: underline dotted color-mix(in srgb, var(--warn) 60%, transparent); text-underline-offset: 3px; }
 .ref-decision {
   padding: 0 5px;
