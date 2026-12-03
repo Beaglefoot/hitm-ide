@@ -16,8 +16,8 @@ import { createMarkup, missingSelector, unconfirmedSelector, type Known, type Ma
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
-import type { EditorTheme, TermColors } from "../src/core/theme.ts";
-import { decisionCard, documentCard, escapeHtml, excerpt, hintCard, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
+import type { EditorTheme } from "../src/core/theme.ts";
+import { applyTermColours, decisionCard, documentCard, escapeHtml, excerpt, hintCard, missingDocumentCard, retiredCard, sideCard, termCard } from "./cards.ts";
 import { Hover, HOVER_DELAY } from "./hover.ts";
 import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
@@ -60,15 +60,6 @@ let settings: MarkupSettings = { ticketUrl: "", ticketPrefixes: [] };
 /** Colours code fences once Shiki has loaded, the editor's theme has come and the fence's grammar is in. */
 let highlighter: CodeHighlighter | undefined;
 let editorTheme: EditorTheme | null = null;
-
-/** Colours term words as the editor does, from its settings; one not given keeps the stylesheet's default. */
-function termColours(colours: TermColors): void {
-  for (const name of ["term", "retired", "open"] as const) {
-    const colour = colours[name];
-    if (colour) document.body.style.setProperty(`--term-${name}`, colour);
-    else document.body.style.removeProperty(`--term-${name}`);
-  }
-}
 const colourCode = (code: string, lang: string) => highlighter?.highlight(code, lang) ?? "";
 let markup: Markup = createMarkup(settings, colourCode);
 let sides: SideInfo[] = [];
@@ -1380,7 +1371,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "theme":
       editorTheme = m.theme;
       if (highlighter) recolour(highlighter);
-      termColours(m.terms);
+      applyTermColours(m.terms);
       break;
     case "working":
       working = m.label;

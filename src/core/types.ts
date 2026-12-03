@@ -318,6 +318,8 @@ export type ToSidebar = {
   tickets: TicketCard[];
   fetchCost: string;
   ticketUrl: string;
+  /** The colours term words take in the editor. */
+  termColors: TermColors;
 };
 
 /** From the sidebar page: what its cards send, as in the conversation, and its own rows' actions. */
@@ -366,6 +368,8 @@ export type ToOutline = {
   tickets: TicketCard[];
   fetchCost: string;
   ticketUrl: string;
+  /** The colours term words take in the editor. */
+  termColors: TermColors;
 };
 
 /** From the outline page: what its cards send, and scrolling the panel to where a row came up. */

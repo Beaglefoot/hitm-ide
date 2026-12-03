@@ -4,7 +4,7 @@
 // show the same cards as the conversation; clicking one scrolls the panel to it.
 
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlineMessage, type OutlinePhase, type TicketCard, type ToOutline } from "../src/core/types.ts";
-import { escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
+import { applyTermColours, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook } from "./rows.ts";
 
@@ -47,7 +47,7 @@ function itemRow(i: OutlineItem): string {
   }
   const t = state?.snapshot.terms.find((x) => x.id === id);
   const settled = t?.status === "settled";
-  return row(at, { icon: settled ? "dot-done" : "dot-open", label: escapeHtml(settled ? t!.term : t?.rec || t?.idea || i.key) });
+  return row(at, { icon: settled ? "term-settled" : "term-open", label: escapeHtml(settled ? t!.term : t?.rec || t?.idea || i.key) });
 }
 
 function messageRows(m: OutlineMessage): string {
@@ -166,6 +166,7 @@ lists.addEventListener("focusin", () => {
 window.addEventListener("message", (event: MessageEvent<ToOutline>) => {
   if (event.data.type !== "state") return;
   state = event.data;
+  applyTermColours(state.termColors);
   tickets = new Map(state.tickets.map((t) => [t.key, t]));
   render();
   const first = lists.querySelector<HTMLElement>(".row");

@@ -115,6 +115,12 @@ test("settled terms and retired words in the user's plain text", () => {
   assert.match(html, /data-kind="retired" data-key="T5"[^>]*>наборы фич</);
 });
 
+test("a cited open entry is marked as open, as its words are", () => {
+  const html = markup.render("See [[T4]], [[conversation panel]] and T4.", snapshot, { plain: true });
+  assert.equal(html.match(/class="ref ref-term ref-open" data-kind="term" data-key="T4"/g)?.length, 3);
+  assert.doesNotMatch(render("See [[T1]]."), /ref-open/);
+});
+
 test("an open entry's words are marked too, as open", () => {
   assert.match(renderUser("The conversation page shows it."), /class="ref ref-term ref-open" data-kind="term" data-key="T4"[^>]*>conversation page</);
 });

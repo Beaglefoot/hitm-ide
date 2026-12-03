@@ -4,6 +4,7 @@
 
 import { settleChoices } from "../src/core/lists.ts";
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "../src/core/nearMatch.ts";
+import type { TermColors } from "../src/core/theme.ts";
 import type { Decision, DocItem, SideInfo, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
 
@@ -45,7 +46,7 @@ export function termCard(t: TermEntry): string {
   const label = t.status;
   const open = t.status === "open";
   return (
-    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge ${t.status}">${label}</span></div>` +
+    `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge term-${t.status}">${label}</span></div>` +
     (open ? "" : `<div class="card-title">${escapeHtml(name)}</div>`) +
     `<p>${plain(t.idea)}</p>` +
     (retired.length && !open ? `<p class="muted">Retired: ${retired.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>` : "") +
@@ -180,4 +181,13 @@ export function missingDocumentCard(key: string, files: string[]): string {
   const hash = key.indexOf("#");
   const what = hash >= 0 ? `No heading <strong>#${escapeHtml(key.slice(hash + 1))}</strong>` : `No item <strong>${escapeHtml(key)}</strong>`;
   return `<p>${what} in ${files.length ? files.map(escapeHtml).join(" or ") : "the project's Markdown files"}.</p>`;
+}
+
+/** Colours term words as the editor does, from its settings; one not given keeps the stylesheet's default. */
+export function applyTermColours(colours: TermColors): void {
+  for (const name of ["term", "retired", "open"] as const) {
+    const colour = colours[name];
+    if (colour) document.body.style.setProperty(`--term-${name}`, colour);
+    else document.body.style.removeProperty(`--term-${name}`);
+  }
 }

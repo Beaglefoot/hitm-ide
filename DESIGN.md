@@ -557,7 +557,7 @@ server's job.
   entry's card), then near matches in what those leave. Words in a `>` quote are someone else's wording and are not checked, as the
   server skips quotes; a retired word in inline code is still marked. Sessions run
   in the CLI have their replies read by spelling for terms, but get no hints.
-- A hint in a sent message is a faint dotted underline; its card shows the hint's
+- A hint in a sent message is three faint dots under its start; its card shows the hint's
   text. A sent message cannot be edited and is not a place in a file, so its card
   offers neither **Replace** nor **Not this idea here**; on an inflection of a
   retired word it offers **Retire it too**, which runs `/terms alias N -w WORD` in
@@ -654,8 +654,11 @@ server's job.
   the same in a document and in a message: the same three colours, read from
   `editor.semanticTokenColorCustomizations` for the active theme, the user's
   overrides included, and sent to the panel with the theme. A retired word also
-  has an amber wavy underline, as its diagnostic gives it in the editor; a hint
-  stays a faint dotted underline with the text uncoloured.
+  has an amber wavy underline, as its diagnostic gives it in the editor; a hint is
+  drawn as the editor draws one, three faint dots under its start in the hint
+  colour, the text uncoloured. A cited open entry (`[[T6]]`) is purple like its
+  words, and a term's status takes the same colours on its card and in the sidebar
+  and outline: purple while open, teal once settled.
 - Teammates without the `terms` tool get the terms through the project `CLAUDE.md`,
   which imports `GLOSSARY.md`, and `AGENTS.md`, which points to it. To change a term
   they edit `GLOSSARY.md`, and the next glossary sync takes it into the list.

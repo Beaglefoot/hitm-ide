@@ -114,10 +114,13 @@ class EditorThemes {
 
   /** What a page needs: the theme for code fences, and the colours term words take in the editor. */
   async forPage(): Promise<{ theme: EditorTheme | null; terms: TermColors }> {
-    const theme = await this.current();
-    const name = theme?.name ?? activeTheme()?.name ?? DEFAULTS[(KINDS[vscode.window.activeColorTheme.kind] ?? KINDS[vscode.ColorThemeKind.Dark]).ui];
-    const customizations = vscode.workspace.getConfiguration("editor").get("semanticTokenColorCustomizations");
-    return { theme, terms: termColors(customizations, name) };
+    return { theme: await this.current(), terms: this.termColors() };
+  }
+
+  /** The colours term words take in the editor under the active theme, its name read as VS Code matches `[*Light*]`. */
+  termColors(): TermColors {
+    const name = activeTheme()?.name ?? DEFAULTS[(KINDS[vscode.window.activeColorTheme.kind] ?? KINDS[vscode.ColorThemeKind.Dark]).ui];
+    return termColors(vscode.workspace.getConfiguration("editor").get("semanticTokenColorCustomizations"), name);
   }
 
   private async read(): Promise<EditorTheme | null> {

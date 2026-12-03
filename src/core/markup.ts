@@ -103,6 +103,11 @@ export function findTerm(snapshot: Snapshot, name: string): TermEntry | undefine
   return snapshot.terms.find((t) => t.term.toLowerCase() === wanted || t.rec.toLowerCase() === wanted);
 }
 
+/** Marks a reference to an open entry, so it is coloured as the editor colours an open entry's words. */
+function openFlag(entry: TermEntry | undefined): { open?: true } {
+  return entry?.status === "open" ? { open: true } : {};
+}
+
 function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): RefMeta {
   const label = inner.trim();
   // Shown by name: the number is a local shortcut, and the card shows it.
@@ -111,7 +116,7 @@ function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): Re
   if (term) {
     const id = Number(term[1]);
     const entry = snapshot.terms.find((t) => t.id === id);
-    return { kind: "term", key: `T${id}`, label: entry?.term || entry?.rec || `T${id}` };
+    return { kind: "term", key: `T${id}`, label: entry?.term || entry?.rec || `T${id}`, ...openFlag(entry) };
   }
   const message = /^M(\d+)$/i.exec(label);
   if (message) return { kind: "message", key: `M${Number(message[1])}`, label: `M${Number(message[1])}` };
@@ -125,7 +130,7 @@ function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): Re
   const heading = hash > 0 ? docs.headingKey(label.slice(0, hash), label.slice(hash + 1)) : undefined;
   if (heading) return documentRef(heading, docs, label);
   const named = findTerm(snapshot, label);
-  if (named) return { kind: "term", key: `T${named.id}`, label };
+  if (named) return { kind: "term", key: `T${named.id}`, label, ...openFlag(named) };
   return { kind: "unknown", key: label, label };
 }
 
@@ -275,7 +280,7 @@ class Scanner {
     const word = (h: TermHit): RefMeta =>
       isRetired(h.entry, h.word)
         ? { kind: "retired", key: `T${h.entry.id}`, label: h.matched }
-        : { kind: "term", key: `T${h.entry.id}`, label: h.matched, ...(h.entry.status === "open" ? { open: true } : {}) };
+        : { kind: "term", key: `T${h.entry.id}`, label: h.matched, ...openFlag(h.entry) };
     const found: Array<{ start: number; end: number; ref: RefMeta }> = hits.map((h) => ({ start: h.start, end: h.end, ref: word(h) }));
     if (this.near.length) {
       const near = findNear(this.near, { rest: [rest], lines: [text] }, undefined, this.hints);
@@ -338,7 +343,8 @@ class Scanner {
     const term = /^T(\d+)$/.exec(raw);
     if (!term) return undefined;
     const id = Number(term[1]);
-    return this.snapshot.terms.some((t) => t.id === id) ? { kind: "term", key: `T${id}`, label: raw } : undefined;
+    const entry = this.snapshot.terms.find((t) => t.id === id);
+    return entry ? { kind: "term", key: `T${id}`, label: raw, ...openFlag(entry) } : undefined;
   }
 
   /**

@@ -4,7 +4,7 @@
 
 import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
 import type { Decision, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
-import { escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
+import { applyTermColours, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
 
@@ -50,7 +50,7 @@ function termRow(t: TermEntry): string {
   return row(
     { kind: "term", key: `T${t.id}`, path: `T${t.id}` },
     {
-      icon: open ? "dot-open" : "dot-done",
+      icon: open ? "term-open" : "term-settled",
       label: escapeHtml(open ? t.rec || t.idea : t.term),
     },
   );
@@ -249,6 +249,7 @@ lists.addEventListener("focusin", () => {
 
 window.addEventListener("message", (event: MessageEvent<ToSidebar>) => {
   if (event.data.type !== "state") return;
+  applyTermColours(event.data.termColors);
   state = event.data;
   tickets = new Map(state.tickets.map((t) => [t.key, t]));
   render();

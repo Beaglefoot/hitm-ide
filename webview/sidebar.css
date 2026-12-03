@@ -68,6 +68,9 @@ body {
 .icon { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
 .icon.dot-open { border-color: var(--warn); }
 .icon.dot-done { border-color: var(--ok); background: var(--ok); }
+/* A term takes its words' colour in the editor: purple while open, teal once settled. */
+.icon.term-open { border-color: var(--term-open); }
+.icon.term-settled { border-color: var(--term-term); background: var(--term-term); }
 .icon.status-done { border-color: var(--ok); background: var(--ok); }
 .icon.status-active { border-color: var(--link); background: var(--link); }
 .icon.status-todo { border-color: var(--muted); }

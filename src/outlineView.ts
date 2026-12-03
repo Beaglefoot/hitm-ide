@@ -9,6 +9,7 @@ import { outline } from "./core/outline.ts";
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
 import { listedChanged, type Listed } from "./listed.ts";
 import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
 import { listPageHtml } from "./webviewHtml.ts";
@@ -50,6 +51,7 @@ class OutlineView implements vscode.WebviewViewProvider {
       tickets: tickets.cards(),
       fetchCost: tickets.fetchCost(),
       ticketUrl: settings().ticketUrl,
+      termColors: editorThemes.termColors(),
     };
     void this.view.webview.postMessage(message);
   }
@@ -127,6 +129,7 @@ export function registerOutline(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(OUTLINE_VIEW, view),
     vscode.commands.registerCommand("hitm.goToOutline", goToOutline),
     ConversationPanel.changed.event(() => view.post()),
+    editorThemes.onDidChange(() => view.post()),
     listedChanged.event(() => view.post()),
     tickets.onDidChange(() => view.post()),
     vscode.workspace.onDidChangeConfiguration((e) => {

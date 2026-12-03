@@ -9,6 +9,7 @@ import { ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import type { FromSidebar, ToSidebar } from "./core/types.ts";
 import { listedChanged } from "./listed.ts";
 import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
 import { listPageHtml } from "./webviewHtml.ts";
@@ -47,6 +48,7 @@ class SidebarView implements vscode.WebviewViewProvider {
       tickets: tickets.cards(),
       fetchCost: tickets.fetchCost(),
       ticketUrl: settings().ticketUrl,
+      termColors: editorThemes.termColors(),
     };
     void this.view.webview.postMessage(message);
   }
@@ -111,6 +113,7 @@ export function registerSidebar(context: vscode.ExtensionContext): void {
     ConversationPanel.changed.event(() => sidebar.post()),
     listedChanged.event(() => sidebar.post()),
     tickets.onDidChange(() => sidebar.post()),
+    editorThemes.onDidChange(() => sidebar.post()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("hitm")) sidebar.post();
     }),
