@@ -190,7 +190,7 @@ test("the store reads decision files with the project's other Markdown, and keep
   assert.notEqual(store.decisions, "");
 });
 
-test("a decided ledger row offers Promote, and a promoted one links its ADR (P33)", () => {
+test("a decided ledger row offers Promote to ADR, and a promoted one links its ADR (P33)", () => {
   const [open, decided, promoted, older] = parseDecisions({
     decisions: [
       { id: 1, status: "open", text: "Colour", rec: "teal", answer: "" },
@@ -202,7 +202,7 @@ test("a decided ledger row offers Promote, and a promoted one links its ADR (P33
   });
   assert.deepEqual([open.status, decided.status, promoted.status, older.status], ["open", "decided", "promoted", "promoted"]);
   assert.doesNotMatch(decisionCard(open), /data-action="promote"/);
-  assert.match(decisionCard(decided), /<button type="button" data-action="promote" data-id="2">Promote<\/button>/);
+  assert.match(decisionCard(decided), /<button type="button" data-action="promote" data-id="2">Promote to ADR<\/button>/);
   assert.match(decisionCard(decided), /<p class="agreed">.*data-action="change"/s);
   const item = read("docs/decisions/20261106-163402-side-discussions-fork.md", FORK);
   const card = decisionCard(promoted, (key) => (key === item?.key ? item : undefined));

@@ -797,12 +797,12 @@ The reasons and the options weighed.
   status `promoted` with the ADR's id. Without a title it shows the row and the topics
   in use, which is what `/dec promote N` hands Claude. Only a decided row can be
   promoted, and only once.
-- A decided card has Promote and Change answer; Change answer puts the box, filled
+- A decided card has Promote to ADR and Change answer; Change answer puts the box, filled
   with the answer, in place of the answer's line. A promoted card links its ADR and
   has neither. Claude suggests in a line which decided decisions shape the project
-  beyond the session, and never promotes one itself. From a side discussion, Promote
-  runs in the main conversation, since a side discussion never edits files; a
-  session open read-only asks for Continue.
+  beyond the session, and never promotes one itself. From a side discussion,
+  Promote to ADR runs in the main conversation, since a side discussion never edits
+  files; a session open read-only asks for Continue.
 - `/dec sync` names the decided rows, not yet promoted, and Claude says which it
   would promote; the ledger has no "this session only" state.
 - `--replaces ID` writes the new ADR and sets the old one's status to `replaced by`

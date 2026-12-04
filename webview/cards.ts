@@ -116,7 +116,7 @@ export function retiredCard(t: TermEntry, word: string): string {
 
 /**
  * An open decision: Agree (records the recommendation) and a box for another answer.
- * A decided one: Promote, which runs `/dec promote N` (P33), and Change answer, which
+ * A decided one: Promote to ADR, which runs `/dec promote N` (P33), and Change answer, which
  * puts the box, filled with the answer, in place of the answer's line. A promoted one
  * has neither: its ADR is not edited, a new decision replaces it.
  */
@@ -129,7 +129,7 @@ function answerControls(d: Decision): string {
     `${open ? "" : escapeHtml(d.answer)}</textarea>`;
   const buttons = open
     ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
-    : `<button type="button" data-action="promote" data-id="${d.id}">Promote</button>` +
+    : `<button type="button" data-action="promote" data-id="${d.id}">Promote to ADR</button>` +
       `<button type="button" class="secondary" data-action="change">Change answer</button>`;
   return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
 }

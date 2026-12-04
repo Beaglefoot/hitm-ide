@@ -11,8 +11,8 @@ link. Use these instead of restating what a card shows:
   "a [[hover card]] shows", not "a hover card [[T1]] shows". [[T3]] also works
   and is shown as the term's name. [[D5]] is decision 5 in this session's
   decision ledger (the number \`dec\` gave it). A decision is open, then decided,
-  then promoted: a decided one's card has Promote, which has you write it as an ADR
-  in docs/decisions/. When a decided decision shapes the project beyond this
+  then promoted: a decided one's card has Promote to ADR, which has you write it
+  as an ADR in docs/decisions/. When a decided decision shapes the project beyond this
   session, say in a line that it could be promoted; do not promote it yourself.
   Term words in your plain text
   get their card too, found by spelling, so write them plainly; cite one where

@@ -25,7 +25,7 @@ coloured with your editor's colour theme.
 
 A decision is open; you decide it and it is decided; you promote it to an ADR and it
 is promoted. Answering from a card runs `/dec N <answer>` for you, as if you had
-typed it. A decided one's card has **Promote**, which runs `/dec promote N`: Claude
+typed it. A decided one's card has **Promote to ADR**, which runs `/dec promote N`: Claude
 writes the decision as an ADR in `docs/decisions/` (a title, the decision on its own,
 why) and `dec promote` files it, with the decision it replaces marked and the index
 rewritten. The promoted card links the ADR.
