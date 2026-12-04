@@ -41,6 +41,11 @@
         "command": "hitm.goToOutline",
         "title": "Go to in conversation outline",
         "category": "HITM"
+      },
+      {
+        "command": "hitm.goToDefinition",
+        "title": "Go to definition, or open a ticket",
+        "category": "HITM"
       }
     ],
     "keybindings": [
@@ -49,6 +54,11 @@
         "key": "ctrl+shift+o",
         "mac": "cmd+shift+o",
         "when": "activeWebviewPanelId == 'hitm.conversation' || activeWebviewPanelId == 'hitm.session'"
+      },
+      {
+        "command": "hitm.goToDefinition",
+        "key": "f12",
+        "when": "editorTextFocus && editorLangId == markdown"
       }
     ],
     "configuration": {
@@ -117,6 +127,18 @@
       {
         "id": "hitmOpenWord",
         "description": "A word of a term list entry not settled yet"
+      },
+      {
+        "id": "hitmReference",
+        "description": "A reference with a card: a plan item, a heading, a file"
+      },
+      {
+        "id": "hitmTicket",
+        "description": "A ticket or issue with a card"
+      },
+      {
+        "id": "hitmMissingReference",
+        "description": "A reference to a plan item or heading no file defines"
       }
     ],
     "configurationDefaults": {
@@ -127,13 +149,31 @@
         "rules": {
           "hitmTerm": "#4EC9B0",
           "hitmRetiredWord": "#CCA700",
-          "hitmOpenWord": "#C586C0"
+          "hitmOpenWord": "#C586C0",
+          "hitmReference": "#3794FF",
+          "hitmTicket": {
+            "foreground": "#3794FF",
+            "bold": true
+          },
+          "hitmMissingReference": {
+            "foreground": "#F48771",
+            "underline": true
+          }
         },
         "[*Light*]": {
           "rules": {
             "hitmTerm": "#267F99",
             "hitmRetiredWord": "#BF8803",
-            "hitmOpenWord": "#AF00DB"
+            "hitmOpenWord": "#AF00DB",
+            "hitmReference": "#006AB1",
+            "hitmTicket": {
+              "foreground": "#006AB1",
+              "bold": true
+            },
+            "hitmMissingReference": {
+              "foreground": "#A1260D",
+              "underline": true
+            }
           }
         }
       }

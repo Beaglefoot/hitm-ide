@@ -241,9 +241,11 @@ starts a fresh session with its own ledger.
   Markdown file cites (document references, tickets and issues, file paths): it
   reads the folder's document items with `src/core/documentStore.ts`, finds the
   references with `DocumentReferences` in `src/core/markup.ts`, as the panel does,
-  and reads ticket records from `.claude/tickets/`. `src/termsClient.ts` starts the
-  server for Markdown files and draws every card as the panel's
-  (`src/core/hoverCard.ts`).
+  and reads ticket records from `.claude/tickets/`; it colours them with semantic
+  tokens and links tickets to their trackers. `src/termsClient.ts` starts the
+  server for Markdown files, draws every card as the panel's
+  (`src/core/hoverCard.ts`), and binds F12 in Markdown to open a ticket in the
+  browser, else go to the definition.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

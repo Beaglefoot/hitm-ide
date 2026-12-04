@@ -187,6 +187,25 @@ export async function showTerm(folder: string, id: number, references: boolean):
   await vscode.commands.executeCommand("editor.action.showReferences", definition.uri, definition.range.start, places);
 }
 
+/**
+ * F12 in Markdown: a ticket under the cursor opens in the browser, as the panel's
+ * click opens it; anything else goes to its definition as F12 always does. A
+ * definition provider cannot open a browser: VS Code also asks it while Cmd
+ * hovers, which would open the page on a hover.
+ */
+async function goToDefinition(): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (editor && running) {
+    const at = editor.selection.active;
+    const { at: ref } = await running.sendRequest<{ at: RefAt | null }>("hitm/refAt", { uri: editor.document.uri.toString(), line: at.line, character: at.character });
+    if (ref?.kind === "ticket" && ref.url) {
+      await vscode.env.openExternal(vscode.Uri.parse(ref.url));
+      return;
+    }
+  }
+  await vscode.commands.executeCommand("editor.action.revealDefinition");
+}
+
 export function registerTermsServer(context: vscode.ExtensionContext): void {
   const module = vscode.Uri.joinPath(context.extensionUri, "dist", "termsServer.cjs").fsPath;
   const server: ServerOptions = {
@@ -248,6 +267,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     },
   });
   context.subscriptions.push(
+    vscode.commands.registerCommand("hitm.goToDefinition", () => goToDefinition()),
     vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,

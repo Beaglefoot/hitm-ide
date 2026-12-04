@@ -902,10 +902,20 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
   the record's; one with none shows the key and the tracker's link. The editor does
   not fetch: a fetch reads through Claude's tools, so it stays in the panel.
-- F12 and Ctrl+click open a document reference at its line and a file at its line.
-  A card has an Open button where the panel says "Click to open", since a click in
-  the editor places the cursor. A missing reference's card says where it was looked
-  for; it is not a diagnostic.
+- They are coloured as the panel colours them, by the terms server's semantic
+  tokens: a plan item, a heading or a file in the link colour, a ticket in bold, a
+  missing item in the error colour, underlined. A term word inside a reference
+  takes the reference's colour.
+- F12 and Ctrl+click open a document reference at its line and a file at its line;
+  on a ticket they open its page in the browser, as a click in the panel does.
+  Ctrl+click on a ticket is a document link from the server, so other editors get
+  it too. F12 is HITM's own command in Markdown, which opens a ticket and otherwise
+  goes to the definition: a definition provider cannot open a browser, since VS
+  Code also asks it while Ctrl is held over a word.
+- A card has an Open button where the panel says "Click to open", since a click in
+  the editor places the cursor; a document reference's file and line sit against
+  the card's right edge, beside it. A missing reference's card says where it was
+  looked for; it is not a diagnostic.
 - References resolve against the document's workspace folder, else its term list's
   project, else its git repository. A file in none of them has no reference cards,
   since reading the folder it sits in could mean the whole home folder.

@@ -241,14 +241,19 @@ export function tokenType(hit: Pick<TermHit, "word" | "entry">): (typeof TOKEN_T
 
 /** HITS as LSP semantic tokens: five numbers each, line and start relative to the token before. */
 export function semanticTokens(hits: TermHit[]): number[] {
+  return encodeTokens(hits.map((h) => ({ line: h.line, start: h.start, end: h.end, type: TOKEN_TYPES.indexOf(tokenType(h)) })));
+}
+
+/** Places, each with its index in the legend, as LSP semantic tokens, in order. */
+export function encodeTokens(tokens: Array<Place & { type: number }>): number[] {
   const data: number[] = [];
   let line = 0;
   let start = 0;
-  for (const hit of [...hits].sort((a, b) => a.line - b.line || a.start - b.start)) {
-    const deltaLine = hit.line - line;
-    data.push(deltaLine, deltaLine ? hit.start : hit.start - start, hit.end - hit.start, TOKEN_TYPES.indexOf(tokenType(hit)), 0);
-    line = hit.line;
-    start = hit.start;
+  for (const t of [...tokens].sort((a, b) => a.line - b.line || a.start - b.start)) {
+    const deltaLine = t.line - line;
+    data.push(deltaLine, deltaLine ? t.start : t.start - start, t.end - t.start, t.type, 0);
+    line = t.line;
+    start = t.start;
   }
   return data;
 }

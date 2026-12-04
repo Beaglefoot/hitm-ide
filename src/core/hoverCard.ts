@@ -189,6 +189,13 @@ function linkChip(label: string, href: string, primary = false, images?: CardIma
   return `<a href="${html(href)}"><span style="color:var(--vscode-${fg});background-color:var(--vscode-${bg});display:inline-block;border-radius:3px;">&ensp;${html(label)}&ensp;</span></a>`;
 }
 
+/**
+ * LEFT and RIGHT on one line, RIGHT against the card's right edge: a table, since a
+ * hover's styles cannot float or flex, and a table may take a width and a cell an
+ * alignment.
+ */
+const edges = (left: string, right: string) => `<table width="100%"><tr><td>${left}</td><td align="right">${right}</td></tr></table>`;
+
 /** Buttons side by side, 6px apart as in the panel. */
 const row = (buttons: string[]) => buttons.filter(Boolean).join("&ensp;");
 
@@ -325,7 +332,7 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages): strin
       heading ? (item.context ? muted(docText(item.context)) : "") : item.context ? muted(`Under ${docText(item.context)}`) : "",
       ...needsLines(item, at.needs, c, images),
       item.also?.length ? muted(`Also defined in ${item.also.map(fileLink).join(", ")}.`) : "",
-      row([linkChip("Open", fileHref(item.path, item.line), false, images), muted(text(`${item.file}:${item.line}`))]),
+      edges(row([linkChip("Open", fileHref(item.path, item.line), false, images)]), muted(text(`${item.file}:${item.line}`))),
     ]);
   }
   if (at.kind === "missing") {

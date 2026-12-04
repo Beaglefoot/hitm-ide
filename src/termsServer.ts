@@ -22,6 +22,7 @@ import {
   createConnection,
   type Diagnostic,
   DiagnosticSeverity,
+  type DocumentLink,
   type Hover,
   type Location,
   MarkupKind,
@@ -58,9 +59,10 @@ import {
   retiredMessage,
   rules,
   scan,
-  semanticTokens,
+  encodeTokens,
   splitLines,
   TOKEN_TYPES,
+  tokenType,
   type Place,
   type Scan,
   type TermHit,
@@ -343,19 +345,36 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
-      semanticTokensProvider: { legend: { tokenTypes: [...TOKEN_TYPES], tokenModifiers: [] }, full: true },
+      semanticTokensProvider: { legend: { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenModifiers: [] }, full: true },
+      documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO] },
     },
   };
 });
 
-/** Colours every word with a card: a settled term, a retired word, an open entry's word, each its own type. */
+/**
+ * Colours every word with a card: a settled term, a retired word, an open entry's
+ * word, each its own type; and every reference with one (P68), as the panel
+ * colours them: a link, a ticket, a missing item. A term word inside a reference
+ * takes the reference's colour.
+ */
 connection.languages.semanticTokens.on(async ({ textDocument }) => {
   const doc = documents.get(textDocument.uri);
-  const project = doc && (await projectFor(textDocument.uri));
-  if (!doc || !project) return { data: [] };
-  return { data: semanticTokens(hitsIn(project, doc.uri, doc.getText(), doc.version)) };
+  if (!doc) return { data: [] };
+  const project = await projectFor(textDocument.uri);
+  const refs = await resolvedRefs(textDocument.uri);
+  const tokens: Array<Place & { type: number }> = refs.map(({ found, at }) => ({
+    line: found.line,
+    start: found.start,
+    end: found.end,
+    type: TOKEN_TYPES.length + REF_TOKEN_TYPES.indexOf(refTokenType(at)),
+  }));
+  const covered = (h: TermHit) => refs.some(({ found: r }) => r.line === h.line && r.start < h.end && h.start < r.end);
+  for (const h of project ? hitsIn(project, doc.uri, doc.getText(), doc.version) : []) {
+    if (!covered(h)) tokens.push({ line: h.line, start: h.start, end: h.end, type: TOKEN_TYPES.indexOf(tokenType(h)) });
+  }
+  return { data: encodeTokens(tokens) };
 });
 
 connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => {
@@ -605,6 +624,7 @@ function readSettings(): Promise<TicketSettings> {
 connection.onDidChangeConfiguration(() => {
   ticketSettings = undefined;
   settingsVersion++;
+  if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
 });
 
 /**
@@ -630,6 +650,8 @@ class DocRoot {
     this.stop = watchMarkdown(dir, () => {
       this.items = undefined;
       this.version++;
+      // An item added or removed changes which references exist, and so their colours.
+      if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
     });
   }
 
@@ -705,13 +727,22 @@ function inside(dir: string, path: string): boolean {
   return !!rel && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
 }
 
-/**
- * The reference under a position in a document, and what its card shows: a
- * document reference (missing ones too), a ticket the settings name or the panel
- * has a record of, an issue, or a file that exists. TARGET is where F12 goes,
- * for a document reference and a file.
- */
-async function refUnder(uri: string, line: number, character: number): Promise<{ found: FoundRef; at: RefAt; target?: Location } | undefined> {
+/** Reference token types, after the term list's in the legend: as the panel colours them. */
+const REF_TOKEN_TYPES = ["hitmReference", "hitmTicket", "hitmMissingReference"] as const;
+
+function refTokenType(at: RefAt): (typeof REF_TOKEN_TYPES)[number] {
+  return at.kind === "missing" ? "hitmMissingReference" : at.kind === "ticket" ? "hitmTicket" : "hitmReference";
+}
+
+/** A reference resolved: what its card shows, and where F12 goes, for a document reference and a file. */
+interface Resolved {
+  found: FoundRef;
+  at: RefAt;
+  target?: Location;
+}
+
+/** The references a document cites, as found, kept while neither its text nor what they resolve against changes. */
+async function refsIn(uri: string): Promise<{ root: DocRoot; reader: Awaited<ReturnType<DocRoot["reader"]>>; refs: FoundRef[] } | undefined> {
   const doc = documents.get(uri);
   const root = doc && (await rootFor(uri));
   if (!doc || !root) return undefined;
@@ -719,8 +750,15 @@ async function refUnder(uri: string, line: number, character: number): Promise<{
   const key = `${reader.key}:${doc.version}`;
   let cached = refCache.get(uri);
   if (cached?.key !== key) refCache.set(uri, (cached = { key, refs: reader.refs.find(doc.getText()) }));
-  const found = cached.refs.find((r) => r.line === line && r.start <= character && character < r.end);
-  if (!found) return undefined;
+  return { root, reader, refs: cached.refs };
+}
+
+/**
+ * What a found reference is: a document reference (missing ones too), a ticket
+ * the settings name or the panel has a record of, an issue, or a file that
+ * exists; undefined for anything else.
+ */
+async function resolve(uri: string, root: DocRoot, reader: Awaited<ReturnType<DocRoot["reader"]>>, found: FoundRef): Promise<Resolved | undefined> {
   const ref = found.ref;
   if (ref.kind === "document") {
     const item = ref.missing ? undefined : reader.index.get(ref.key);
@@ -754,6 +792,33 @@ async function refUnder(uri: string, line: number, character: number): Promise<{
     target: { uri: pathToFileURL(full).href, range: { start: { line: at, character: 0 }, end: { line: at, character: 0 } } },
   };
 }
+
+/** The reference under a position in a document, resolved. */
+async function refUnder(uri: string, line: number, character: number): Promise<Resolved | undefined> {
+  const found = await refsIn(uri);
+  const ref = found?.refs.find((r) => r.line === line && r.start <= character && character < r.end);
+  return found && ref ? resolve(uri, found.root, found.reader, ref) : undefined;
+}
+
+/** Every reference a document cites that resolves, for its colours and its links. */
+async function resolvedRefs(uri: string): Promise<Resolved[]> {
+  const found = await refsIn(uri);
+  if (!found) return [];
+  const all = await Promise.all(found.refs.map((r) => resolve(uri, found.root, found.reader, r)));
+  return all.filter((r): r is Resolved => !!r);
+}
+
+/**
+ * A ticket's link to its tracker, so a click with Cmd (Ctrl) opens it, as the
+ * panel's click does. Document references and files go by definition instead.
+ */
+connection.onDocumentLinks(async ({ textDocument }) => {
+  const links: DocumentLink[] = [];
+  for (const { found, at } of await resolvedRefs(textDocument.uri)) {
+    if (at.kind === "ticket" && at.url) links.push({ range: range(found), target: at.url, tooltip: `Open ${at.label}` });
+  }
+  return links;
+});
 
 /** What VS Code's client draws a reference's card from (P68), as the panel draws it. */
 connection.onRequest("hitm/refAt", async ({ uri, line, character }: { uri: string; line: number; character: number }): Promise<{ at: RefAt | null }> => {

@@ -96,3 +96,8 @@ test("a ticket with no record shows its key and the tracker's link, and nothing 
   assert.match(card, /href="https:\/\/t\/PLT-12"/);
   assert.doesNotMatch(card, /command:/);
 });
+
+test("a document reference's card puts its file and line against the right edge, beside Open", () => {
+  const p26 = item("P26")!;
+  assert.match(refHover({ kind: "document", item: p26, needs: [] }, {}), /<td>[^]*Open[^]*<\/td><td align="right">[^]*PLAN\.md:5[^]*<\/td>/);
+});
