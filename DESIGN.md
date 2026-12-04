@@ -261,6 +261,11 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - The conversation panel, the sidebar and the ticket graph share the card code
   (`webview/cards.ts`, `webview/ticketCard.ts`, `webview/hover.ts`), so a card is the
   same wherever it shows.
+- The composer takes the focus whenever a conversation panel or a side discussion
+  comes to the front (opened, revealed, its tab picked), with the caret at the end
+  of any draft. Not when a click inside the panel brought it to the front: that
+  click selects text or opens a card, and keeps the focus. Not in a session open
+  read-only, which has no composer.
 - Up and Down in the composer step through what the user sent in this panel, like a
   shell: messages and slash commands, a repeat in a row kept once. Up works only with
   the caret on the first line and Down only on the last, so the keys still move

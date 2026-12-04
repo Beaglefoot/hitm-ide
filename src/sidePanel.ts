@@ -60,7 +60,15 @@ export class SidePanel {
     this.panel.webview.html = webviewHtml(this.panel.webview, uri, title(side));
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
     // A side discussion belongs to the main conversation: the sidebar lists that.
-    this.panel.onDidChangeViewState((e) => e.webviewPanel.active && activated(main), null, this.disposables);
+    this.panel.onDidChangeViewState(
+      (e) => {
+        if (!e.webviewPanel.active) return;
+        activated(main);
+        this.post({ type: "focusComposer" });
+      },
+      null,
+      this.disposables,
+    );
     this.panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     editorThemes.onDidChange(() => this.postTheme(), null, this.disposables);
     this.modelPick = new ModelPick({

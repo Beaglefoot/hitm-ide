@@ -1296,9 +1296,29 @@ function setView(next: View): void {
   setSuggestion(suggestion);
 }
 
+/**
+ * When the pointer last went down in the page. A click into the panel makes it
+ * active too, and that click (selecting a reply's text, opening a card) is the
+ * user's: the composer does not take the focus from it.
+ */
+let lastPointerDown = 0;
+document.addEventListener("pointerdown", () => (lastPointerDown = Date.now()), true);
+const CLICK_ACTIVATES_MS = 500;
+
+/** Puts the cursor in the composer, at the end of what is there, when it is shown and nothing else asked for the focus. */
+function focusComposer(): void {
+  if (composer.hidden || Date.now() - lastPointerDown < CLICK_ACTIVATES_MS) return;
+  if (document.activeElement === input) return;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
 window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
   const m = event.data;
   switch (m.type) {
+    case "focusComposer":
+      focusComposer();
+      break;
     case "init":
       setView(m.view);
       entries = m.entries;
@@ -1317,6 +1337,9 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       markMissing();
       setActivity(m.activity);
       log.scrollTop = log.scrollHeight;
+      // A panel just opened: ready to type. Init comes again when settings change,
+      // so only while the page has the focus, never taking it from the editor.
+      if (document.hasFocus()) focusComposer();
       break;
     case "entry": {
       const at = entries.findIndex((e) => e.id === m.entry.id);

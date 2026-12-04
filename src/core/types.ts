@@ -261,6 +261,8 @@ export interface SessionHead {
 export type View = { kind: "main" } | { kind: "side"; side: SideInfo } | { kind: "session"; session: SessionHead };
 
 export type ToWebview =
+  /** The panel came to the front: the page puts the cursor in the composer, unless a click inside it did that. */
+  | { type: "focusComposer" }
   | {
       type: "init";
       view: View;

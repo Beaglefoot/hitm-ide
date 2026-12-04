@@ -36,6 +36,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P55: Commands Claude runs expand to show the full command, its description and output, for review; failed ones in red ([panel](DESIGN.md#conversation-panel))
 - [x] P73: Edits and writes expand as diffs, not as their input in plain text ([panel](DESIGN.md#conversation-panel))
 - [x] P56: Activity spinner in the top bar: counts thinking, tool calls and background tasks; hover card lists them, Stop for background tasks
+- [x] P86: The composer takes the focus whenever a conversation panel or a side discussion comes to the front, unless a click inside it did ([panel](DESIGN.md#conversation-panel))
 - [x] P57: Up and Down in the composer step through what you sent, like a shell
 - [x] P58: Claude Code's prompt suggestions in the empty composer; Tab takes one
 - [x] P63: Code fences tagged with a language are coloured with the editor's own colour theme

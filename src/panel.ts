@@ -164,7 +164,15 @@ export class ConversationPanel implements Listed {
     this.session = this.newSession();
     panel.webview.html = webviewHtml(panel.webview, context.extensionUri, "Conversation");
     panel.onDidDispose(() => this.dispose(), null, this.disposables);
-    panel.onDidChangeViewState((e) => e.webviewPanel.active && activated(this), null, this.disposables);
+    panel.onDidChangeViewState(
+      (e) => {
+        if (!e.webviewPanel.active) return;
+        activated(this);
+        this.post({ type: "focusComposer" });
+      },
+      null,
+      this.disposables,
+    );
     if (panel.active) activated(this);
     panel.webview.onDidReceiveMessage((m: FromWebview) => this.receive(m), null, this.disposables);
     vscode.workspace.onDidChangeConfiguration(
