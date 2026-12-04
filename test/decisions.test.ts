@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { refCompletions } from "../src/core/complete.ts";
 import { decisionsSignature, DocumentIndex, mergeItems, parseDecision, parseMarkdown } from "../src/core/documents.ts";
-import { DocumentStore } from "../src/core/documentStore.ts";
+import { adrFile, DocumentStore } from "../src/core/documentStore.ts";
 import { refHover, refMarkdown, type RefAt } from "../src/core/hoverCard.ts";
 import { createMarkup, DocumentReferences } from "../src/core/markup.ts";
 import { DECISIONS_PROMPT, markupPrompt } from "../src/core/prompt.ts";
@@ -209,5 +209,16 @@ test("a decided ledger row offers Promote to ADR, and a promoted one links its A
   assert.doesNotMatch(card, /data-action="(promote|change)"|<textarea/);
   assert.match(card, /<span class="badge promoted">promoted<\/span><\/div>/);
   assert.match(card, /Promoted to<\/span> <button[^>]*data-action="open-file" data-path="\/p\/docs\/decisions\/20261106-163402-side-discussions-fork.md"[^>]*>ADR 20261106-163402<\/button>: Side discussions fork the main session/);
-  assert.match(decisionCard(promoted), /Promoted to<\/span> ADR 20261106-163402<\/p>/);
+  // Before the page has read the file: still a link, by id.
+  assert.match(decisionCard(promoted), /Promoted to<\/span> <button type="button" class="file-link" data-action="open-file" data-path="docs\/decisions\/20261106-163402">ADR 20261106-163402<\/button><\/p>/);
+});
+
+test("a link to an ADR by id alone opens its file", () => {
+  const folder = join(mkdtempSync(join(tmpdir(), "hitm-")), "docs", "decisions");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "20261106-163402-side-discussions-fork.md"), FORK);
+  writeFileSync(join(folder, "20261106-1634021-not-it.md"), "");
+  assert.equal(adrFile(join(folder, "20261106-163402")), join(folder, "20261106-163402-side-discussions-fork.md"));
+  assert.equal(adrFile(join(folder, "20261231-000000")), undefined);
+  assert.equal(adrFile(join(folder, "README")), undefined);
 });

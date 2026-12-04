@@ -134,13 +134,15 @@ function answerControls(d: Decision): string {
   return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
 }
 
-/** A promoted decision's ADR: a link to its file when `get` finds it, else its id. */
+/**
+ * A promoted decision's ADR, always a link: to its file and with its title when `get`
+ * finds it, else by its id, which the extension resolves to the file in docs/decisions/.
+ */
 function promotedTo(adr: string, get: (key: string) => DocItem | undefined): string {
   const item = get(decisionKey(adr));
-  const name = `ADR ${escapeHtml(adr)}`;
-  const link = item
-    ? `<button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(item.path)}" data-line="${item.line}">${name}</button>`
-    : name;
+  const path = item ? item.path : `${DECISIONS_DIR}${adr}`;
+  const line = item ? ` data-line="${item.line}"` : "";
+  const link = `<button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(path)}"${line}>ADR ${escapeHtml(adr)}</button>`;
   return `<p><span class="muted">Promoted to</span> ${link}${item ? `: ${docText(item.text)}` : ""}</p>`;
 }
 

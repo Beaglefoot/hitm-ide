@@ -13,6 +13,7 @@ import { toolCall } from "./toolCalls.ts";
 import { ask, ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
 import { handleCommand, parseCommand } from "./core/commands.ts";
 import { FileResolver } from "./core/files.ts";
+import { adrFile } from "./core/documentStore.ts";
 import type { Completion } from "./core/complete.ts";
 import { commandsFor } from "./completion.ts";
 import { startModel } from "./core/models.ts";
@@ -56,7 +57,9 @@ export const projectDir = () => workspaceDir() ?? homedir();
 
 /** Opens a file a reply names, relative to the project, at a line. */
 export async function openProjectFile(cwd: string, path: string, line?: number): Promise<void> {
-  const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(cwd, path);
+  let full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : isAbsolute(path) ? path : join(cwd, path);
+  // A card's link to an ADR the page has not read yet names it by id alone.
+  if (!existsSync(full)) full = adrFile(full) ?? full;
   if (!existsSync(full)) {
     void vscode.window.showWarningMessage(`No such file: ${path}`);
     return;

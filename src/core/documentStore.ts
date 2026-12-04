@@ -5,8 +5,8 @@
 
 import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { watch, type FSWatcher } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readdirSync, watch, type FSWatcher } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { decisionsSignature, mergeItems, parseMarkdown } from "./documents.ts";
 import type { DocItem } from "./types.ts";
@@ -123,4 +123,22 @@ export function watchMarkdown(cwd: string, onChange: () => void, delay = 300): (
     clearTimeout(timer);
     watcher?.close();
   };
+}
+
+/**
+ * An ADR's file from a path that ends in its id alone (docs/decisions/20261106-163402),
+ * as a card links an ADR the page has not read yet: the Markdown file in that folder
+ * whose name starts with the id. Undefined for any other path, or when none does.
+ */
+export function adrFile(path: string): string | undefined {
+  const id = basename(path);
+  if (!/^\d{8}-\d{6}$/.test(id)) return undefined;
+  try {
+    const name = readdirSync(dirname(path))
+      .filter((n) => n.startsWith(id) && !/\d/.test(n[id.length] ?? "") && /\.md$/i.test(n))
+      .sort()[0];
+    return name ? join(dirname(path), name) : undefined;
+  } catch {
+    return undefined;
+  }
 }

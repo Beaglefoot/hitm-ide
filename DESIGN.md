@@ -798,8 +798,10 @@ The reasons and the options weighed.
   in use, which is what `/dec promote N` hands Claude. Only a decided row can be
   promoted, and only once.
 - A decided card has Promote to ADR and Change answer; Change answer puts the box, filled
-  with the answer, in place of the answer's line. A promoted card links its ADR and
-  has neither. Claude suggests in a line which decided decisions shape the project
+  with the answer, in place of the answer's line. A promoted card links its ADR, with
+  its title, and has neither; before the page has read the file the link is by id,
+  and the extension finds the file by the id its name starts with, so the outline's
+  cards link it too. Claude suggests in a line which decided decisions shape the project
   beyond the session, and never promotes one itself. From a side discussion,
   Promote to ADR runs in the main conversation, since a side discussion never edits
   files; a session open read-only asks for Continue.

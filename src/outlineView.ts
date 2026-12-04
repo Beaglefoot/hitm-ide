@@ -8,7 +8,7 @@ import * as vscode from "vscode";
 import { outline } from "./core/outline.ts";
 import { phaseTitle, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
 import { listedChanged, type Listed } from "./listed.ts";
-import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
 import { showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
@@ -86,6 +86,10 @@ class OutlineView implements vscode.WebviewViewProvider {
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "openFile":
+        // A link in a card, such as a promoted decision's ADR.
+        await openProjectFile(panel?.snapshot.project ?? "", m.path, m.line);
         return;
     }
   }
