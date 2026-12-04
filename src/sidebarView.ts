@@ -1,14 +1,16 @@
 // The HITM sidebar: one webview showing a conversation's decisions, the project's
-// terms, the tickets the conversation cites and its side discussions. It lists the conversation whose
+// ADRs (those the conversation cites first), the project's terms, the tickets the
+// conversation cites and its side discussions. It lists the conversation whose
 // panel was last active: the main one, or a session open read-only. Its hover cards
 // are the conversation's own; answers and settled terms run through that panel, so
 // in the main conversation they show as if typed there.
 
 import * as vscode from "vscode";
-import { ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
+import { adrRows, ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
+import { documents } from "./documents.ts";
 import type { FromSidebar, ToSidebar } from "./core/types.ts";
 import { listedChanged } from "./listed.ts";
-import { ConversationPanel, listedPanel, settings } from "./panel.ts";
+import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
 import { showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
@@ -38,6 +40,7 @@ class SidebarView implements vscode.WebviewViewProvider {
     if (!this.view) return;
     const panel = listedPanel();
     const cited = panel ? ticketRows(tickets.all().values(), panel.sessions).map((r) => r.key) : [];
+    const decisionFiles = documents.items.filter((i) => i.decision);
     const message: ToSidebar = {
       type: "state",
       open: Boolean(panel),
@@ -45,6 +48,8 @@ class SidebarView implements vscode.WebviewViewProvider {
       snapshot: panel?.snapshot ?? { sessionId: "", project: "", terms: [], decisions: [] },
       ticketKeys: cited,
       unmentionedKeys: unmentionedTickets(tickets.all(), cited),
+      adrs: panel ? adrRows(panel.history, decisionFiles) : { cited: [], uncited: [] },
+      decisionFiles,
       sides: panel?.sides ?? [],
       tickets: tickets.cards(),
       fetchCost: tickets.fetchCost(),
@@ -71,6 +76,13 @@ class SidebarView implements vscode.WebviewViewProvider {
         return;
       case "showTerm":
         if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
+        return;
+      case "openFile":
+        // An ADR's row or a link in its card: the decision file, which has a full path.
+        await openProjectFile(panel?.snapshot.project ?? "", m.path, m.line);
+        return;
+      case "revealEntry":
+        panel?.revealEntry(m.entryId);
         return;
       case "revealSide": {
         const s = panel?.sides.find((x) => x.id === m.id);
@@ -117,6 +129,7 @@ export function registerSidebar(context: vscode.ExtensionContext): void {
     ConversationPanel.changed.event(() => sidebar.post()),
     listedChanged.event(() => sidebar.post()),
     tickets.onDidChange(() => sidebar.post()),
+    documents.onDidChange(() => sidebar.post()),
     editorThemes.onDidChange(() => sidebar.post()),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("hitm")) sidebar.post();

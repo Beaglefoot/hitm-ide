@@ -3,7 +3,7 @@
 // tests run in Node.
 
 import { neighbours, type Citation, type TicketRecord } from "./tickets.ts";
-import type { Decision, Entry, SideInfo, Snapshot, TermEntry } from "./types.ts";
+import type { Decision, DocItem, Entry, SideInfo, Snapshot, TermEntry } from "./types.ts";
 
 export interface DecisionRows {
   open: Decision[];
@@ -98,4 +98,38 @@ export function whereRaised(entries: Entry[], d: Decision): string | undefined {
   if (reply) return reply.id;
   const start = d.text.slice(0, 40);
   return entries.find((e) => e.kind === "tool" && /\bdec\b.*\badd\b/.test(e.text) && e.text.includes(start))?.id;
+}
+
+/** An ADR this conversation cites: its key (adr:20261106-163402) and the newest message that cites it. */
+export interface AdrRow {
+  key: string;
+  entryId: string;
+}
+
+/** `[[adr:20261106-163402]]` or `ADR 20261106-163402`, as the panel reads them. */
+const ADR_CITATION = /\[\[\s*adr:\s*(\d{8}-\d{6})\s*\]\]|(?<![\p{L}\p{N}_])ADR[ \u00a0](\d{8}-\d{6})(?!\d)/gu;
+/** Code, which mentions rather than cites: fences and inline code. */
+const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+
+/**
+ * The project's ADRs (decision files, P32) for the sidebar: those the user's
+ * messages and Claude's replies cite, newest citation first, and the rest, active
+ * ones first, each newest first. A citation of an id no file has is left out.
+ */
+export function adrRows(entries: Entry[], items: DocItem[]): { cited: AdrRow[]; uncited: string[] } {
+  const known = new Map(items.filter((i) => i.decision).map((i) => [i.key, i]));
+  const last = new Map<string, { entryId: string; at: number }>();
+  entries.forEach((e, at) => {
+    if (e.kind !== "user" && e.kind !== "assistant") return;
+    for (const m of e.text.replace(CODE, " ").matchAll(ADR_CITATION)) {
+      const key = `adr:${m[1] ?? m[2]}`;
+      if (known.has(key)) last.set(key, { entryId: e.id, at });
+    }
+  });
+  const cited = [...last].sort((a, b) => b[1].at - a[1].at).map(([key, { entryId }]) => ({ key, entryId }));
+  const uncited = [...known.values()]
+    .filter((i) => !last.has(i.key))
+    .sort((a, b) => Number(a.decision!.replaced) - Number(b.decision!.replaced) || (a.key < b.key ? 1 : -1))
+    .map((i) => i.key);
+  return { cited, uncited };
 }

@@ -1,10 +1,10 @@
-// The sidebar page: the listed conversation's decisions, the project's terms, the
-// tickets the conversation cites and its side discussions, in folding sections. Hovering a row shows the same
+// The sidebar page: the listed conversation's decisions, the project's ADRs, its
+// terms, the tickets the conversation cites and its side discussions, in folding sections. Hovering a row shows the same
 // card as in the conversation, at once; its buttons work the same way.
 
 import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
-import type { Decision, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
-import { applyTermColours, termKey, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
+import type { Decision, DocItem, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
+import { applyTermColours, documentCard, termKey, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
 
@@ -25,9 +25,10 @@ const card = document.getElementById("card")!;
 
 let state: ToSidebar | undefined;
 let tickets = new Map<string, TicketCard>();
+let decisionFiles = new Map<string, DocItem>();
 const saved = vscode.getState();
-/** Folded by default: the decided decisions, the settled terms and the merged side discussions. */
-const folded = new Set<string>(saved?.folded ?? ["decided", "settled", "merged"]);
+/** Folded by default: the decided decisions, the ADRs not cited, the settled terms and the merged side discussions. */
+const folded = new Set<string>(saved?.folded ?? ["decided", "uncited-adrs", "settled", "merged"]);
 const save = () => vscode.setState({ folded: [...folded] });
 
 const urlOf = (key: string) => (state ? ticketUrlOf({ ...state, tickets }, key) : undefined);
@@ -62,6 +63,24 @@ function sideRow(s: SideInfo): string {
     {
       icon: s.status === "open" ? "dot-open" : "dot-done",
       label: `<span class="key">S${s.id}:</span> ${escapeHtml(excerpt(s.quote, 120))}`,
+    },
+  );
+}
+
+/**
+ * An ADR's row: its id and title, a filled dot while it stands, a dashed one once
+ * replaced. ENTRY is the message that last cites it, for Go to in its card.
+ */
+function adrRow(key: string, entry?: string): string {
+  const item = decisionFiles.get(key);
+  const d = item?.decision;
+  if (!item || !d) return "";
+  return row(
+    { kind: "adr", key, path: entry ? key : `~${key}`, ...(entry ? { entry } : {}) },
+    {
+      icon: d.replaced ? "status-todo stub" : "status-done",
+      label: `<span class="key">ADR ${escapeHtml(d.id)}</span>`,
+      desc: escapeHtml(item.text),
     },
   );
 }
@@ -107,6 +126,7 @@ function render(): void {
   const d = decisionRows(state.snapshot);
   const t = termRows(state.snapshot);
   const s = sideRows(state.sides);
+  const a = state.adrs;
   lists.innerHTML =
     `<div class="list-title" title="${escapeHtml(state.title)}">${escapeHtml(state.title)}</div>` +
     section(
@@ -116,6 +136,15 @@ function render(): void {
         group("decided", "Decided", d.decided.length, d.decided.map(decisionRow).join("")),
       "No decisions in this session yet.",
     ) +
+    (a.cited.length || a.uncited.length
+      ? section(
+          "adrs",
+          "ADRs",
+          group("cited-adrs", "Cited", a.cited.length, a.cited.map((c) => adrRow(c.key, c.entryId)).join("")) +
+            group("uncited-adrs", "Not cited", a.uncited.length, a.uncited.map((k) => adrRow(k)).join("")),
+          "",
+        )
+      : "") +
     section(
       "terms",
       "Terms",
@@ -159,6 +188,12 @@ function content(el: HTMLElement): string {
     const s = state.sides.find((x) => `S${x.id}` === el.dataset.key);
     return s ? sideCard(s, { click: "Click to open it.", button: "goto" }) : "";
   }
+  if (el.dataset.kind === "adr") {
+    const item = decisionFiles.get(el.dataset.key ?? "");
+    if (!item) return "";
+    const goto = el.dataset.entry ? `<div class="card-actions"><button type="button" class="secondary" data-action="goto-entry" data-entry="${escapeHtml(el.dataset.entry)}">Go to</button></div>` : "";
+    return documentCard(item, (key) => decisionFiles.get(key)) + goto;
+  }
   return rowCard(el, { ...state, tickets });
 }
 
@@ -174,6 +209,9 @@ const hover = new Hover({
     if (action === "goto-ticket") {
       hover.close();
       vscode.postMessage({ type: "revealTicket", key: button.dataset.key ?? "" });
+    } else if (action === "goto-entry") {
+      hover.close();
+      vscode.postMessage({ type: "revealEntry", entryId: button.dataset.entry ?? "" });
     } else if (action === "goto-side") {
       hover.close();
       vscode.postMessage({ type: "revealSide", id: Number(button.dataset.id) });
@@ -202,6 +240,10 @@ function activate(el: HTMLElement): void {
     return;
   }
   if (kind === "decision") vscode.postMessage({ type: "revealDecision", id: Number(key.slice(1)) });
+  else if (kind === "adr") {
+    const item = decisionFiles.get(key);
+    if (item) vscode.postMessage({ type: "openFile", path: item.path, line: item.line });
+  }
   else if (kind === "side") vscode.postMessage({ type: "openSide", id: Number(key.slice(1)) });
   else if (kind === "ticket") {
     const url = urlOf(key);
@@ -254,6 +296,7 @@ window.addEventListener("message", (event: MessageEvent<ToSidebar>) => {
   applyTermColours(event.data.termColors);
   state = event.data;
   tickets = new Map(state.tickets.map((t) => [t.key, t]));
+  decisionFiles = new Map(state.decisionFiles.map((i) => [i.key, i]));
   render();
   const first = lists.querySelector<HTMLElement>(".row");
   if (first && !lists.querySelector('.row[tabindex="0"]')) first.tabIndex = 0;

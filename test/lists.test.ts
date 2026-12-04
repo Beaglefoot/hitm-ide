@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionRows, settleChoices, sideRows, termRows, ticketRows, unmentionedTickets, whereRaised } from "../src/core/lists.ts";
+import { adrRows, decisionRows, settleChoices, sideRows, termRows, ticketRows, unmentionedTickets, whereRaised } from "../src/core/lists.ts";
 import { emptyRecord, type TicketRecord } from "../src/core/tickets.ts";
-import type { Decision, Entry, Snapshot, TermEntry } from "../src/core/types.ts";
+import type { Decision, DocItem, Entry, Snapshot, TermEntry } from "../src/core/types.ts";
 
 const d = (id: number, status: "open" | "decided", text = `decision ${id}`): Decision => ({ id, status, text, rec: "r", answer: "" });
 const t = (id: number, status: TermEntry["status"], term: string, words: string[], rec = term): TermEntry => ({ id, status, idea: "i", rec, term, words });
@@ -76,4 +76,28 @@ test("a reply written without the markup instructions raises a decision by citin
   assert.equal(whereRaised(entries, d(3, "open")), "2");
   assert.equal(whereRaised(entries, d(1, "open")), "2");
   assert.equal(whereRaised(entries, d(2, "open")), undefined);
+});
+
+test("ADRs: those the conversation cites, newest citation first, then the rest, active ones first", () => {
+  const adr = (id: string, replaced = false): DocItem => ({
+    key: `adr:${id}`,
+    file: `docs/decisions/${id}-x.md`,
+    path: `/p/docs/decisions/${id}-x.md`,
+    line: 1,
+    text: id,
+    decision: { id, status: replaced ? "replaced by 20261201-000000" : "active", replaced },
+  });
+  const items = [adr("20261101-000000"), adr("20261102-000000", true), adr("20261103-000000"), adr("20261104-000000"), adr("20261105-000000")];
+  const entry = (id: string, kind: Entry["kind"], text: string): Entry => ({ id, kind, text }) as Entry;
+  const entries = [
+    entry("e1", "user", "Per [[adr:20261101-000000]] and ADR 20261103-000000."),
+    entry("e2", "assistant", "ADR 20261101-000000 still holds; `ADR 20261104-000000` is code; ADR 20990101-000000 has no file."),
+    entry("e3", "tool", "ADR 20261105-000000"),
+  ];
+  const rows = adrRows(entries, items);
+  assert.deepEqual(rows.cited, [
+    { key: "adr:20261101-000000", entryId: "e2" },
+    { key: "adr:20261103-000000", entryId: "e1" },
+  ]);
+  assert.deepEqual(rows.uncited, ["adr:20261105-000000", "adr:20261104-000000", "adr:20261102-000000"]);
 });

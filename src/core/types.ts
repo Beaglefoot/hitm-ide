@@ -335,6 +335,10 @@ export type ToSidebar = {
   ticketKeys: string[];
   /** Keys linked from those but never cited in this conversation. */
   unmentionedKeys: string[];
+  /** The project's ADRs: those this conversation cites, newest citation first, with the message that last does; then the rest. */
+  adrs: { cited: Array<{ key: string; entryId: string }>; uncited: string[] };
+  /** The decision files the ADR rows and their cards read. */
+  decisionFiles: DocItem[];
   sides: SideInfo[];
   tickets: TicketCard[];
   fetchCost: string;
@@ -349,7 +353,9 @@ export type FromSidebar =
   | { type: "openConversation" }
   | { type: "revealDecision"; id: number }
   | { type: "revealTicket"; key: string }
-  | { type: "revealSide"; id: number };
+  | { type: "revealSide"; id: number }
+  /** Go to on a cited ADR's card: the message that last cites it. */
+  | { type: "revealEntry"; entryId: string };
 
 /**
  * Something a message's turn brought in: a decision raised, a term proposed, a ticket

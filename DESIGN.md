@@ -218,7 +218,7 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   shows and switches its own. A session open read-only and a merged side discussion
   show no model, since they take no messages.
 - The sidebar is one webview filling HITM's activity bar container, with its own
-  folding sections: Decisions, Terms, Tickets, Side discussions. It lists the conversation whose panel
+  folding sections: Decisions, ADRs, Terms, Tickets, Side discussions. It lists the conversation whose panel
   was last active: the main one, or a session open read-only, with that session's
   ledger and the tickets it cites; a side discussion's panel counts as the main
   conversation. Focus moving to an editor keeps the list; closing the listed panel
@@ -235,6 +235,13 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   conversation: Agree and the answer box, or **Change answer** once decided. Both run
   `/dec N …` through the panel. Clicking a decision scrolls the panel to where Claude
   raised it: the first reply that cites it, else its `dec add` call.
+- ADRs, after Decisions, shown only when the project has decision files. Cited: the
+  ones the user's messages and Claude's replies in the listed conversation cite
+  (`[[adr:id]]` or `ADR id`, not in code), newest citation first. Not cited, folded
+  below: the rest, active ones first, each newest first. A row shows `ADR <id>` and
+  the title; its dot is filled green while it stands, dashed once replaced. Clicking
+  one opens its file; its card is the decision's card, with **Go to** on a cited
+  one, which scrolls the panel to the message that last cites it.
 - Terms: open proposals, then settled terms folded below. A row shows only the term
   (for an open one, the recommended word). An open term is settled from its card, in
   the sidebar and the conversation alike: a box filled with the recommended term, which
