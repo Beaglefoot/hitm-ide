@@ -245,8 +245,9 @@ starts a fresh session with its own ledger.
   tokens and links tickets to their trackers. `src/termsClient.ts` starts the
   server for Markdown files, draws every card as the panel's
   (`src/core/hoverCard.ts`), draws the reference tokens as decorations in the
-  theme's link and error colours, and binds F12 in Markdown to open a ticket in
-  the browser, else go to the definition.
+  theme's link and error colours, runs a ticket card's buttons with the window's
+  `Tickets` (`src/tickets.ts`), and binds F12 in Markdown to open a ticket in the
+  browser, else go to the definition.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

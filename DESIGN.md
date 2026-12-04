@@ -900,8 +900,10 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   Decisions in files come with the lasting record (P36).
 - A ticket key counts in a document when `hitm.ticketPrefixes` lists its prefix or
   the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
-  the record's; one with none shows the key and the tracker's link. The editor does
-  not fetch: a fetch reads through Claude's tools, so it stays in the panel.
+  the record's, with the panel's buttons: Fetch (Fetch again) with its cost, List
+  children for an epic, Show graph when it has links. They run in the window as the
+  panel's do, and work without the panel open. A hover does not change while it is
+  shown, so a fetch's result shows on the next hover.
 - They are coloured as the panel colours them, in the theme's colours: a plan
   item, a heading or a file in the link colour, a ticket in it and bold, a missing
   item in the error colour with a wavy underline. A term word inside a reference
@@ -917,7 +919,7 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   Code also asks it while Ctrl is held over a word.
 - A card has an Open button where the panel says "Click to open", since a click in
   the editor places the cursor; the file is named once, in the card's head. A
-  ticket's card has none: VS Code's own line for the ticket's link opens it. A
+  ticket's card has no Open: VS Code's own line for the ticket's link opens it. A
   missing reference's card says where it was looked for; it is not a diagnostic.
 - References resolve against the document's workspace folder, else its term list's
   project, else its git repository. A file in none of them has no reference cards,

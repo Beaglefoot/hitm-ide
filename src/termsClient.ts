@@ -33,6 +33,7 @@ import {
   refHover,
   retiredHover,
   type StateColours,
+  type TicketActions,
   termHover,
   type CardImage,
   type CardImages,
@@ -42,7 +43,10 @@ import {
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
+import { neighbours } from "./core/tickets.ts";
 import { editorThemes } from "./theme.ts";
+import { showTicketGraph } from "./ticketGraph.ts";
+import { tickets } from "./tickets.ts";
 
 /** What the server says about the word under a hover, to draw its card (hitm/cardAt). */
 interface CardAt {
@@ -192,6 +196,26 @@ export async function showTerm(folder: string, id: number, references: boolean):
   await vscode.commands.executeCommand("editor.action.showReferences", definition.uri, definition.range.start, places);
 }
 
+type TicketAt = Extract<RefAt, { kind: "ticket" }>;
+
+/** What a ticket's buttons need, from the window's tickets, which the panel's cards use too. */
+function ticketActions(at: TicketAt): TicketActions {
+  return {
+    ...tickets.costs(at.key, at.card?.type?.value),
+    fetching: tickets.isFetching(at.key),
+    listing: tickets.isListing(at.key),
+    linked: tickets.isOpen ? neighbours(tickets.all(), at.key).length > 0 : !!at.card?.links.length,
+  };
+}
+
+/**
+ * The tickets of the project whose record folder a card names, when no panel has
+ * opened one yet: a button on a card in the editor works without the panel.
+ */
+function openTickets(root: string): void {
+  if (!tickets.isOpen) tickets.open(join(root, ".claude", "tickets"), root);
+}
+
 /**
  * F12 in Markdown: a ticket under the cursor opens in the browser, as the panel's
  * click opens it; anything else goes to its definition as F12 always does. A
@@ -275,7 +299,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
         const card = await running.sendRequest<CardAt | null>("hitm/cardAt", where);
         if (!card) {
           const { at } = await running.sendRequest<{ at: RefAt | null }>("hitm/refAt", where);
-          return at ? new vscode.Hover(cardMarkdown(refHover(at, await stateColours(), images)), plain.range) : plain;
+          return at ? new vscode.Hover(cardMarkdown(refHover(at, await stateColours(), images, at.kind === "ticket" ? ticketActions(at) : undefined)), plain.range) : plain;
         }
         const at = placeOf(document, position.line);
         const colours = editorThemes.termColors();
@@ -305,6 +329,18 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
   });
   context.subscriptions.push(
     vscode.commands.registerCommand("hitm.goToDefinition", () => goToDefinition()),
+    vscode.commands.registerCommand(HOVER_COMMANDS.fetchTicket, (root: string, key: string) => {
+      openTickets(root);
+      return tickets.fetch(key);
+    }),
+    vscode.commands.registerCommand(HOVER_COMMANDS.listChildren, (root: string, key: string) => {
+      openTickets(root);
+      return tickets.listChildren(key);
+    }),
+    vscode.commands.registerCommand(HOVER_COMMANDS.ticketGraph, (root: string, key: string) => {
+      openTickets(root);
+      showTicketGraph(context, key);
+    }),
     vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,

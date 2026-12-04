@@ -83,7 +83,7 @@ test("a missing reference's hover card reads as its panel card", () => {
 test("the server's plain hover has no HTML, for editors that draw it as it comes", () => {
   const ats: RefAt[] = [
     { kind: "document", item: item("P68")!, needs: [{ key: "P26", item: item("P26") }, { key: "P90" }] },
-    { kind: "ticket", key: "PLT-12", label: "PLT-12", url: "https://t/PLT-12" },
+    { kind: "ticket", key: "PLT-12", label: "PLT-12", root: "/p", url: "https://t/PLT-12" },
     { kind: "file", path: "/p/src/a.ts", label: "src/a.ts", line: 4 },
   ];
   for (const at of ats) assert.doesNotMatch(refMarkdown(at), /<[a-z]/);
@@ -91,7 +91,7 @@ test("the server's plain hover has no HTML, for editors that draw it as it comes
 });
 
 test("a ticket with no record shows its key and the tracker's link, and nothing to fetch", () => {
-  const card = refHover({ kind: "ticket", key: "PLT-12", label: "PLT-12", url: "https://t/PLT-12" }, {});
+  const card = refHover({ kind: "ticket", key: "PLT-12", label: "PLT-12", root: "/p", url: "https://t/PLT-12" }, {});
   assert.match(card, /Not fetched yet/);
   // The editor's own line for the ticket's link opens it, so the card has no Open.
   assert.doesNotMatch(card, /href=|command:/);
@@ -101,4 +101,22 @@ test("a document reference's card ends with Open alone, its file named once, in 
   const card = refHover({ kind: "document", item: item("P26")!, needs: [] }, {});
   assert.match(card, /Open&ensp;<\/span><\/a>$/);
   assert.doesNotMatch(card, /PLAN\.md:5/);
+});
+
+test("a ticket's card has the panel's buttons, Open left to the editor's link line", () => {
+  const at: RefAt = { kind: "ticket", key: "PLT-12", label: "PLT-12", root: "/p", url: "https://t/PLT-12" };
+  const actions = { fetchCost: "2k tokens", listCost: "40k tokens", fetching: false, listing: false, linked: true };
+  const card = words(refHover(at, {}, undefined, actions));
+  assert.match(card, /Fetch · 2k tokens List children · 40k tokens Show graph$/);
+  assert.doesNotMatch(card, /Open/);
+  const busy = words(refHover(at, {}, undefined, { ...actions, fetching: true, listing: true, linked: false }));
+  assert.match(busy, /Fetching…/);
+  assert.match(busy, /Listing children…/);
+  assert.doesNotMatch(busy, /Fetch ·|List children ·|Show graph/);
+});
+
+test("a ticket's buttons run the window's commands with its project and key", () => {
+  const at: RefAt = { kind: "ticket", key: "PLT-12", label: "PLT-12", root: "/p" };
+  const card = refHover(at, {}, undefined, { fetchCost: "2k", fetching: false, listing: false, linked: false });
+  assert.ok(card.includes(`command:hitm.fetchTicket?${encodeURIComponent(JSON.stringify(["/p", "PLT-12"]))}`));
 });

@@ -772,7 +772,7 @@ async function resolve(uri: string, root: DocRoot, reader: Awaited<ReturnType<Do
     if (!record && !isIssueKey(ref.key) && !reader.settings.ticketPrefixes.includes(ref.key.split("-")[0])) return undefined;
     const label = shortKey(ref.key, root.issues);
     const card = record && { ...ticketCard(record, false), label };
-    return { found, at: { kind: "ticket", key: ref.key, label, url: ticketLink(ref.key, reader.settings.ticketUrl, record?.url), ...(card ? { card } : {}) } };
+    return { found, at: { kind: "ticket", key: ref.key, label, root: root.dir, url: ticketLink(ref.key, reader.settings.ticketUrl, record?.url), ...(card ? { card } : {}) } };
   }
   // A path: beside the document first, as a Markdown link reads it; else as the panel resolves it in the project.
   const docPath = fileURLToPath(uri);

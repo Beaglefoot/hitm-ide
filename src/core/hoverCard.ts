@@ -11,7 +11,7 @@
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "./nearMatch.ts";
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText, type Spread } from "./termMatch.ts";
 import type { TermColors } from "./theme.ts";
-import { statusClass } from "./tickets.ts";
+import { SHOWN_CHILDREN, statusClass } from "./tickets.ts";
 import type { DocItem, TermEntry, TicketCard } from "./types.ts";
 
 /** The commands a card's chips run, by what they do. */
@@ -19,6 +19,9 @@ export const HOVER_COMMANDS = {
   show: "hitm.showTerm",
   settle: "hitm.settleTerm",
   retire: "hitm.terms.retireToo",
+  fetchTicket: "hitm.fetchTicket",
+  listChildren: "hitm.listTicketChildren",
+  ticketGraph: "hitm.showTicketGraph",
 } as const;
 
 /** Where the hover is: the document's folder, which names the project, and the document and line, for Retire it too. */
@@ -261,9 +264,23 @@ export function hintHover(hit: Pick<NearHit, "entry" | "matched" | "word" | "kin
 export type RefAt =
   | { kind: "document"; item: DocItem; needs: Array<{ key: string; item?: DocItem }> }
   | { kind: "missing"; key: string; lookedIn: string[] }
-  | { kind: "ticket"; key: string; label: string; url?: string; card?: TicketCard }
+  /** ROOT is the folder whose `.claude/tickets/` holds its record, for the card's buttons. */
+  | { kind: "ticket"; key: string; label: string; root: string; url?: string; card?: TicketCard }
   /** LABEL is the file as the card names it: its path in the project, else its full path. */
   | { kind: "file"; path: string; label: string; line?: number };
+
+/**
+ * What a ticket's buttons need from the extension, which fetches: what they cost,
+ * whether a fetch or a listing is under way, and whether it has links to graph.
+ */
+export interface TicketActions {
+  fetchCost: string;
+  /** For an epic whose children can be listed. */
+  listCost?: string;
+  fetching: boolean;
+  listing: boolean;
+  linked: boolean;
+}
 
 /** The panel's colours for states, as hex where the theme gives them: done, to do, missing, active. */
 export interface StateColours {
@@ -316,7 +333,7 @@ function needsLines(item: DocItem, needs: Array<{ key: string; item?: DocItem }>
  * an Open button here, since a click in the editor places the cursor. A ticket has
  * none: the editor's own line for its link, which the server sends, opens it.
  */
-export function refHover(at: RefAt, c: StateColours, images?: CardImages): string {
+export function refHover(at: RefAt, c: StateColours, images?: CardImages, actions?: TicketActions): string {
   if (at.kind === "document") {
     const item = at.item;
     const heading = item.key.includes("#");
@@ -351,12 +368,42 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages): strin
   return card([
     head(text(at.label), pills, t?.title ? `**${text(t.title.value)}**` : ""),
     t?.gist ? text(t.gist) : "",
-    t?.missing ? muted("The tracker has no such ticket.") : t?.status ? "" : muted("Not fetched yet."),
+    t?.missing ? muted("The tracker has no such ticket.") : actions?.fetching ? muted("Fetching…") : t?.status ? "" : muted("Not fetched yet."),
     links.length
       ? links.map((l) => `- ${muted(text(l.kind))} ${text(l.label ?? l.key)}`).join("\n") + (t!.links.length > links.length ? `\n- ${muted(`and ${t!.links.length - links.length} more`)}` : "")
       : "",
+    childrenBlock(t, actions),
     t?.cited ? muted(`Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.`) : "",
+    actions ? row(ticketButtons(at as Extract<RefAt, { kind: "ticket" }>, actions, images)) : "",
   ]);
+}
+
+/** An epic's listed children, as the panel's card lists them; or that they are being listed. */
+function childrenBlock(t: TicketCard | undefined, actions?: TicketActions): string {
+  if (!t?.childrenListed) return actions?.listing ? muted("Listing children…") : "";
+  const kids = t.children ?? [];
+  const all = Math.max(t.childrenTotal ?? 0, kids.length);
+  const shown = kids.slice(0, SHOWN_CHILDREN);
+  const head = muted(`${all ? `${all} ${all === 1 ? "child" : "children"}` : "No children"}${all > kids.length ? `; the first ${kids.length} kept` : ""}.`);
+  const rows = shown.map((k) => `- ${text(k.label ?? k.key)}`);
+  if (all > shown.length) rows.push(`- ${muted(`and ${all - shown.length} more`)}`);
+  return [head, ...(rows.length ? [rows.join("\n")] : [])].join("\n\n");
+}
+
+/**
+ * The panel's ticket buttons: Fetch (Fetch again once fetched) with its cost,
+ * List children for an epic, Show graph when it has links. Open is the editor's
+ * own line for the ticket's link, so it is not repeated here.
+ */
+function ticketButtons(at: Extract<RefAt, { kind: "ticket" }>, a: TicketActions, images?: CardImages): string[] {
+  const t = at.card;
+  const out: string[] = [];
+  if (!a.fetching) out.push(chip(`${t?.fetched ? "Fetch again" : "Fetch"} · ${a.fetchCost}`, HOVER_COMMANDS.fetchTicket, [at.root, at.key], true, images));
+  if (a.listCost && !a.listing && !t?.missing) {
+    out.push(chip(`${t?.childrenListed ? "List children again" : "List children"} · ${a.listCost}`, HOVER_COMMANDS.listChildren, [at.root, at.key], false, images));
+  }
+  if (a.linked) out.push(chip("Show graph", HOVER_COMMANDS.ticketGraph, [at.root, at.key], false, images));
+  return out;
 }
 
 /** A reference's card as plain Markdown, for an editor that draws the server's hover as it comes. */

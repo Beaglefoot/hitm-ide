@@ -88,6 +88,20 @@ export class Tickets {
     this.emitter.fire();
   }
 
+  /** Whether a project's ticket folder is open: the panel opens it, or a button on an editor's hover card. */
+  get isOpen(): boolean {
+    return !!this.dir;
+  }
+
+  isListing(key: string): boolean {
+    return this.listing.has(key);
+  }
+
+  /** What a ticket's Fetch and, for an epic, List children cost, as its card in the panel says. */
+  costs(key: string, type: string | undefined): { fetchCost: string; listCost?: string } {
+    return { fetchCost: isIssueKey(key) ? this.gistCost() : this.fetchCost(), ...(canListChildren(key, type) ? { listCost: this.childrenCost(key) } : {}) };
+  }
+
   get(key: string): TicketRecord | undefined {
     return this.records.get(key);
   }
