@@ -127,18 +127,6 @@
       {
         "id": "hitmOpenWord",
         "description": "A word of a term list entry not settled yet"
-      },
-      {
-        "id": "hitmReference",
-        "description": "A reference with a card: a plan item, a heading, a file"
-      },
-      {
-        "id": "hitmTicket",
-        "description": "A ticket or issue with a card"
-      },
-      {
-        "id": "hitmMissingReference",
-        "description": "A reference to a plan item or heading no file defines"
       }
     ],
     "configurationDefaults": {
@@ -149,31 +137,13 @@
         "rules": {
           "hitmTerm": "#4EC9B0",
           "hitmRetiredWord": "#CCA700",
-          "hitmOpenWord": "#C586C0",
-          "hitmReference": "#3794FF",
-          "hitmTicket": {
-            "foreground": "#3794FF",
-            "bold": true
-          },
-          "hitmMissingReference": {
-            "foreground": "#F48771",
-            "underline": true
-          }
+          "hitmOpenWord": "#C586C0"
         },
         "[*Light*]": {
           "rules": {
             "hitmTerm": "#267F99",
             "hitmRetiredWord": "#BF8803",
-            "hitmOpenWord": "#AF00DB",
-            "hitmReference": "#006AB1",
-            "hitmTicket": {
-              "foreground": "#006AB1",
-              "bold": true
-            },
-            "hitmMissingReference": {
-              "foreground": "#A1260D",
-              "underline": true
-            }
+            "hitmOpenWord": "#AF00DB"
           }
         }
       }

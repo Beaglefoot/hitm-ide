@@ -189,13 +189,6 @@ function linkChip(label: string, href: string, primary = false, images?: CardIma
   return `<a href="${html(href)}"><span style="color:var(--vscode-${fg});background-color:var(--vscode-${bg});display:inline-block;border-radius:3px;">&ensp;${html(label)}&ensp;</span></a>`;
 }
 
-/**
- * LEFT and RIGHT on one line, RIGHT against the card's right edge: a table, since a
- * hover's styles cannot float or flex, and a table may take a width and a cell an
- * alignment.
- */
-const edges = (left: string, right: string) => `<table width="100%"><tr><td>${left}</td><td align="right">${right}</td></tr></table>`;
-
 /** Buttons side by side, 6px apart as in the panel. */
 const row = (buttons: string[]) => buttons.filter(Boolean).join("&ensp;");
 
@@ -320,7 +313,8 @@ function needsLines(item: DocItem, needs: Array<{ key: string; item?: DocItem }>
 /**
  * A reference's card as the panel draws it: a document reference's item, what it
  * needs and where it is; a ticket's record; a file. The panel's "Click to open" is
- * an Open button here, since a click in the editor places the cursor.
+ * an Open button here, since a click in the editor places the cursor. A ticket has
+ * none: the editor's own line for its link, which the server sends, opens it.
  */
 export function refHover(at: RefAt, c: StateColours, images?: CardImages): string {
   if (at.kind === "document") {
@@ -332,7 +326,7 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages): strin
       heading ? (item.context ? muted(docText(item.context)) : "") : item.context ? muted(`Under ${docText(item.context)}`) : "",
       ...needsLines(item, at.needs, c, images),
       item.also?.length ? muted(`Also defined in ${item.also.map(fileLink).join(", ")}.`) : "",
-      edges(row([linkChip("Open", fileHref(item.path, item.line), false, images)]), muted(text(`${item.file}:${item.line}`))),
+      linkChip("Open", fileHref(item.path, item.line), false, images),
     ]);
   }
   if (at.kind === "missing") {
@@ -362,7 +356,6 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages): strin
       ? links.map((l) => `- ${muted(text(l.kind))} ${text(l.label ?? l.key)}`).join("\n") + (t!.links.length > links.length ? `\n- ${muted(`and ${t!.links.length - links.length} more`)}` : "")
       : "",
     t?.cited ? muted(`Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.`) : "",
-    at.url ? linkChip("Open", at.url, false, images) : "",
   ]);
 }
 

@@ -902,10 +902,13 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
   the record's; one with none shows the key and the tracker's link. The editor does
   not fetch: a fetch reads through Claude's tools, so it stays in the panel.
-- They are coloured as the panel colours them, by the terms server's semantic
-  tokens: a plan item, a heading or a file in the link colour, a ticket in bold, a
-  missing item in the error colour, underlined. A term word inside a reference
-  takes the reference's colour.
+- They are coloured as the panel colours them, in the theme's colours: a plan
+  item, a heading or a file in the link colour, a ticket in it and bold, a missing
+  item in the error colour with a wavy underline. A term word inside a reference
+  takes the reference's colour. The terms server sends them as semantic tokens of
+  their own types; a token's colour cannot name a theme colour, so VS Code's
+  client takes them out and draws them as decorations, and another editor colours
+  the tokens its own way.
 - F12 and Ctrl+click open a document reference at its line and a file at its line;
   on a ticket they open its page in the browser, as a click in the panel does.
   Ctrl+click on a ticket is a document link from the server, so other editors get
@@ -913,9 +916,9 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   goes to the definition: a definition provider cannot open a browser, since VS
   Code also asks it while Ctrl is held over a word.
 - A card has an Open button where the panel says "Click to open", since a click in
-  the editor places the cursor; a document reference's file and line sit against
-  the card's right edge, beside it. A missing reference's card says where it was
-  looked for; it is not a diagnostic.
+  the editor places the cursor; the file is named once, in the card's head. A
+  ticket's card has none: VS Code's own line for the ticket's link opens it. A
+  missing reference's card says where it was looked for; it is not a diagnostic.
 - References resolve against the document's workspace folder, else its term list's
   project, else its git repository. A file in none of them has no reference cards,
   since reading the folder it sits in could mean the whole home folder.

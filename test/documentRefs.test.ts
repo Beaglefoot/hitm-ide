@@ -70,7 +70,7 @@ test("a document reference's hover card reads as its panel card, with Open for t
   const p68 = item("P68")!;
   const at: RefAt = { kind: "document", item: p68, needs: (p68.needs ?? []).map((key) => ({ key, item: item(key) })) };
   const panel = words(documentCard(p68, item)).replace(/ Click to open PLAN\.md:6\.$/, "");
-  assert.equal(words(refHover(at, {})).replace(/ Open PLAN\.md:6$/, ""), panel);
+  assert.equal(words(refHover(at, {})).replace(/ Open$/, ""), panel);
 });
 
 test("a missing reference's hover card reads as its panel card", () => {
@@ -93,11 +93,12 @@ test("the server's plain hover has no HTML, for editors that draw it as it comes
 test("a ticket with no record shows its key and the tracker's link, and nothing to fetch", () => {
   const card = refHover({ kind: "ticket", key: "PLT-12", label: "PLT-12", url: "https://t/PLT-12" }, {});
   assert.match(card, /Not fetched yet/);
-  assert.match(card, /href="https:\/\/t\/PLT-12"/);
-  assert.doesNotMatch(card, /command:/);
+  // The editor's own line for the ticket's link opens it, so the card has no Open.
+  assert.doesNotMatch(card, /href=|command:/);
 });
 
-test("a document reference's card puts its file and line against the right edge, beside Open", () => {
-  const p26 = item("P26")!;
-  assert.match(refHover({ kind: "document", item: p26, needs: [] }, {}), /<td>[^]*Open[^]*<\/td><td align="right">[^]*PLAN\.md:5[^]*<\/td>/);
+test("a document reference's card ends with Open alone, its file named once, in its head", () => {
+  const card = refHover({ kind: "document", item: item("P26")!, needs: [] }, {});
+  assert.match(card, /Open&ensp;<\/span><\/a>$/);
+  assert.doesNotMatch(card, /PLAN\.md:5/);
 });

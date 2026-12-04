@@ -10,6 +10,11 @@
 // decoration, with the hint's text as its hover; Ctrl+. still gets them, so the
 // server offers its quick fixes. Another editor gets the hints as the server
 // sends them and shows them its own way.
+//
+// References (P68) are coloured as the panel colours them, in the theme's link and
+// error colours. A semantic token's colour cannot name a theme colour, so the
+// server's reference tokens are taken out of what VS Code colours and drawn here
+// as decorations; another editor colours the tokens its own way.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,7 +40,7 @@ import {
   type HoverPlace,
 } from "./core/hoverCard.ts";
 import type { NearHit } from "./core/nearMatch.ts";
-import { isRetired, type Spread } from "./core/termMatch.ts";
+import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
 import { editorThemes } from "./theme.ts";
 
@@ -231,6 +236,27 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       }),
     );
 
+  /** Each document's reference tokens, by its URI, as the server last sent them. */
+  const refs = new Map<string, Array<Place & { type: number }>>();
+  const link = new vscode.ThemeColor("textLink.foreground");
+  const refLooks = new Map<number, vscode.TextEditorDecorationType>([
+    [TOKEN_TYPES.length + REF_TOKEN_TYPES.indexOf("hitmReference"), vscode.window.createTextEditorDecorationType({ color: link })],
+    [TOKEN_TYPES.length + REF_TOKEN_TYPES.indexOf("hitmTicket"), vscode.window.createTextEditorDecorationType({ color: link, fontWeight: "600" })],
+    [
+      TOKEN_TYPES.length + REF_TOKEN_TYPES.indexOf("hitmMissingReference"),
+      vscode.window.createTextEditorDecorationType({ color: new vscode.ThemeColor("errorForeground"), textDecoration: "underline wavy" }),
+    ],
+  ]);
+  const drawRefs = (editor: vscode.TextEditor) => {
+    const mine = refs.get(editor.document.uri.toString()) ?? [];
+    for (const [type, look] of refLooks) {
+      editor.setDecorations(
+        look,
+        mine.filter((t) => t.type === type).map((t) => new vscode.Range(t.line, t.start, t.line, t.end)),
+      );
+    }
+  };
+
   const client = new LanguageClient("hitm.terms", "HITM terms", server, {
     documentSelector: [{ scheme: "file", language: "markdown" }],
     // hitm.ticketUrl and hitm.ticketPrefixes: the server asks for them, and hears when they change.
@@ -258,6 +284,17 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
           : termHover(card.entry, card.spread, colours, at, images);
         return new vscode.Hover(cardMarkdown(value), plain.range);
       },
+      // Reference tokens become decorations in the theme's colours; term tokens stay.
+      async provideDocumentSemanticTokens(document, token, next) {
+        const tokens = await next(document, token);
+        if (!tokens) return tokens;
+        const all = decodeTokens(tokens.data);
+        const isRef = (t: { type: number }) => t.type >= TOKEN_TYPES.length;
+        const uri = document.uri.toString();
+        refs.set(uri, all.filter(isRef));
+        for (const editor of vscode.window.visibleTextEditors) if (editor.document.uri.toString() === uri) drawRefs(editor);
+        return new vscode.SemanticTokens(Uint32Array.from(encodeTokens(all.filter((t) => !isRef(t)))), tokens.resultId);
+      },
       // The hints left out of VS Code's diagnostics go to the server with the
       // request, as VS Code would send them, so it offers their quick fixes.
       provideCodeActions(document, range, context, token, next) {
@@ -271,8 +308,17 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,
-    vscode.window.onDidChangeVisibleTextEditors((editors) => editors.forEach(draw)),
-    vscode.workspace.onDidCloseTextDocument((doc) => near.delete(doc.uri.toString())),
+    ...refLooks.values(),
+    vscode.window.onDidChangeVisibleTextEditors((editors) =>
+      editors.forEach((editor) => {
+        draw(editor);
+        drawRefs(editor);
+      }),
+    ),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      near.delete(doc.uri.toString());
+      refs.delete(doc.uri.toString());
+    }),
     { dispose: () => void client.stop() },
   );
   running = client;

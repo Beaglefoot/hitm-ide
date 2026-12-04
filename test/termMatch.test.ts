@@ -17,6 +17,8 @@ import {
   retiredMessage,
   rules,
   semanticTokens,
+  decodeTokens,
+  encodeTokens,
   TOKEN_TYPES,
   tokenType,
 } from "../src/core/termMatch.ts";
@@ -191,4 +193,13 @@ test("spreads count each entry's places and files from the index, as the hover c
   assert.deepEqual(reach.get(card.id), { places: 2, files: 1 });
   assert.deepEqual(reach.get(open.id), { places: 1, files: 1 });
   assert.equal(spreads("not json", [card]).size, 0);
+});
+
+test("semantic tokens decode back to the places they were made from", () => {
+  const places = [
+    { line: 0, start: 2, end: 5, type: 1 },
+    { line: 0, start: 9, end: 12, type: 3 },
+    { line: 4, start: 1, end: 7, type: 0 },
+  ];
+  assert.deepEqual(decodeTokens(encodeTokens(places)), places);
 });

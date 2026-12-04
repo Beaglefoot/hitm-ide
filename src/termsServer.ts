@@ -61,6 +61,7 @@ import {
   scan,
   encodeTokens,
   splitLines,
+  REF_TOKEN_TYPES,
   TOKEN_TYPES,
   tokenType,
   type Place,
@@ -726,9 +727,6 @@ function inside(dir: string, path: string): boolean {
   const rel = relative(dir, path);
   return !!rel && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
 }
-
-/** Reference token types, after the term list's in the legend: as the panel colours them. */
-const REF_TOKEN_TYPES = ["hitmReference", "hitmTicket", "hitmMissingReference"] as const;
 
 function refTokenType(at: RefAt): (typeof REF_TOKEN_TYPES)[number] {
   return at.kind === "missing" ? "hitmMissingReference" : at.kind === "ticket" ? "hitmTicket" : "hitmReference";

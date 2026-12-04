@@ -232,6 +232,12 @@ export function charColumn(line: string, start: number): number {
  * extension declares them and their default colours (package.json).
  */
 export const TOKEN_TYPES = ["hitmTerm", "hitmRetiredWord", "hitmOpenWord"] as const;
+/**
+ * The terms server's types for the references a Markdown file cites (P68), after
+ * the term list's in its legend: a link (a plan item, a heading, a file), a ticket,
+ * a missing item.
+ */
+export const REF_TOKEN_TYPES = ["hitmReference", "hitmTicket", "hitmMissingReference"] as const;
 
 /** A hit's token type: a settled term, a word its entry retired, or a word of an open entry. */
 export function tokenType(hit: Pick<TermHit, "word" | "entry">): (typeof TOKEN_TYPES)[number] {
@@ -242,6 +248,21 @@ export function tokenType(hit: Pick<TermHit, "word" | "entry">): (typeof TOKEN_T
 /** HITS as LSP semantic tokens: five numbers each, line and start relative to the token before. */
 export function semanticTokens(hits: TermHit[]): number[] {
   return encodeTokens(hits.map((h) => ({ line: h.line, start: h.start, end: h.end, type: TOKEN_TYPES.indexOf(tokenType(h)) })));
+}
+
+/** LSP semantic tokens back into places, each with its index in the legend. */
+export function decodeTokens(data: ArrayLike<number>): Array<Place & { type: number }> {
+  const out: Array<Place & { type: number }> = [];
+  let line = 0;
+  let start = 0;
+  for (let i = 0; i + 4 < data.length; i += 5) {
+    if (data[i]) {
+      line += data[i];
+      start = data[i + 1];
+    } else start += data[i + 1];
+    out.push({ line, start, end: start + data[i + 2], type: data[i + 3] });
+  }
+  return out;
 }
 
 /** Places, each with its index in the legend, as LSP semantic tokens, in order. */
