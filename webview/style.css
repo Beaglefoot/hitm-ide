@@ -339,6 +339,8 @@ body.vscode-light, body.vscode-high-contrast-light {
   border-radius: var(--radius);
 }
 #card textarea.answer:focus { outline: 1px solid var(--vscode-focusBorder, var(--link)); }
+/* After the box's own display, which would win over [hidden] at the same specificity. */
+#card textarea.answer[hidden] { display: none; }
 /* settling a term from its card */
 #card .settle { align-items: center; }
 #card input.term-name {
