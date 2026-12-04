@@ -82,7 +82,7 @@ direct needs are listed; the list stays after the item is done.
 
 - [x] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with an index `dec index` writes; a document reference kind read by whole files, `[[adr:id]]` and `ADR id` (P69) ([decisions](DESIGN.md#decisions))
 - [x] P87: An ADRs section in the Lists sidebar: the ones the conversation cites, then the rest folded; a cited one's card has Go to ([sidebar](DESIGN.md#conversation-panel))
-- [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted (needs: P32)
+- [x] P33: `dec promote N` writes a decided row as an ADR (Claude writes the text, `--replaces` marks the old one); Keep for the project on decided cards, a kept one linking its ADR; `/dec sync` names the ones not kept ([decisions](DESIGN.md#decisions))
 - [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
 - [ ] P36: Hover cards on decisions in code, commits and Markdown files; CodeLens above the code that cites one (needs: P26, P32)

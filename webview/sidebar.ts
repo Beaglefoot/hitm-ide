@@ -194,7 +194,7 @@ function content(el: HTMLElement): string {
     const goto = el.dataset.entry ? `<div class="card-actions"><button type="button" class="secondary" data-action="goto-entry" data-entry="${escapeHtml(el.dataset.entry)}">Go to</button></div>` : "";
     return documentCard(item, (key) => decisionFiles.get(key)) + goto;
   }
-  return rowCard(el, { ...state, tickets });
+  return rowCard(el, { ...state, tickets, documents: (key) => decisionFiles.get(key) });
 }
 
 const rowOf = (node: EventTarget | null) => (node as HTMLElement | null)?.closest?.<HTMLElement>(".row") ?? undefined;

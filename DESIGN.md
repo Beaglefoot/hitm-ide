@@ -784,6 +784,25 @@ The reasons and the options weighed.
   confirms with one click (`dec promote N` in the CLI). `/dec sync` lists settled
   decisions not yet promoted. Teammates without the tools write the file by hand, and
   new decisions are reviewed in PRs like code.
+- Claude writes the ADR from the conversation: a title stating the decision, the
+  decision standing on its own (no ledger numbers), and `## Why` with the reasons and
+  the options weighed. `dec promote N -t TITLE --topic TOPIC [--replaces ID]` takes
+  that text on stdin (the row's answer without it) and writes the rest: the id, the
+  file name, front matter with `origin: session <id> #N`, the index, and the ADR's id
+  on the ledger row. Without a title it shows the row and the topics in use, which is
+  what `/dec promote N` hands Claude. Only a decided row can be kept, and only once.
+- Every decided card has Keep for the project until the row is kept; a kept card
+  says so and links its ADR. Claude suggests in a line which settled decisions shape
+  the project beyond the session, and never keeps one itself. From a side
+  discussion, Keep runs in the main conversation, since a side discussion never edits
+  files; a session open read-only asks for Continue.
+- `/dec sync` names the decided rows not kept, and Claude says which it would keep;
+  the ledger has no "this session only" state.
+- `--replaces ID` writes the new ADR and sets the old one's status to `replaced by`
+  the new id, adding front matter to a file without it; an ADR already replaced is
+  refused. When a new decision conflicts with an active ADR it does not replace,
+  Claude says so instead of keeping it. Changing the answer of a kept row leaves the
+  ADR as it is, and `dec` says to keep a new decision that replaces it.
 - The project `CLAUDE.md` (or `AGENTS.md` for other agents) imports the generated
   index, so any agent session sees the titles, with or without HITM or the `dec`
   plugin; full text is read from the files on demand.

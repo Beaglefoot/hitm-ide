@@ -4,7 +4,7 @@
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
-import { handleCommand, parseCommand } from "./core/commands.ts";
+import { handleCommand, isPromote, parseCommand } from "./core/commands.ts";
 import { expandTypedSkill } from "./core/skills.ts";
 import { toolSummary } from "./core/activity.ts";
 import { toolCall } from "./toolCalls.ts";
@@ -307,6 +307,11 @@ export class SidePanel {
       this.addEntry({ id: randomUUID(), kind: "command", text });
       const expanded = await expandTypedSkill(text, this.main.cwd, this.side.sessionId);
       return this.sendToClaude(expanded ? [...this.notes.splice(0), expanded].join("\n\n") : text);
+    }
+    if (isPromote(c)) {
+      // Writing an ADR is an edit, which a side discussion never makes: the main conversation keeps it.
+      this.main.reveal();
+      return this.main.run(text);
     }
     const done = await handleCommand(c, this.main.cwd, this.main.mainSessionId);
     this.addEntry({ id: randomUUID(), kind: "command", text, output: done.output });

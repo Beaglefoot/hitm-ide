@@ -16,6 +16,10 @@ test("only sync and scan go to Claude", () => {
   assert.equal(needsClaude({ tool: "terms", args: "scan docs/" }), true);
   assert.equal(needsClaude({ tool: "dec", args: "scan" }), false);
   assert.equal(needsClaude({ tool: "dec", args: "15 agree" }), false);
+  // The card's Keep for the project: Claude writes the ADR. With a title the tool writes it.
+  assert.equal(needsClaude({ tool: "dec", args: "promote 3" }), true);
+  assert.equal(needsClaude({ tool: "dec", args: "promote 3 -t Cards go in the panel" }), false);
+  assert.equal(needsClaude({ tool: "terms", args: "promote 3" }), false);
 });
 
 test("a skill expands with the output in place of its shell step", () => {

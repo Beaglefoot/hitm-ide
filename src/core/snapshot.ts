@@ -144,6 +144,7 @@ export function parseDecisions(data: unknown): Decision[] {
       text: str(d.text),
       rec: str(d.rec),
       answer: str(d.answer),
+      ...(str(d.adr) ? { adr: str(d.adr) } : {}),
     };
   });
 }

@@ -116,7 +116,8 @@ export function retiredCard(t: TermEntry, word: string): string {
 
 /**
  * An open decision: Agree (records the recommendation) and a box for another answer.
- * A decided one: Change answer, which shows the box filled with the current answer.
+ * A decided one: Change answer, which shows the box filled with the current answer,
+ * and Keep for the project until it is kept, which runs `/dec promote N` (P33).
  */
 function answerControls(d: Decision): string {
   const open = d.status === "open";
@@ -126,16 +127,30 @@ function answerControls(d: Decision): string {
     `${open ? "" : escapeHtml(d.answer)}</textarea>`;
   const buttons = open
     ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
-    : `<button type="button" class="secondary" data-action="change">Change answer</button>`;
+    : (d.adr ? "" : `<button type="button" data-action="keep" data-id="${d.id}">Keep for the project</button>`) +
+      `<button type="button" class="secondary" data-action="change">Change answer</button>`;
   return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
 }
 
-export function decisionCard(d: Decision): string {
+/** A kept decision's ADR: a link to its file when `get` finds it, else its id. */
+function keptAs(adr: string, get: (key: string) => DocItem | undefined): string {
+  const item = get(decisionKey(adr));
+  const name = `ADR ${escapeHtml(adr)}`;
+  const link = item
+    ? `<button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(item.path)}" data-line="${item.line}">${name}</button>`
+    : name;
+  return `<p><span class="muted">Kept for the project as</span> ${link}${item ? `: ${docText(item.text)}` : ""}</p>`;
+}
+
+/** A ledger decision; `get` finds the ADR a kept one became. */
+export function decisionCard(d: Decision, get: (key: string) => DocItem | undefined = () => undefined): string {
   return (
-    `<div class="card-head"><span class="card-key">D${d.id}</span><span class="badge ${d.status}">${d.status}</span></div>` +
+    `<div class="card-head"><span class="card-key">D${d.id}</span><span class="badge ${d.status}">${d.status}</span>` +
+    `${d.adr ? `<span class="badge">kept</span>` : ""}</div>` +
     `<div class="card-title">${plain(d.text)}</div>` +
     (d.rec ? `<p><span class="muted">Recommended:</span> ${plain(d.rec)}</p>` : "") +
     (d.answer ? `<p><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
+    (d.adr ? keptAs(d.adr, get) : "") +
     answerControls(d)
   );
 }

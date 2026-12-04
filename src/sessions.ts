@@ -343,8 +343,12 @@ class SessionView implements Listed {
    */
   private async answer(text: string): Promise<void> {
     const c = parseCommand(text);
-    // Nothing here talks to Claude, so `sync` and `scan` wait for Continue.
-    if (!c || needsClaude(c)) return;
+    // Nothing here talks to Claude, so `sync`, `scan` and `promote` wait for Continue.
+    if (!c) return;
+    if (needsClaude(c)) {
+      void vscode.window.showInformationMessage(`Continue this session to run ${text}: it needs Claude.`);
+      return;
+    }
     const done = await handleCommand(c, this.cwd, this.loaded.head.id);
     log(`${text} in session ${short(this.loaded.head.id)}: ${done.output.trim()}`);
   }

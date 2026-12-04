@@ -1,7 +1,7 @@
 // Rows and their hover cards, shared by the list pages: the sidebar and the outline.
 
 import { neighbours, statusClass, ticketLink, type GraphTicket } from "../src/core/tickets.ts";
-import type { Snapshot, TicketCard } from "../src/core/types.ts";
+import type { DocItem, Snapshot, TicketCard } from "../src/core/types.ts";
 import { decisionCard, escapeHtml, termCard } from "./cards.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
 
@@ -35,6 +35,8 @@ export interface CardContext {
   tickets: Map<string, TicketCard>;
   fetchCost: string;
   ticketUrl: string;
+  /** Finds an ADR by its key, for a kept decision's card; the outline has none. */
+  documents?: (key: string) => DocItem | undefined;
 }
 
 export const ticketUrlOf = (c: CardContext, key: string) => ticketLink(key, c.ticketUrl, c.tickets.get(key)?.url);
@@ -44,7 +46,7 @@ export function rowCard(el: HTMLElement, c: CardContext): string {
   const { kind, key = "" } = el.dataset;
   if (kind === "decision") {
     const d = c.snapshot.decisions.find((x) => `D${x.id}` === key);
-    return d ? decisionCard(d) : "";
+    return d ? decisionCard(d, c.documents) : "";
   }
   if (kind === "term") {
     const t = c.snapshot.terms.find((x) => `T${x.id}` === key);

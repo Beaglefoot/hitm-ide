@@ -23,7 +23,11 @@ coloured with your editor's colour theme.
 | Heading (a document reference) | `[[DESIGN#outline]]` (anchor or heading text), `DESIGN.md#outline`, or a Markdown link to it | The heading and its section's first paragraph | Opens the file at the heading |
 | Lasting decision (a document reference) | `[[adr:20261106-163402]]`, shown as its title, or `ADR 20261106-163402` where that file exists | Id, status, topic, title, date, opening paragraph, and what replaced it | Opens the decision's file |
 
-Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
+Answering from a card runs `/dec N <answer>` for you, as if you had typed it. A
+decided one's card has **Keep for the project**, which runs `/dec promote N`: Claude
+writes the decision as an ADR in `docs/decisions/` (a title, the decision on its own,
+why) and `dec promote` files it, with the decision it replaces marked and the index
+rewritten. The card then links the ADR.
 
 Cards read the project's term list (`terms path`, with its T numbers from
 `terms.local.json` beside it), this session's decision ledger (`dec path`) and the
@@ -72,8 +76,10 @@ retired word, so from then on it is an exact match everywhere, `terms check` and
 Stop hook included, not only a hint here.
 
 `/dec` and `/terms` run in the panel, so their output shows at once and costs no
-tokens; Claude reads it with your next message. `/dec sync`, `/terms sync` and
-`/terms scan` go to Claude with the skill's instructions. Other slash commands go to
+tokens; Claude reads it with your next message. `/dec sync`, `/dec promote N`,
+`/terms sync` and `/terms scan` go to Claude with the skill's instructions;
+`/dec promote N` from a side discussion goes to the main conversation, since a side
+discussion never edits files. Other slash commands go to
 Claude as typed.
 
 A tool call shows as one line, red if it failed. Click it to see the whole call and
@@ -263,7 +269,7 @@ starts a fresh session with its own ledger.
   conversation panel's script is built as an ES module split into chunks (`dist/chunks/`), so
   each grammar, and each Mermaid diagram type, loads only when first needed.
 - `src/core/commands.ts` runs `/dec` and `/terms` for the panels, and expands their
-  skills for `sync` and `scan`. `src/core/skills.ts` does the same for any other
+  skills for `sync`, `scan` and `promote`. `src/core/skills.ts` does the same for any other
   personal or project skill typed in a side discussion that has a shell step: it runs
   each step and sends Claude the skill's text with the output in place.
 - `src/core/complete.ts` is `@` and `/` completion in the composer: what is being

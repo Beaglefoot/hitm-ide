@@ -42,6 +42,8 @@ export interface Decision {
   text: string;
   rec: string;
   answer: string;
+  /** The id of the ADR it was kept as for the project (`dec promote`, P33). */
+  adr?: string;
 }
 
 /**

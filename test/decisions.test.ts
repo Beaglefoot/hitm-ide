@@ -10,7 +10,8 @@ import { refHover, refMarkdown, type RefAt } from "../src/core/hoverCard.ts";
 import { createMarkup, DocumentReferences } from "../src/core/markup.ts";
 import { DECISIONS_PROMPT, markupPrompt } from "../src/core/prompt.ts";
 import type { DocItem, Snapshot } from "../src/core/types.ts";
-import { documentCard, missingDocumentCard } from "../webview/cards.ts";
+import { parseDecisions } from "../src/core/snapshot.ts";
+import { decisionCard, documentCard, missingDocumentCard } from "../webview/cards.ts";
 
 // Lasting decisions (P32): one file each in docs/decisions/, read whole into one
 // document reference keyed adr:<id>, cited as [[adr:id]] or ADR id.
@@ -187,4 +188,24 @@ test("the store reads decision files with the project's other Markdown, and keep
   const found = await store.read();
   assert.deepEqual(found.filter((i) => i.decision).map((i) => i.key), ["adr:20261106-163402"]);
   assert.notEqual(store.decisions, "");
+});
+
+test("a decided ledger row offers Keep for the project, and a kept one links its ADR (P33)", () => {
+  const [open, decided, kept] = parseDecisions({
+    decisions: [
+      { id: 1, status: "open", text: "Colour", rec: "teal", answer: "" },
+      { id: 2, status: "decided", text: "Where cards go", rec: "panel", answer: "in the panel" },
+      { id: 3, status: "decided", text: "Fork", rec: "", answer: "fork it", adr: "20261106-163402" },
+    ],
+  });
+  assert.equal(decided.adr, undefined);
+  assert.equal(kept.adr, "20261106-163402");
+  assert.doesNotMatch(decisionCard(open), /data-action="keep"/);
+  assert.match(decisionCard(decided), /<button type="button" data-action="keep" data-id="2">Keep for the project<\/button>/);
+  const item = read("docs/decisions/20261106-163402-side-discussions-fork.md", FORK);
+  const card = decisionCard(kept, (key) => (key === item?.key ? item : undefined));
+  assert.doesNotMatch(card, /data-action="keep"/);
+  assert.match(card, /<span class="badge">kept<\/span>/);
+  assert.match(card, /Kept for the project as<\/span> <button[^>]*data-action="open-file" data-path="\/p\/docs\/decisions\/20261106-163402-side-discussions-fork.md"[^>]*>ADR 20261106-163402<\/button>: Side discussions fork the main session/);
+  assert.match(decisionCard(kept), /Kept for the project as<\/span> ADR 20261106-163402<\/p>/);
 });

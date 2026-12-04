@@ -10,7 +10,10 @@ link. Use these instead of restating what a card shows:
 - Cite a term of the project's term list by its name in the sentence, such as
   "a [[hover card]] shows", not "a hover card [[T1]] shows". [[T3]] also works
   and is shown as the term's name. [[D5]] is decision 5 in this session's
-  decision ledger (the number \`dec\` gave it). Term words in your plain text
+  decision ledger (the number \`dec\` gave it); a decided one's card has Keep for
+  the project, which has you write it as an ADR in docs/decisions/. When a settled
+  decision shapes the project beyond this session, say in a line that it could be
+  kept; do not keep it yourself. Term words in your plain text
   get their card too, found by spelling, so write them plainly; cite one where
   you name it otherwise, such as by its number. When you discuss a retired word
   as a word, write it in inline code, such as \`pop-up\`: code is read as a

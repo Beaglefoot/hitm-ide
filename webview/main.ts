@@ -827,7 +827,7 @@ function cardHtml(el: HTMLElement): string {
   }
   if (kind === "decision") {
     const d = snapshot.decisions.find((x) => `D${x.id}` === key);
-    return d ? decisionCard(d) : `<p>${escapeHtml(key)} is not in this session's ledger.</p>`;
+    return d ? decisionCard(d, documentItem) : `<p>${escapeHtml(key)} is not in this session's ledger.</p>`;
   }
   if (kind === "document") {
     const item = documentItem(key);

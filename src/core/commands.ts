@@ -22,10 +22,16 @@ export function parseCommand(text: string): Command | undefined {
   return m ? { tool: m[1] as Tool, args: (m[2] ?? "").trim() } : undefined;
 }
 
-/** `sync` and `scan` ask Claude to go through the conversation or documents. */
+/** `/dec promote N` without a title: Claude writes the ADR, then runs it with one. */
+export function isPromote(c: Command): boolean {
+  const words = c.args.split(/\s+/);
+  return c.tool === "dec" && words[0] === "promote" && !words.includes("-t") && !words.includes("--title");
+}
+
+/** `sync` and `scan` ask Claude to go through the conversation or documents, and `promote` to write an ADR. */
 export function needsClaude(c: Command): boolean {
   const first = c.args.split(/\s+/)[0];
-  return first === "sync" || (c.tool === "terms" && first === "scan");
+  return first === "sync" || isPromote(c) || (c.tool === "terms" && first === "scan");
 }
 
 /** The tool's `~/.local/bin` link when there is one, else its name on PATH. */
