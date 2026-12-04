@@ -324,7 +324,7 @@ body.vscode-light, body.vscode-high-contrast-light {
 .card-links li { margin: 0; }
 /* answering a decision from its card */
 .card-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
-.card-actions button[hidden], #card textarea[hidden] { display: none; }
+.card-actions button[hidden], #card textarea[hidden], #card p[hidden] { display: none; }
 #card textarea.answer {
   display: block;
   box-sizing: border-box;

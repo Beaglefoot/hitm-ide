@@ -204,7 +204,8 @@ test("a decided ledger row offers Keep for the project, and a kept one links its
   assert.match(decisionCard(decided), /<button type="button" data-action="keep" data-id="2">Keep for the project<\/button>/);
   const item = read("docs/decisions/20261106-163402-side-discussions-fork.md", FORK);
   const card = decisionCard(kept, (key) => (key === item?.key ? item : undefined));
-  assert.doesNotMatch(card, /data-action="keep"/);
+  assert.doesNotMatch(card, /data-action="(keep|change)"|<textarea/);
+  assert.match(decisionCard(decided), /<p class="agreed">.*data-action="change"/s);
   assert.match(card, /<span class="badge">kept<\/span>/);
   assert.match(card, /Kept for the project as<\/span> <button[^>]*data-action="open-file" data-path="\/p\/docs\/decisions\/20261106-163402-side-discussions-fork.md"[^>]*>ADR 20261106-163402<\/button>: Side discussions fork the main session/);
   assert.match(decisionCard(kept), /Kept for the project as<\/span> ADR 20261106-163402<\/p>/);

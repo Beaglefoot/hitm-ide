@@ -244,6 +244,9 @@ export class Hover {
       if (!box) return;
       button.hidden = true;
       box.hidden = false;
+      // The box holds the answer now: its line would say it twice.
+      const agreed = this.page.card.querySelector<HTMLElement>("p.agreed");
+      if (agreed) agreed.hidden = true;
       if (this.shown) this.place(this.shown);
       box.focus();
       box.setSelectionRange(box.value.length, box.value.length);

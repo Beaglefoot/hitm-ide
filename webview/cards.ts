@@ -116,10 +116,12 @@ export function retiredCard(t: TermEntry, word: string): string {
 
 /**
  * An open decision: Agree (records the recommendation) and a box for another answer.
- * A decided one: Change answer, which shows the box filled with the current answer,
- * and Keep for the project until it is kept, which runs `/dec promote N` (P33).
+ * A decided one: Keep for the project, which runs `/dec promote N` (P33), and Change
+ * answer, which puts the box, filled with the answer, in place of the answer's line.
+ * A kept one has neither: its ADR is not edited, a new decision replaces it.
  */
 function answerControls(d: Decision): string {
+  if (d.adr) return "";
   const open = d.status === "open";
   const box =
     `<textarea class="answer" rows="2" data-id="${d.id}"${open ? "" : " hidden"} ` +
@@ -127,7 +129,7 @@ function answerControls(d: Decision): string {
     `${open ? "" : escapeHtml(d.answer)}</textarea>`;
   const buttons = open
     ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
-    : (d.adr ? "" : `<button type="button" data-action="keep" data-id="${d.id}">Keep for the project</button>`) +
+    : `<button type="button" data-action="keep" data-id="${d.id}">Keep for the project</button>` +
       `<button type="button" class="secondary" data-action="change">Change answer</button>`;
   return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
 }
@@ -149,7 +151,7 @@ export function decisionCard(d: Decision, get: (key: string) => DocItem | undefi
     `${d.adr ? `<span class="badge">kept</span>` : ""}</div>` +
     `<div class="card-title">${plain(d.text)}</div>` +
     (d.rec ? `<p><span class="muted">Recommended:</span> ${plain(d.rec)}</p>` : "") +
-    (d.answer ? `<p><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
+    (d.answer ? `<p class="agreed"><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
     (d.adr ? keptAs(d.adr, get) : "") +
     answerControls(d)
   );
