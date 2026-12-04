@@ -365,6 +365,7 @@ export class ConversationPanel implements Listed {
         permissionMode: (c.get("permissionMode") || undefined) as never,
         canUseTool: this.canUseTool,
         documentPrefixes: () => documents.prefixes(),
+        hasDecisions: () => documents.hasDecisions(),
       },
       {
         entry: (entry) => this.addEntry(entry),

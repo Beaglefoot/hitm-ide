@@ -3,9 +3,11 @@
 // Numbered list items are too (`- [ ] P13: …` in PLAN.md), once a file has a few
 // with the same prefix, so a stray `- Q1: …` does not start a kind. This reads a
 // file's text into its items, and resolves what a reference names against them.
+// A file in docs/decisions/ is one lasting decision (P32), read whole into one
+// item keyed adr:<id>, cited as [[adr:20261106-163402]] or ADR 20261106-163402.
 // Free of Node and VS Code, so the webview uses it too.
 
-import type { DocItem } from "./types.ts";
+import type { DecisionRecord, DocItem } from "./types.ts";
 
 /** Prefixes the panel's own references use: decisions, terms, messages, side discussions. */
 const BUILT_IN = new Set(["D", "T", "M", "S"]);
@@ -123,7 +125,92 @@ export function parseMarkdown(file: string, path: string, text: string): DocItem
       ...(section ? { context: section } : {}),
     });
   });
-  return [...headings, ...items.filter((item) => (counts.get(prefixOf(item.key)) ?? 0) >= MIN_ITEMS)];
+  const decision = parseDecision(file, path, text);
+  return [...(decision ? [decision] : []), ...headings, ...items.filter((item) => (counts.get(prefixOf(item.key)) ?? 0) >= MIN_ITEMS)];
+}
+
+/** The folder of a project's lasting decisions, one file each (DESIGN.md#decisions). */
+export const DECISIONS_DIR = "docs/decisions/";
+/** The index `dec index` writes there: a list of the files, not a decision. */
+const DECISIONS_INDEX = `${DECISIONS_DIR}INDEX.md`;
+/** A decision's id, the creation time in UTC: 20261106-163402. */
+const DECISION_ID = /^(\d{8}-\d{6})(?!\d)/;
+const REPLACED = /^(?:replaced|superseded)\b/i;
+
+/** The key a decision is cited by: adr:20261106-163402. */
+export const decisionKey = (id: string) => `adr:${id}`;
+export const isDecisionKey = (key: string) => key.startsWith("adr:");
+
+/**
+ * A file's front matter: the `key: value` lines between its opening `---` lines,
+ * comments and quotes dropped, and how many lines the block takes. None when the
+ * block is not closed.
+ */
+function frontMatter(lines: string[]): { meta: Map<string, string>; end: number } {
+  const meta = new Map<string, string>();
+  if (lines[0]?.trim() !== "---") return { meta, end: 0 };
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === "---") return { meta, end: i + 1 };
+    const m = /^\s*([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    let value = m[2].replace(/(^|\s+)#.*$/, "").trim();
+    if (value.length >= 2 && value[0] === value.at(-1) && (value[0] === '"' || value[0] === "'")) value = value.slice(1, -1);
+    meta.set(m[1].toLowerCase(), value);
+  }
+  return { meta: new Map(), end: 0 };
+}
+
+/**
+ * A decision file read whole (DESIGN.md#decisions): its id, from the front matter
+ * or the start of its name; its title, the first top-level heading; its opening
+ * paragraph; and what its front matter says. Undefined for a file outside
+ * docs/decisions/, the index, or a file with no id.
+ */
+export function parseDecision(file: string, path: string, text: string): DocItem | undefined {
+  if (!file.startsWith(DECISIONS_DIR) || file === DECISIONS_INDEX) return undefined;
+  const name = file.slice(DECISIONS_DIR.length);
+  if (name.includes("/")) return undefined;
+  const raw = text.split(/\r?\n/);
+  const { meta, end } = frontMatter(raw);
+  const named = DECISION_ID.exec(name);
+  const fromMeta = DECISION_ID.exec(meta.get("id") ?? "");
+  const id = (fromMeta && fromMeta[0] === meta.get("id") ? fromMeta[1] : undefined) ?? named?.[1];
+  if (!id) return undefined;
+  const lines = outsideFences(raw.map((line, i) => (i < end ? "" : line)).join("\n"));
+  const at = lines.findIndex((line) => /^ {0,3}#\s/.test(line));
+  const title = at >= 0 ? unlink(HEADING.exec(lines[at])![2]).trim() : "";
+  const stem = (named ? name.slice(named[0].length) : name).replace(/\.(?:md|markdown)$/i, "").replace(/^[-_ ]+/, "").replace(/-/g, " ");
+  const status = meta.get("status") || "active";
+  const replaced = REPLACED.test(status);
+  const by = replaced ? /\d{8}-\d{6}/.exec(status)?.[0] : undefined;
+  const decision: DecisionRecord = {
+    id,
+    status,
+    replaced,
+    ...(by ? { replacedBy: by } : {}),
+    ...(meta.get("date") ? { date: meta.get("date") } : {}),
+    ...(meta.get("topic") ? { topic: meta.get("topic") } : {}),
+  };
+  const context = firstParagraph(lines, at >= 0 ? at + 1 : end);
+  return {
+    key: decisionKey(id),
+    file,
+    path,
+    line: at >= 0 ? at + 1 : 1,
+    text: title || stem || id,
+    ...(context ? { context } : {}),
+    decision,
+  };
+}
+
+/**
+ * What docs/decisions/INDEX.md is made of: each decision's id, file, title, topic
+ * and status, from every file that has one, so the index is written again only
+ * when one of those changes. Empty when there are none.
+ */
+export function decisionsSignature(files: DocItem[][]): string {
+  const rows = files.flat().filter((i) => i.decision).map((i) => [i.key, i.file, i.text, i.decision!.topic ?? "", i.decision!.status]);
+  return rows.length ? JSON.stringify(rows.sort((a, b) => (a.join("\0") < b.join("\0") ? -1 : 1))) : "";
 }
 
 /** P for P13; empty for a heading's key. */
@@ -206,6 +293,12 @@ export class DocumentIndex {
     return prefix ? `${prefix}${Number(m![2])}` : undefined;
   }
 
+  /** adr:20261106-163402 for [[adr:20261106-163402]] or ADR 20261106-163402, whether or not it exists. */
+  decisionKey(text: string): string | undefined {
+    const m = /^adr(?::\s*|[ \u00a0])(\d{8}-\d{6})$/i.exec(text.trim());
+    return m ? decisionKey(m[1]) : undefined;
+  }
+
   /**
    * The key a heading reference names: DESIGN#outline, DESIGN.md#Outline and
    * docs/DESIGN.md#outline are docs/DESIGN.md#outline. A file that does not resolve
@@ -219,6 +312,7 @@ export class DocumentIndex {
 
   /** A missing item or heading: where it was looked for, for its card. */
   lookedIn(key: string): string[] {
+    if (isDecisionKey(key)) return [DECISIONS_DIR];
     const heading = key.indexOf("#");
     if (heading >= 0) return [key.slice(0, heading)];
     const prefix = prefixOf(key);

@@ -1,8 +1,11 @@
 // The window's document references: the items the project's Markdown files
 // define, read in the background and read again when a file changes. The panels
-// send them to their pages and hear when they change.
+// send them to their pages and hear when they change. When what the decision
+// files say changes, `dec index` writes their index again (P32).
 
+import { execFile } from "node:child_process";
 import * as vscode from "vscode";
+import { binary } from "./core/commands.ts";
 import { itemPrefixes } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import type { DocItem } from "./core/types.ts";
@@ -19,6 +22,8 @@ export class Documents {
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChange = this.emitter.event;
   private log: Log = () => {};
+  /** What the decision files said when `dec index` last ran for them. */
+  private indexed = "";
 
   init(log: Log): void {
     this.log = log;
@@ -33,12 +38,18 @@ export class Documents {
     return itemPrefixes(this.current);
   }
 
+  /** Whether the project has decision files in docs/decisions/. */
+  hasDecisions(): boolean {
+    return this.current.some((i) => i.decision);
+  }
+
   /** Points at a project folder; nothing changes when it is the same one. */
   open(cwd: string): void {
     if (this.store?.cwd === cwd) return;
     this.stopWatching?.();
     this.store = new DocumentStore(cwd);
     this.current = [];
+    this.indexed = "";
     this.stopWatching = watchMarkdown(cwd, () => this.refresh());
     this.refresh();
   }
@@ -55,6 +66,11 @@ export class Documents {
         if (store !== this.store) return;
         const first = !this.current.length;
         this.current = items;
+        if (store.decisions !== this.indexed) {
+          // Also when the last decision file goes, so the index says there are none.
+          if (store.decisions || this.indexed) this.writeIndex(store.cwd);
+          this.indexed = store.decisions;
+        }
         if (first) {
           const prefixes = itemPrefixes(items).map((p) => `${p.prefix} (${p.files.join(", ")})`);
           this.log(`read ${items.length} document items from ${store.cwd}${prefixes.length ? `; item prefixes ${prefixes.join(", ")}` : ""}`);
@@ -69,6 +85,15 @@ export class Documents {
           this.refresh();
         }
       });
+  }
+
+  /** Writes docs/decisions/INDEX.md; the tool leaves it alone when it is current. */
+  private writeIndex(cwd: string): void {
+    execFile(binary("dec"), ["-d", cwd, "index"], { cwd, timeout: 10_000 }, (err, stdout, stderr) => {
+      const said = `${stdout}${stderr}`.trim();
+      if (err) this.log(`dec index failed in ${cwd}: ${said || err.message}`);
+      else if (said.startsWith("wrote")) this.log(`dec index: ${said}`);
+    });
   }
 }
 

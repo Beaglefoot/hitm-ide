@@ -21,6 +21,7 @@ coloured with your editor's colour theme.
 | File or folder you attached | `@path`, `@dir/`, as `@` completion inserts them; linked only when it exists | Path | Opens the file, or shows the folder in the Explorer |
 | Numbered item (a document reference) | `P13` where a file defines P13, or `[[P13]]` | The item, done or to do, its file and heading | Opens the file at its line |
 | Heading (a document reference) | `[[DESIGN#outline]]` (anchor or heading text), `DESIGN.md#outline`, or a Markdown link to it | The heading and its section's first paragraph | Opens the file at the heading |
+| Lasting decision (a document reference) | `[[adr:20261106-163402]]`, shown as its title, or `ADR 20261106-163402` where that file exists | Id, status, topic, title, date, opening paragraph, and what replaced it | Opens the decision's file |
 
 Answering from a card runs `/dec N <answer>` for you, as if you had typed it.
 
@@ -32,6 +33,13 @@ Document references need no setting. Every heading of the project's Markdown fil
 one, and so is a numbered list item such as `- [ ] P13: …` once a file has three with
 that prefix (never D, T, M or S, which the panel uses). Claude is told the prefixes
 found when its session starts.
+
+Lasting decisions are files in `docs/decisions/`, one each, named by id (the UTC
+creation time, `20261106-163402`) and a slug; front matter (`id`, `status: active` or
+`replaced by <id>`, `date`, `topic`, `origin`) is optional, and the first heading is
+the title. When what those files say changes, the panel runs `dec index`, which writes
+`docs/decisions/INDEX.md` (`dec index --check` is for CI). Claude is told about them
+when the project has any.
 
 While a panel is open, `terms index` keeps the project's term index current: where
 each term's words appear in its Markdown, which `terms where "hover card"` lists. It
@@ -217,10 +225,11 @@ starts a fresh session with its own ledger.
   marked text in a reference once the diagram is drawn.
 - `src/core/snapshot.ts` reads and watches the term list and the ledger.
 - `src/core/documents.ts` reads a Markdown file into its document references
-  (headings, numbered items) and resolves what a reference names, in the extension and
-  the page. `src/core/documentStore.ts` finds the project's Markdown files, rereads the
+  (headings, numbered items, a decision file as one item) and resolves what a reference
+  names, in the extension and the page. `src/core/documentStore.ts` finds the project's Markdown files, rereads the
   ones that changed and watches the folder; `src/documents.ts` holds the items for the
-  window and tells the panels when they change.
+  window, tells the panels when they change, and runs `dec index` when the decision
+  files do.
 - `src/termIndex.ts` runs `terms index` when the panel opens a project and when its
   Markdown or term list changes; `src/core/termIndex.ts` runs the tool and reads back
   the glossary conflicts the index keeps. `src/glossaryConflicts.ts` shows them as

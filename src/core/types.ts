@@ -66,6 +66,22 @@ export interface DocItem {
   context?: string;
   /** Other places that define the same item key; this one came first. */
   also?: Array<{ file: string; path: string; line: number }>;
+  /** A lasting decision, a file in docs/decisions/ keyed adr:<id> (P32): what its front matter says. */
+  decision?: DecisionRecord;
+}
+
+/** A decision file's id and front matter; every field but the id may be missing from a hand-written file. */
+export interface DecisionRecord {
+  /** The creation time in UTC: 20261106-163402. */
+  id: string;
+  /** As written: active, replaced by 20261201-090000, or anything else; active when absent. */
+  status: string;
+  /** Its status says it was replaced (or superseded). */
+  replaced: boolean;
+  /** The id of the decision that replaced it, when the status names one. */
+  replacedBy?: string;
+  date?: string;
+  topic?: string;
 }
 
 /** What the panel knows about the project's terms and this session's decisions. */

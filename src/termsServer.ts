@@ -33,7 +33,7 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
-import { DocumentIndex } from "./core/documents.ts";
+import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import { FileResolver } from "./core/files.ts";
 import { type RefAt, refMarkdown } from "./core/hoverCard.ts";
@@ -763,7 +763,8 @@ async function resolve(uri: string, root: DocRoot, reader: Awaited<ReturnType<Do
     if (!item) return { found, at: { kind: "missing", key: ref.key, lookedIn: reader.index.lookedIn(ref.key) } };
     const needs = (item.needs ?? []).map((k) => ({ key: k, item: reader.index.get(k) }));
     const target: Location = { uri: pathToFileURL(item.path).href, range: { start: { line: item.line - 1, character: 0 }, end: { line: item.line - 1, character: 0 } } };
-    return { found, at: { kind: "document", item, needs }, target };
+    const replacedBy = item.decision?.replacedBy ? reader.index.get(decisionKey(item.decision.replacedBy)) : undefined;
+    return { found, at: { kind: "document", item, needs, ...(replacedBy ? { replacedBy } : {}) }, target };
   }
   if (ref.kind === "ticket") {
     // A key the settings do not list counts only once the panel has a record of it,

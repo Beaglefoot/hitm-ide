@@ -80,6 +80,7 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 | `@path`, `@"path with spaces"`, `@dir/` | A file or folder the message brings along, as Claude Code reads it; linked only when it exists, `@` and quotes kept. A folder link shows the folder in the Explorer |
 | `P13`, `[[P13]]` | Document reference: a numbered item a Markdown file defines, such as plan item 13 in PLAN.md |
 | `[[DESIGN#outline]]`, `DESIGN.md#outline`, `[text](DESIGN.md#outline)` | Document reference: a heading of a Markdown file |
+| `[[adr:20261106-163402]]`, `ADR 20261106-163402` | Document reference: a lasting decision, a file in `docs/decisions/` (see [Decisions](#decisions)) |
 | ```` ```mermaid ```` | Diagram |
 
 Claude learns the markup from `src/core/prompt.ts`, appended to the system prompt.
@@ -143,9 +144,9 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   the conversation again when a Markdown file changes.
 - Claude is told the item prefixes found, and the files that define them, in the
   markup prompt when its session starts; heading references are always in it.
-- Terms in `GLOSSARY.md` (see [Terms](#terms)) and decision files in
-  `docs/decisions/` (see [Decisions](#decisions)) become document references too: a
-  reader for whole files comes with the decision files.
+- Sections of `GLOSSARY.md` (see [Terms](#terms)) are heading references. A decision
+  file in `docs/decisions/` is read whole into one document reference (see
+  [Decisions](#decisions)).
 
 ## Conversation panel
 
@@ -762,7 +763,8 @@ The reasons and the options weighed.
   hand-written files count, and HITM never requires a field only it writes.
 - The id is the creation time in UTC with seconds (`20261106-214612`): anyone can
   write it without tools, and files sort in order. The slug is for people browsing
-  and is not part of the id. `dec` and CI flag a repeated id.
+  and is not part of the id. `dec index` reports a repeated id (`--check` fails on
+  it, for CI), and the kept decision's card names the other file.
 - When a decision is settled, Claude proposes keeping it for the project and the user
   confirms with one click (`dec promote N` in the CLI). `/dec sync` lists settled
   decisions not yet promoted. Teammates without the tools write the file by hand, and
@@ -772,6 +774,28 @@ The reasons and the options weighed.
   plugin; full text is read from the files on demand.
 - `dec promote` belongs in the `dec` tool, so it works from the CLI; HITM adds the
   button, hover cards and the sweep.
+- `INDEX.md` is written by `dec index`, in the `dec` tool, so it works from the CLI
+  and for teammates without HITM; the editor runs it when what the decision files say
+  changes (an id, file, title, topic or status), and the tool leaves a current index
+  alone. `dec index --check` writes nothing and fails when the index is out of date.
+  It reads the checkout it runs in, a worktree's own folder included.
+- `INDEX.md` stays short, since `CLAUDE.md` imports it: the active decisions grouped
+  by topic (those without one under Other), each one line with its id linked to the
+  file and its title, then the replaced ones in a short list naming what replaced
+  each.
+- A decision file is read whole into one document reference keyed by its id: the id
+  from the front matter, else from the start of the file name; the first top-level
+  heading as its title (else the slug); the paragraph under it; and the front
+  matter's status, date and topic. Its headings stay heading references. A file with
+  no id, `INDEX.md`, and files in subfolders are not decisions.
+- `[[adr:id]]` reads as the decision's title, as a heading reads as its text, and is
+  red when no file has the id. `ADR id` is linked as written, only where the file
+  exists and in capitals, as plain items are. In inline code it is a mention.
+- A decision's card shows its id, status (replaced in the colour of an item to do), topic,
+  title, date, opening paragraph, and the decision that replaced it, a click opening
+  that one. Completion offers decisions by title or id and inserts `[[adr:id]]`.
+- Claude is told about decision files in the markup prompt only when the project has
+  some.
 
 Later: hover cards for decisions in code and commits, and CodeLens above the code
 that cites one ("why is this line like that?" leads to a decision); decisions as

@@ -80,7 +80,7 @@ direct needs are listed; the list stays after the item is done.
 
 ## [Decisions](DESIGN.md#decisions)
 
-- [ ] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with a generated index; a document reference kind read by whole files (P69)
+- [x] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with an index `dec index` writes; a document reference kind read by whole files, `[[adr:id]]` and `ADR id` (P69) ([decisions](DESIGN.md#decisions))
 - [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted (needs: P32)
 - [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)

@@ -198,11 +198,13 @@ export function refCompletions(src: RefSource, query: string, limit = 50): Compl
     add("message", `M${e.n}`, e.text, `[[M${e.n}]]`, [`M${e.n}`], e.text, age <= RECENT_MESSAGES ? FIRST + 0.1 - age / 100 : LAST);
   });
   for (const s of src.sides) add("side", `S${s.id}`, s.quote, `[[S${s.id}]]`, [`S${s.id}`], s.quote, LAST);
-  // An item reads as its key (P13); a heading by its text, cited by file and anchor.
-  // The badge names the file, since the kind alone says little.
+  // An item reads as its key (P13); a heading by its text, cited by file and anchor;
+  // a decision by its title, cited by id. The badge names the file, since the kind
+  // alone says little.
   for (const d of src.documents ?? []) {
     const before = out.length;
-    if (d.key.includes("#")) add("document", d.text, d.context ?? "", `[[${d.key}]]`, [d.text], d.context ?? "", LAST);
+    if (d.decision) add("document", d.text, `ADR ${d.decision.id}`, `[[${d.key}]]`, [d.text, `ADR ${d.decision.id}`, d.decision.id], d.context ?? "", LAST);
+    else if (d.key.includes("#")) add("document", d.text, d.context ?? "", `[[${d.key}]]`, [d.text], d.context ?? "", LAST);
     else add("document", d.key, d.text, d.key, [d.key], d.text, LAST);
     if (out.length > before) out[out.length - 1].badge = d.file;
   }

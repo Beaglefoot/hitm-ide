@@ -8,7 +8,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { watch, type FSWatcher } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { promisify } from "node:util";
-import { mergeItems, parseMarkdown } from "./documents.ts";
+import { decisionsSignature, mergeItems, parseMarkdown } from "./documents.ts";
 import type { DocItem } from "./types.ts";
 
 const run = promisify(execFile);
@@ -71,11 +71,16 @@ export class DocumentStore {
     this.cwd = cwd;
   }
 
+  /** What the decision files said at the last read, for knowing when to write their index again. */
+  decisions = "";
+
   /** Every file's items, merged: an item key two files define keeps the first file's. */
   async read(): Promise<DocItem[]> {
     const files = await markdownFiles(this.cwd);
     const all = await Promise.all(files.map((file) => this.readFile(file)));
     for (const file of [...this.cache.keys()]) if (!files.includes(file)) this.cache.delete(file);
+    // Before merging, so a file repeating another's id still counts.
+    this.decisions = decisionsSignature(all);
     return mergeItems(all);
   }
 

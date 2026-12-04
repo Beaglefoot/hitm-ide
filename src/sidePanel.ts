@@ -92,6 +92,7 @@ export class SidePanel {
         canUseTool: this.canUseTool,
         appendPrompt: sidePrompt(side, main.mainSessionId),
         documentPrefixes: () => documents.prefixes(),
+        hasDecisions: () => documents.hasDecisions(),
         disallowedTools: NO_EDITS,
         hooks: {
           // Runs before permission checks, so it also covers commands your settings pre-approve.

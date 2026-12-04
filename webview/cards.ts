@@ -2,6 +2,7 @@
 // document references, shared by the conversation panel, the sidebar and the
 // outline. Tickets have their own, in ticketCard.ts.
 
+import { DECISIONS_DIR, decisionKey, isDecisionKey } from "../src/core/documents.ts";
 import { settleChoices } from "../src/core/lists.ts";
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "../src/core/nearMatch.ts";
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText } from "../src/core/termMatch.ts";
@@ -175,6 +176,7 @@ function needsList(item: DocItem, get: (key: string) => DocItem | undefined): st
  * items it needs.
  */
 export function documentCard(item: DocItem, get: (key: string) => DocItem | undefined = () => undefined): string {
+  if (item.decision) return decisionRecordCard(item, get);
   const heading = item.key.includes("#");
   const state = item.done === undefined ? "" : doneBadge(item.done);
   const where = heading ? "" : item.context ? `<p class="muted">Under ${docText(item.context)}</p>` : "";
@@ -189,8 +191,38 @@ export function documentCard(item: DocItem, get: (key: string) => DocItem | unde
   );
 }
 
+/**
+ * A lasting decision (P32): its id, status and topic, title, when it was decided,
+ * its opening paragraph, and the decision that replaced it, a click opening that one.
+ */
+function decisionRecordCard(item: DocItem, get: (key: string) => DocItem | undefined): string {
+  const d = item.decision!;
+  const status = d.replaced ? "replaced" : d.status;
+  const statusClass = d.replaced ? "open" : d.status.toLowerCase() === "active" ? "decided" : "";
+  const by = d.replacedBy ? get(decisionKey(d.replacedBy)) : undefined;
+  const replaced = !d.replaced
+    ? ""
+    : by
+      ? `<p>Replaced by <button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(by.path)}" data-line="${by.line}">ADR ${escapeHtml(d.replacedBy!)}</button> ${docText(by.text)}</p>`
+      : d.replacedBy
+        ? `<p>Replaced by ADR ${escapeHtml(d.replacedBy)} <span class="badge missing">not found</span></p>`
+        : `<p class="muted">${escapeHtml(d.status)}</p>`;
+  return (
+    `<div class="card-head"><span class="card-key">ADR ${escapeHtml(d.id)}</span>` +
+    `<span class="badge${statusClass ? ` ${statusClass}` : ""}">${escapeHtml(status)}</span>` +
+    `${d.topic ? `<span class="badge">${escapeHtml(d.topic)}</span>` : ""}</div>` +
+    `<div class="card-title">${docText(item.text)}</div>` +
+    (d.date ? `<p class="muted">Decided ${escapeHtml(d.date)}.</p>` : "") +
+    (item.context ? `<p>${docText(item.context)}</p>` : "") +
+    replaced +
+    (item.also?.length ? `<p class="muted">The same id is in ${item.also.map(fileLink).join(", ")}: one needs a new id.</p>` : "") +
+    `<p class="muted">Click to open ${escapeHtml(item.file)}.</p>`
+  );
+}
+
 /** A document reference to an item no file defines: where it was looked for. */
 export function missingDocumentCard(key: string, files: string[]): string {
+  if (isDecisionKey(key)) return `<p>No decision <strong>ADR ${escapeHtml(key.slice(4))}</strong> in ${escapeHtml(DECISIONS_DIR)}.</p>`;
   const hash = key.indexOf("#");
   const what = hash >= 0 ? `No heading <strong>#${escapeHtml(key.slice(hash + 1))}</strong>` : `No item <strong>${escapeHtml(key)}</strong>`;
   return `<p>${what} in ${files.length ? files.map(escapeHtml).join(" or ") : "the project's Markdown files"}.</p>`;

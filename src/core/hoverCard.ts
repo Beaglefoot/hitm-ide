@@ -12,6 +12,7 @@ import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from 
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText, type Spread } from "./termMatch.ts";
 import type { TermColors } from "./theme.ts";
 import { SHOWN_CHILDREN, statusClass } from "./tickets.ts";
+import { DECISIONS_DIR, isDecisionKey } from "./documents.ts";
 import type { DocItem, TermEntry, TicketCard } from "./types.ts";
 
 /** The commands a card's chips run, by what they do. */
@@ -262,7 +263,8 @@ export function hintHover(hit: Pick<NearHit, "entry" | "matched" | "word" | "kin
  * document reference, one no file defines, a ticket or issue, or a file.
  */
 export type RefAt =
-  | { kind: "document"; item: DocItem; needs: Array<{ key: string; item?: DocItem }> }
+  /** For a decision, REPLACEDBY is the one that replaced it, when its file exists. */
+  | { kind: "document"; item: DocItem; needs: Array<{ key: string; item?: DocItem }>; replacedBy?: DocItem }
   | { kind: "missing"; key: string; lookedIn: string[] }
   /** ROOT is the folder whose `.claude/tickets/` holds its record, for the card's buttons. */
   | { kind: "ticket"; key: string; label: string; root: string; url?: string; card?: TicketCard }
@@ -334,6 +336,20 @@ function needsLines(item: DocItem, needs: Array<{ key: string; item?: DocItem }>
  * none: the editor's own line for its link, which the server sends, opens it.
  */
 export function refHover(at: RefAt, c: StateColours, images?: CardImages, actions?: TicketActions): string {
+  if (at.kind === "document" && at.item.decision) {
+    const item = at.item;
+    const d = item.decision!;
+    const active = d.status.toLowerCase() === "active";
+    const pills = [pill(d.replaced ? "replaced" : d.status, d.replaced ? c.warn : active ? c.ok : undefined, images), d.topic ? pill(d.topic, undefined, images) : ""].filter(Boolean).join(" ");
+    return card([
+      head(text(`ADR ${d.id}`), pills, `**${docText(item.text)}**`),
+      d.date ? muted(`Decided ${text(d.date)}.`) : "",
+      item.context ? docText(item.context) : "",
+      replacedLine(d, at.replacedBy, c, images),
+      item.also?.length ? muted(`The same id is in ${item.also.map(fileLink).join(", ")}: one needs a new id.`) : "",
+      linkChip("Open", fileHref(item.path, item.line), false, images),
+    ]);
+  }
   if (at.kind === "document") {
     const item = at.item;
     const heading = item.key.includes("#");
@@ -347,6 +363,7 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages, action
     ]);
   }
   if (at.kind === "missing") {
+    if (isDecisionKey(at.key)) return `No decision **ADR ${text(at.key.slice(4))}** in ${text(DECISIONS_DIR)}.`;
     const hash = at.key.indexOf("#");
     const what = hash >= 0 ? `No heading **#${text(at.key.slice(hash + 1))}**` : `No item **${text(at.key)}**`;
     return `${what} in ${at.lookedIn.length ? at.lookedIn.map(text).join(" or ") : "the project's Markdown files"}.`;
@@ -406,8 +423,28 @@ function ticketButtons(at: Extract<RefAt, { kind: "ticket" }>, a: TicketActions,
   return out;
 }
 
+/** What replaced a decision: its id, a click opening it, and its title; or that no file has it. */
+function replacedLine(d: NonNullable<DocItem["decision"]>, by: DocItem | undefined, c: StateColours, images?: CardImages): string {
+  if (!d.replaced) return "";
+  if (!d.replacedBy) return muted(text(d.status));
+  if (!by) return `Replaced by ADR ${text(d.replacedBy)} ${pill("not found", c.error, images)}`;
+  return `Replaced by [ADR ${text(d.replacedBy)}](${fileHref(by.path, by.line)}) ${docText(by.text)}`;
+}
+
 /** A reference's card as plain Markdown, for an editor that draws the server's hover as it comes. */
 export function refMarkdown(at: RefAt): string {
+  if (at.kind === "document" && at.item.decision) {
+    const item = at.item;
+    const d = item.decision!;
+    return card([
+      `**ADR ${text(d.id)}** · ${text(d.replaced ? "replaced" : d.status)}${d.topic ? ` · ${text(d.topic)}` : ""}`,
+      `**${docText(item.text)}**`,
+      d.date ? `Decided ${text(d.date)}.` : "",
+      item.context ? docText(item.context) : "",
+      d.replaced ? (d.replacedBy ? `Replaced by ADR ${text(d.replacedBy)}${at.replacedBy ? ` ${docText(at.replacedBy.text)}` : " (not found)"}` : text(d.status)) : "",
+      fileLink(item),
+    ]);
+  }
   if (at.kind === "document") {
     const item = at.item;
     const heading = item.key.includes("#");

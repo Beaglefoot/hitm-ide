@@ -22,6 +22,8 @@ export interface SessionOptions {
   appendPrompt?: string;
   /** The item prefixes the project's Markdown files define, read when the session starts, for the markup prompt. */
   documentPrefixes?: () => Array<{ prefix: string; files: string[] }>;
+  /** Whether the project has decision files in docs/decisions/, for the markup prompt. */
+  hasDecisions?: () => boolean;
   /** Tools the model never sees, such as the editing tools in a side discussion. */
   disallowedTools?: string[];
   /** SDK hooks, such as one that rewrites commands before they run. */
@@ -256,7 +258,7 @@ export class ClaudeSession {
     const { query } = await loadSdk();
     const o = this.options;
     const inbox = new Inbox();
-    const markup = markupPrompt(o.documentPrefixes?.());
+    const markup = markupPrompt(o.documentPrefixes?.(), o.hasDecisions?.());
     const options: Options = {
       cwd: o.cwd,
       systemPrompt: {

@@ -33,10 +33,18 @@ link. Use these instead of restating what a card shows:
 - Write no raw HTML: the panel escapes it.
 `.trim();
 
-/** The markup prompt, with the numbered items the project's Markdown files define. */
-export function markupPrompt(prefixes: Array<{ prefix: string; files: string[] }> = []): string {
-  if (!prefixes.length) return MARKUP_PROMPT;
-  const kinds = prefixes.map((p) => `${p.prefix}13 for item ${p.prefix}13 in ${p.files.join(" or ")}`);
-  return `${MARKUP_PROMPT}
-- The project's Markdown files define numbered items you can cite by key, plainly or as [[${prefixes[0].prefix}13]]: ${kinds.join("; ")}. The panel links each to its line and shows the item, so cite it rather than restate it.`;
+/** What tells Claude about the project's lasting decisions, when it has any (P32). */
+export const DECISIONS_PROMPT = `- The project keeps lasting decisions in docs/decisions/, one file each, listed in docs/decisions/INDEX.md. Cite one as [[adr:20261106-163402]] or plainly as ADR 20261106-163402, by the id its file starts with; the panel shows its title, whether it still stands and what replaced it.`;
+
+/** The markup prompt, with the numbered items the project's Markdown files define, and its decision files if it has any. */
+export function markupPrompt(prefixes: Array<{ prefix: string; files: string[] }> = [], decisions = false): string {
+  const lines = [MARKUP_PROMPT];
+  if (prefixes.length) {
+    const kinds = prefixes.map((p) => `${p.prefix}13 for item ${p.prefix}13 in ${p.files.join(" or ")}`);
+    lines.push(
+      `- The project's Markdown files define numbered items you can cite by key, plainly or as [[${prefixes[0].prefix}13]]: ${kinds.join("; ")}. The panel links each to its line and shows the item, so cite it rather than restate it.`,
+    );
+  }
+  if (decisions) lines.push(DECISIONS_PROMPT);
+  return lines.join("\n");
 }

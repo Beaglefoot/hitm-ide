@@ -5,7 +5,8 @@
 // alike; hints at near matches (src/core/nearMatch.ts) in the user's messages
 // only. Inline code is a word mentioned as a word, left as code, as the terms
 // server leaves it. Document references (P13, [[P13]],
-// [[DESIGN#outline]], DESIGN.md#outline) resolve against the items the project's
+// [[DESIGN#outline]], DESIGN.md#outline, [[adr:20261106-163402]] and
+// ADR 20261106-163402 for a decision file) resolve against the items the project's
 // Markdown files define (src/core/documents.ts). Text written without the markup
 // instructions, as in a CLI session, is read for plain forms too (dec 3, D3, T6)
 // where they name an item that exists, and for terms by spelling.
@@ -64,6 +65,8 @@ const MENTION = String.raw`@(?:"[^"\n]{1,200}"|(?:~\/|\.{1,2}\/|\/)?${SEGMENT}(?
 const TICKET = String.raw`([A-Z][A-Z0-9]{1,9})-(\d{1,7})`;
 /** How the CLI writes a decision or a term without the markup instructions; the case is checked after. */
 const PLAIN = String.raw`\/?dec\s+\d{1,5}|[DT]\d{1,5}`;
+/** A lasting decision cited plainly: ADR 20261106-163402. The case is checked after. */
+const ADR = String.raw`ADR[ \u00a0]\d{8}-\d{6}`;
 const NOT_WORD_BEFORE = String.raw`(?<![\p{L}\p{N}_/.~-])`;
 const NOT_WORD_AFTER = String.raw`(?![\p{L}\p{N}_])`;
 /** Not after a word, nor an entity's & or another # or !: &#123; and ##12 are not issues. */
@@ -114,6 +117,8 @@ function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): Re
   if (side) return { kind: "side", key: `S${Number(side[1])}`, label: `S${Number(side[1])}` };
   const decision = /^(?:D|#)(\d+)$/i.exec(label);
   if (decision) return { kind: "decision", key: `D${Number(decision[1])}`, label: `D${Number(decision[1])}` };
+  const adr = /^adr:/i.test(label) ? docs.decisionKey(label) : undefined;
+  if (adr) return documentRef(adr, docs, label);
   const item = docs.itemKey(label);
   if (item) return documentRef(item, docs, item);
   const hash = label.indexOf("#");
@@ -124,11 +129,11 @@ function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): Re
   return { kind: "unknown", key: label, label };
 }
 
-/** A heading reads as its text, as a term reads as its name; anything missing as written. */
+/** A heading or a decision reads as its title, as a term reads as its name; anything missing as written. */
 function documentRef(key: string, docs: DocumentIndex, label: string): RefMeta {
   const item = docs.get(key);
   if (!item) return { kind: "document", key, label, missing: true };
-  return { kind: "document", key, label: key.includes("#") ? item.text : label };
+  return { kind: "document", key, label: key.includes("#") || item.decision ? item.text : label };
 }
 
 function isTicketPrefix(prefix: string, settings: MarkupSettings): boolean {
@@ -225,6 +230,7 @@ class Scanner {
       `(?<wiki>${WIKI})`,
       ...(issues ? [issues] : []),
       ...(plain ? [`${NOT_WORD_BEFORE}(?<plain>${PLAIN})${NOT_WORD_AFTER}`] : []),
+      `${NOT_WORD_BEFORE}(?<adr>${ADR})${NOT_WORD_AFTER}`,
       ...(items ? [`${NOT_WORD_BEFORE}(?<item>${items})${NOT_WORD_AFTER}`] : []),
       `${NOT_WORD_BEFORE}(?<anchor>${ANCHOR})${NOT_WORD_AFTER}`,
       `${NOT_WORD_BEFORE}(?<mention>${MENTION})(?![\p{L}\p{N}_]|:\d)`,
@@ -346,6 +352,16 @@ class Scanner {
   }
 
   /**
+   * A decision cited plainly (ADR 20261106-163402): only when its file exists and
+   * ADR is in capitals, as an item written plainly is.
+   */
+  private adrRef(raw: string): RefMeta | undefined {
+    if (!raw.startsWith("ADR")) return undefined;
+    const key = this.docs.decisionKey(raw);
+    return key && this.docs.get(key) ? { kind: "document", key, label: raw } : undefined;
+  }
+
+  /**
    * A path with an anchor (DESIGN.md#outline): a heading, when the path is one of the
    * project's Markdown files (red if it has no such heading); else a link to the
    * file, the anchor kept in the text.
@@ -401,6 +417,7 @@ class Scanner {
     if (g.wiki) return resolveWiki(g.wiki.slice(2, -2), this.snapshot, this.docs);
     if (g.issueUrl || g.issue || g.bare) return this.issueRef(g.issueUrl ?? g.issue ?? g.bare);
     if (g.plain) return this.plainRef(g.plain);
+    if (g.adr) return this.adrRef(g.adr);
     if (g.item) return this.itemRef(g.item);
     if (g.anchor) return this.anchorRef(g.anchor);
     // The `@` and quotes stay in the text; the file is looked up without them.
