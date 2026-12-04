@@ -36,6 +36,8 @@ import { termIndex } from "./termIndex.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
 export const VIEW_TYPE = "hitm.conversation";
+/** How long after a command its panel asks for the focus again: once the command palette has closed. */
+const FOCUS_AFTER_COMMAND_MS = 150;
 const MAX_ENTRIES = 400;
 /** Turns labelled in one call to the summary model. */
 const LABEL_BATCH = 20;
@@ -138,14 +140,36 @@ export class ConversationPanel implements Listed {
   /** Labelling turns for the outline; asked again while it runs, it goes round once more. */
   private labelling = false;
   private labelAgain = false;
+  /** Opened or started anew by a command: the composer takes the focus once the page has its conversation. */
+  private focusOnInit = false;
 
   static show(context: vscode.ExtensionContext): ConversationPanel {
     if (ConversationPanel.current) {
       ConversationPanel.current.panel.reveal();
+      ConversationPanel.current.focusSoon();
       return ConversationPanel.current;
     }
     const panel = vscode.window.createWebviewPanel(VIEW_TYPE, "Conversation", vscode.ViewColumn.Beside, webviewOptions(context.extensionUri));
-    return (ConversationPanel.current = new ConversationPanel(panel, context));
+    const created = (ConversationPanel.current = new ConversationPanel(panel, context));
+    created.focusOnInit = true;
+    created.focusSoon();
+    return created;
+  }
+
+  /**
+   * Gives the panel the keyboard focus again a moment after a command opened or
+   * reset it, and the composer with it. Run from the command palette (or a picker),
+   * the command reveals the panel while the palette is still open; closing, the
+   * palette hands the focus back to the file or the Output panel that had it, and
+   * VS Code then drops the webview's focus, since something else holds it. Asked
+   * again once the palette is gone, it sticks.
+   */
+  private focusSoon(): void {
+    setTimeout(() => {
+      if (this.disposed) return;
+      this.panel.reveal(this.panel.viewColumn, false);
+      this.post({ type: "focusComposer" });
+    }, FOCUS_AFTER_COMMAND_MS);
   }
 
   /** Brings back a panel VS Code kept open across a restart. */
@@ -337,10 +361,12 @@ export class ConversationPanel implements Listed {
     this.activity = [];
     this.usage = undefined;
     this.post({ type: "clear" });
+    this.focusOnInit = true;
     this.sendInit();
     await this.watch();
     ConversationPanel.changed.fire();
     this.panel.reveal();
+    this.focusSoon();
     void this.labelTurns();
   }
 
@@ -527,6 +553,10 @@ export class ConversationPanel implements Listed {
       costs: this.costs(),
       documents: documents.items,
     });
+    if (this.focusOnInit) {
+      this.focusOnInit = false;
+      this.post({ type: "focusComposer" });
+    }
     this.postTickets();
     this.postTheme();
     void commandsFor(this.cwd).then((commands) => this.post({ type: "commands", commands }));

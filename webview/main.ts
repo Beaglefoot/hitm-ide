@@ -1305,10 +1305,36 @@ let lastPointerDown = 0;
 document.addEventListener("pointerdown", () => (lastPointerDown = Date.now()), true);
 const CLICK_ACTIVATES_MS = 500;
 
+/**
+ * How long a request for the focus keeps trying. A panel just created gets the
+ * focus from VS Code a moment after it asks.
+ */
+const FOCUS_WAIT_MS = 2000;
+let focusWanted = 0;
+window.addEventListener("focus", () => {
+  if (Date.now() > focusWanted) return;
+  focusWanted = 0;
+  focusComposer();
+});
+
+/**
+ * The extension asks for the focus: the panel came to the front, or a conversation
+ * started in it. The page takes it at once, since VS Code may not pass it on: its
+ * webview host skips that when it still holds the page as its last focus, as after
+ * the user went to another file or the Output panel and came back. If the page has
+ * no focus to take yet, as when just created, it takes it when it arrives.
+ */
+function takeFocus(): void {
+  focusComposer();
+  if (!document.hasFocus()) focusWanted = Date.now() + FOCUS_WAIT_MS;
+}
+
 /** Puts the cursor in the composer, at the end of what is there, when it is shown and nothing else asked for the focus. */
 function focusComposer(): void {
   if (composer.hidden || Date.now() - lastPointerDown < CLICK_ACTIVATES_MS) return;
-  if (document.activeElement === input) return;
+  // The page's last focus is not focus: when the page has none, the composer may still be its active element.
+  if (document.hasFocus() && document.activeElement === input) return;
+  window.focus();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 }
@@ -1317,7 +1343,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
   const m = event.data;
   switch (m.type) {
     case "focusComposer":
-      focusComposer();
+      takeFocus();
       break;
     case "init":
       setView(m.view);

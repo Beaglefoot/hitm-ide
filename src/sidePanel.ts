@@ -49,9 +49,12 @@ export class SidePanel {
   /** Commands run in the panel since Claude last heard from the user. */
   private notes: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
+  /** A side discussion just opened, not one brought back after a restart: the composer takes the focus once the page has it. */
+  private focusOnInit: boolean;
 
   constructor(main: ConversationPanel, side: Side, revived?: vscode.WebviewPanel) {
     this.main = main;
+    this.focusOnInit = !revived;
     this.side = side;
     const uri = main.context.extensionUri;
     this.panel = revived ?? vscode.window.createWebviewPanel(SIDE_VIEW_TYPE, title(side), vscode.ViewColumn.Beside, webviewOptions(uri));
@@ -176,6 +179,10 @@ export class SidePanel {
       costs: this.costs(),
       documents: documents.items,
     });
+    if (this.focusOnInit) {
+      this.focusOnInit = false;
+      this.post({ type: "focusComposer" });
+    }
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
     void this.postTheme();
     void commandsFor(this.main.cwd).then((commands) => this.post({ type: "commands", commands }));
