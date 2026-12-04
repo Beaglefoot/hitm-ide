@@ -236,8 +236,14 @@ starts a fresh session with its own ledger.
   and writes the card; `src/core/nearMatch.ts` finds near matches in what is left,
   by stem (`@orama/stemmers`) and by edit distance. An inflection of a term or an
   open word gets the word's card; `terms` counts inflections with the same
-  stemmers, rewritten in Python, and both test them against `test/stems.json`. `src/termsClient.ts` starts the
-  server for Markdown files.
+  stemmers, rewritten in Python, and both test them against `test/stems.json`. The
+  server also gives hover cards and go to definition for the other references a
+  Markdown file cites (document references, tickets and issues, file paths): it
+  reads the folder's document items with `src/core/documentStore.ts`, finds the
+  references with `DocumentReferences` in `src/core/markup.ts`, as the panel does,
+  and reads ticket records from `.claude/tickets/`. `src/termsClient.ts` starts the
+  server for Markdown files and draws every card as the panel's
+  (`src/core/hoverCard.ts`).
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

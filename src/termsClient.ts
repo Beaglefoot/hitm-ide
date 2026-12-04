@@ -1,5 +1,7 @@
 // Starts the terms language server (src/termsServer.ts) for Markdown files:
-// hover cards, go to definition and find references for the term list's words.
+// hover cards, go to definition and find references for the term list's words;
+// hover cards and go to definition for document references, tickets and file
+// paths (P68), drawn as the panel draws their cards.
 //
 // Near matches are drawn here as the conversation panel draws them: a dotted
 // underline across the whole match. VS Code draws a Hint diagnostic only as three
@@ -22,7 +24,10 @@ import {
   HOVER_COMMANDS,
   hintHover,
   pillSvg,
+  type RefAt,
+  refHover,
   retiredHover,
+  type StateColours,
   termHover,
   type CardImage,
   type CardImages,
@@ -115,6 +120,17 @@ function cardImages(context: vscode.ExtensionContext): CardImages {
   };
 }
 
+/** The panel's colours for states (webview/style.css), from the theme where it names them. */
+async function stateColours(): Promise<StateColours> {
+  const own = (await editorThemes.current())?.colors ?? {};
+  return {
+    ok: own["testing.iconPassed"] ?? "#73c991",
+    warn: own["editorWarning.foreground"] ?? "#cca700",
+    error: own.errorForeground ?? "#f48771",
+    link: own["textLink.foreground"] ?? "#3794ff",
+  };
+}
+
 function placeOf(document: vscode.TextDocument, line: number): HoverPlace {
   return { folder: dirname(document.uri.fsPath), uri: document.uri.toString(), line: line + 1 };
 }
@@ -198,18 +214,24 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
 
   const client = new LanguageClient("hitm.terms", "HITM terms", server, {
     documentSelector: [{ scheme: "file", language: "markdown" }],
+    // hitm.ticketUrl and hitm.ticketPrefixes: the server asks for them, and hears when they change.
+    synchronize: { configurationSection: "hitm" },
     middleware: {
       handleDiagnostics(uri, diagnostics, next) {
         near.set(uri.toString(), diagnostics.filter(isNearMatch));
         next(uri, diagnostics.filter((d) => !isNearMatch(d)));
         for (const editor of vscode.window.visibleTextEditors) if (editor.document.uri.toString() === uri.toString()) draw(editor);
       },
-      // A word's hover is its card as the panel draws it; the server's Markdown when it has none.
+      // A word's or a reference's hover is its card as the panel draws it; the server's Markdown when it has none.
       async provideHover(document, position, token, next) {
         const plain = await next(document, position, token);
         if (!plain || !running) return plain;
-        const card = await running.sendRequest<CardAt | null>("hitm/cardAt", { uri: document.uri.toString(), line: position.line, character: position.character });
-        if (!card) return plain;
+        const where = { uri: document.uri.toString(), line: position.line, character: position.character };
+        const card = await running.sendRequest<CardAt | null>("hitm/cardAt", where);
+        if (!card) {
+          const { at } = await running.sendRequest<{ at: RefAt | null }>("hitm/refAt", where);
+          return at ? new vscode.Hover(cardMarkdown(refHover(at, await stateColours(), images)), plain.range) : plain;
+        }
         const at = placeOf(document, position.line);
         const colours = editorThemes.termColors();
         const value = isRetired(card.entry, card.word)

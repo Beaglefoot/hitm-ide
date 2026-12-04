@@ -46,7 +46,7 @@ export function splitNeeds(text: string): { text: string; needs?: string[] } {
 }
 
 /** The document's lines with those inside code fences blanked, so a `#` there is not a heading. */
-function outsideFences(text: string): string[] {
+export function outsideFences(text: string): string[] {
   let fence = "";
   return text.split(/\r?\n/).map((line) => {
     const open = FENCE.exec(line);

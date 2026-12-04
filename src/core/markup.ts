@@ -15,12 +15,12 @@
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
 import { bindDiagram } from "./diagram.ts";
-import { DocumentIndex } from "./documents.ts";
+import { DocumentIndex, outsideFences } from "./documents.ts";
 import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
 import { findNear, inflectedUses, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
 import { isRetired, rules as termRules, type Rule, scanLine, type TermHit } from "./termMatch.ts";
 import { ticketLink } from "./tickets.ts";
-import type { MarkupSettings, Snapshot, TermEntry } from "./types.ts";
+import type { DocItem, MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
 // "file" is a name that may be a file (scratch.txt, src/x.ts). The webview asks the
 // extension which exist and turns only those into "path" links.
@@ -650,4 +650,57 @@ export function createMarkup(settings: MarkupSettings, highlight?: Highlight): M
         .join("");
     },
   };
+}
+
+/** A reference in a document's text: its line and columns (from 0, UTF-16 units, as LSP counts them). */
+export interface FoundRef {
+  line: number;
+  start: number;
+  end: number;
+  ref: RefMeta;
+}
+
+/** The kinds a document a person wrote can cite (P68): the session's own (D3, M7, S2) mean nothing in a file. */
+const IN_DOCUMENTS = new Set<RefKind>(["document", "ticket", "path", "file"]);
+const CODE_SPAN = /`[^`\n]*`/g;
+
+/**
+ * The references in a Markdown file, read as the panel reads a reply: document
+ * references, tickets and issues, file paths. Fenced code is code. Inline code is
+ * a mention, left alone unless it is wholly a path or a heading
+ * (`src/x.ts:12`, `DESIGN.md#outline`), as the panel links those. A bare #12 is
+ * left out: only the host could say it is an issue. Whether a ticket or a file
+ * exists is for the caller to check.
+ */
+export class DocumentReferences {
+  private readonly scanner: Scanner;
+
+  constructor(items: DocItem[], settings: MarkupSettings) {
+    const snapshot: Snapshot = { sessionId: "", project: "", terms: [], decisions: [], documents: items };
+    this.scanner = new Scanner(snapshot, settings, false, false, false);
+  }
+
+  find(text: string): FoundRef[] {
+    const out: FoundRef[] = [];
+    outsideFences(text).forEach((line, i) => {
+      const codes: FoundRef[] = [];
+      const prose = line.replace(CODE_SPAN, (span, at: number) => {
+        const content = span.slice(1, -1);
+        const ref = WHOLE_ANCHOR.test(content) ? this.scanner.anchorRef(content) : codeRef(content);
+        if (ref) codes.push({ line: i, start: at + 1, end: at + span.length - 1, ref });
+        return " ".repeat(span.length);
+      });
+      let col = 0;
+      for (const part of this.scanner.scanAsTyped(prose)) {
+        if (typeof part === "string") {
+          col += part.length;
+          continue;
+        }
+        if (IN_DOCUMENTS.has(part.ref.kind) && !part.ref.bare) out.push({ line: i, start: col, end: col + part.raw.length, ref: part.ref });
+        col += part.raw.length;
+      }
+      out.push(...codes);
+    });
+    return out.sort((a, b) => a.line - b.line || a.start - b.start);
+  }
 }

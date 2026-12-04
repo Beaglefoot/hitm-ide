@@ -83,7 +83,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P33: `dec promote N`; a Keep for the project button; `/dec sync` lists the ones not promoted (needs: P32)
 - [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
-- [ ] P36: Hover cards on decisions in code and commits; CodeLens above the code that cites one (needs: P26, P32)
+- [ ] P36: Hover cards on decisions in code, commits and Markdown files; CodeLens above the code that cites one (needs: P26, P32)
 - [ ] P37: Decisions as comment threads on lines (needs: P32)
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
@@ -99,7 +99,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P43: Archive origin transcripts so cleanup does not break their links (needs: P41)
 - [x] P44: Shared "not this idea here" marks in the term list: `terms rm N @ path:line` marks one place, known by the words around it; check, the index, `terms where` and the terms server leave it out ([index](DESIGN.md#index-and-navigation))
 - [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message (needs: P39)
-- [ ] P68: Hover cards in Markdown files on terms, decisions, tickets, file paths and document references, from the same language server (needs: P26)
+- [x] P68: Hover cards in Markdown files on tickets, file paths and document references, from the terms server, drawn as the panel's cards; F12 and Ctrl+click open document references and file paths. Decisions come with P36 ([index](DESIGN.md#index-and-navigation))
 
 ## [Tickets](DESIGN.md#tickets)
 

@@ -887,12 +887,28 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   the definition opens in the editor, and the references show in VS Code's peek at
   the definition, the definition among them. They cover the project's files for
   now; places in conversations come with the transcript index (P39, P40).
-
-**Open**
-- Hover cards in Markdown files: which forms count as a reference in a document a
-  person wrote. The `[[…]]` forms Claude writes, and also a bare `D3`, a ticket key
-  or a file path? Editor hovers cannot hold the panel's buttons or answer box, so an
-  open decision's card there links to answering it.
+- A Markdown file gets hover cards for the forms the panel reads in a reply:
+  document references (`[[P13]]`, a plain `P13` where a file defines it,
+  `DESIGN.md#outline`, a link to a heading), ticket keys, `owner/repo#12` and issue
+  links, and file paths that exist, beside the file first, as a Markdown link reads
+  them, else in the project. Fenced code is code; inline code counts only when it is
+  wholly a path or a heading, as in the panel. The terms server finds them, with the
+  panel's rules, so another editor gets them too; VS Code's client draws each card
+  as the panel's.
+- Left out of documents: a bare `#12`, which only the host could confirm, and the
+  session's own references (`D3`, `M7`, `S2`), which mean nothing in a file.
+  Decisions in files come with the lasting record (P36).
+- A ticket key counts in a document when `hitm.ticketPrefixes` lists its prefix or
+  the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
+  the record's; one with none shows the key and the tracker's link. The editor does
+  not fetch: a fetch reads through Claude's tools, so it stays in the panel.
+- F12 and Ctrl+click open a document reference at its line and a file at its line.
+  A card has an Open button where the panel says "Click to open", since a click in
+  the editor places the cursor. A missing reference's card says where it was looked
+  for; it is not a diagnostic.
+- References resolve against the document's workspace folder, else its term list's
+  project, else its git repository. A file in none of them has no reference cards,
+  since reading the folder it sits in could mean the whole home folder.
 
 ## Tickets
 

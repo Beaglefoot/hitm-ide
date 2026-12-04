@@ -1,6 +1,8 @@
 // The terms language server (P26): hover cards, go to definition and find
 // references for the term list's words in Markdown prose, diagnostics on
-// retired words with quick fixes (P27), and hints on near matches (P80). Kept free of VS Code,
+// retired words with quick fixes (P27), and hints on near matches (P80). Also
+// hover cards and go to definition for the other references a Markdown file
+// cites (P68): document references, tickets and issues, file paths. Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -10,7 +12,8 @@
 // (src/core/termMatch.ts); the index says which files to read for references.
 
 import { execFile } from "node:child_process";
-import { existsSync, readFile, unwatchFile, watchFile } from "node:fs";
+import { existsSync, readFile, statSync, unwatchFile, watchFile } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -29,6 +32,14 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
+import { DocumentIndex } from "./core/documents.ts";
+import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
+import { FileResolver } from "./core/files.ts";
+import { type RefAt, refMarkdown } from "./core/hoverCard.ts";
+import { readIssueContext } from "./core/issueFetch.ts";
+import { type IssueContext, isIssueKey, shortKey } from "./core/issues.ts";
+import { DocumentReferences, type FoundRef } from "./core/markup.ts";
+import { parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.ts";
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
@@ -54,7 +65,7 @@ import {
   type Scan,
   type TermHit,
 } from "./core/termMatch.ts";
-import type { TermEntry } from "./core/types.ts";
+import type { DocItem, MarkupSettings, TermEntry } from "./core/types.ts";
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
@@ -127,8 +138,7 @@ class Project {
   }
 
   contains(path: string): boolean {
-    const rel = relative(this.root, path);
-    return !!rel && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
+    return inside(this.root, path);
   }
 
   /** A document's path in the project with `/` separators, as "not this idea here" marks name it; undefined outside. */
@@ -320,8 +330,13 @@ async function definition(project: Project, entry: TermEntry): Promise<Location 
 /** Whether the editor can be asked to colour its documents again; VS Code can. */
 let canRefreshTokens = false;
 
-connection.onInitialize(({ capabilities }) => {
+connection.onInitialize(({ capabilities, workspaceFolders }) => {
   canRefreshTokens = !!capabilities.workspace?.semanticTokens?.refreshSupport;
+  canConfigure = !!capabilities.workspace?.configuration;
+  folders = (workspaceFolders ?? [])
+    .filter((f) => f.uri.startsWith("file:"))
+    .map((f) => fileURLToPath(f.uri))
+    .sort((a, b) => b.length - a.length);
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -345,7 +360,10 @@ connection.languages.semanticTokens.on(async ({ textDocument }) => {
 
 connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => {
   const found = await hitUnder(textDocument.uri, position.line, position.character);
-  if (!found) return null;
+  if (!found) {
+    const ref = await refUnder(textDocument.uri, position.line, position.character);
+    return ref ? { contents: { kind: MarkupKind.Markdown, value: refMarkdown(ref.at) }, range: range(ref.found) } : null;
+  }
   const { project, hit } = found;
   const files = indexedFiles(project.index, hit.entry.words);
   const places = [...files.values()].reduce((a, b) => a + b, 0);
@@ -357,7 +375,8 @@ connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => 
 
 connection.onDefinition(async ({ textDocument, position }) => {
   const found = await entryUnder(textDocument.uri, position.line, position.character);
-  return found ? ((await definition(found.project, found.entry)) ?? null) : null;
+  if (found) return (await definition(found.project, found.entry)) ?? null;
+  return (await refUnder(textDocument.uri, position.line, position.character))?.target ?? null;
 });
 
 connection.onReferences(async ({ textDocument, position, context }) => {
@@ -558,15 +577,201 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
   }
 });
 
+// ---- References a Markdown file cites (P68) ----
+
+/** The editor's workspace folders, deepest first: a document's references resolve against the one it is in. */
+let folders: string[] = [];
+/** Whether the editor answers workspace/configuration, for hitm.ticketUrl and hitm.ticketPrefixes. */
+let canConfigure = false;
+
+type TicketSettings = Pick<MarkupSettings, "ticketUrl" | "ticketPrefixes">;
+let ticketSettings: Promise<TicketSettings> | undefined;
+/** Bumped when the settings change, so references found with the old ones are found again. */
+let settingsVersion = 0;
+
+/** hitm.ticketUrl and hitm.ticketPrefixes, as the editor has them; none from an editor that has no settings. */
+function readSettings(): Promise<TicketSettings> {
+  const none: TicketSettings = { ticketUrl: "", ticketPrefixes: [] };
+  if (!canConfigure) return Promise.resolve(none);
+  return (ticketSettings ??= connection.workspace.getConfiguration("hitm").then(
+    (c: { ticketUrl?: unknown; ticketPrefixes?: unknown } | null) => ({
+      ticketUrl: typeof c?.ticketUrl === "string" ? c.ticketUrl : "",
+      ticketPrefixes: Array.isArray(c?.ticketPrefixes) ? c.ticketPrefixes.filter((p): p is string => typeof p === "string") : [],
+    }),
+    () => none,
+  ));
+}
+
+connection.onDidChangeConfiguration(() => {
+  ticketSettings = undefined;
+  settingsVersion++;
+});
+
+/**
+ * One folder's document items, read from its Markdown files as the panel reads
+ * them (src/core/documentStore.ts) and again when one changes; its ticket records
+ * in `.claude/tickets/`; and its files.
+ */
+class DocRoot {
+  readonly dir: string;
+  readonly files: FileResolver;
+  /** Bumped when a Markdown file changes. */
+  version = 0;
+  private readonly store: DocumentStore;
+  private readonly stop: () => void;
+  private items?: Promise<DocItem[]>;
+  private context?: IssueContext;
+  private finder?: { key: string; refs: DocumentReferences; index: DocumentIndex; settings: TicketSettings };
+
+  constructor(dir: string) {
+    this.dir = dir;
+    this.files = new FileResolver(dir);
+    this.store = new DocumentStore(dir);
+    this.stop = watchMarkdown(dir, () => {
+      this.items = undefined;
+      this.version++;
+    });
+  }
+
+  /** The GitHub or GitLab repository origin points at, asked of git and glab once. */
+  get issues(): IssueContext {
+    return (this.context ??= readIssueContext(this.dir));
+  }
+
+  /** What finds references in a document, with the items they resolve against and the ticket settings. */
+  async reader(): Promise<{ key: string; refs: DocumentReferences; index: DocumentIndex; settings: TicketSettings }> {
+    const version = this.version;
+    const settings = await readSettings();
+    const key = `${version}:${settingsVersion}`;
+    if (this.finder?.key === key) return this.finder;
+    const items = await (this.items ??= this.store.read().catch((e: unknown) => {
+      log(`reading Markdown files in ${this.dir} failed: ${String(e)}`);
+      return [];
+    }));
+    const refs = new DocumentReferences(items, { ...settings, issues: this.issues });
+    this.finder = { key, refs, index: new DocumentIndex(items), settings };
+    return this.finder;
+  }
+
+  /** The record of a ticket the conversation panel fetched, if there is one. */
+  async record(key: string) {
+    const text = await readText(join(this.dir, ".claude", "tickets", recordFile(key)));
+    return text === undefined ? undefined : parseRecord(text);
+  }
+
+  dispose(): void {
+    this.stop();
+  }
+}
+
+const docRoots = new Map<string, DocRoot>();
+
+/** The git repository a folder is in, asked once per folder. */
+const repos = new Map<string, Promise<string | undefined>>();
+function repoOf(folder: string): Promise<string | undefined> {
+  let found = repos.get(folder);
+  if (!found) {
+    found = new Promise((resolve) =>
+      execFile("git", ["rev-parse", "--show-toplevel"], { cwd: folder, timeout: 5000 }, (err, out) => resolve(err ? undefined : out.trim() || undefined)),
+    );
+    repos.set(folder, found);
+  }
+  return found;
+}
+
+/**
+ * The folder a document's references resolve against: its workspace folder, else
+ * its term list's project, else its git repository. A file in none of them has no
+ * references: reading the folder it sits in, the home folder say, could take long.
+ */
+async function rootFor(uri: string): Promise<DocRoot | undefined> {
+  if (!uri.startsWith("file:")) return undefined;
+  const path = fileURLToPath(uri);
+  const dir = folders.find((f) => path.startsWith(f + sep)) ?? (await projectFor(uri))?.root ?? (await repoOf(dirname(path)));
+  if (!dir) return undefined;
+  let root = docRoots.get(dir);
+  if (!root) docRoots.set(dir, (root = new DocRoot(dir)));
+  return root;
+}
+
+/** Each open document's references, kept while neither its text nor what they resolve against changes. */
+const refCache = new Map<string, { key: string; refs: FoundRef[] }>();
+
+const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
+
+/** Whether PATH is inside DIR. */
+function inside(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
+  return !!rel && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
+}
+
+/**
+ * The reference under a position in a document, and what its card shows: a
+ * document reference (missing ones too), a ticket the settings name or the panel
+ * has a record of, an issue, or a file that exists. TARGET is where F12 goes,
+ * for a document reference and a file.
+ */
+async function refUnder(uri: string, line: number, character: number): Promise<{ found: FoundRef; at: RefAt; target?: Location } | undefined> {
+  const doc = documents.get(uri);
+  const root = doc && (await rootFor(uri));
+  if (!doc || !root) return undefined;
+  const reader = await root.reader();
+  const key = `${reader.key}:${doc.version}`;
+  let cached = refCache.get(uri);
+  if (cached?.key !== key) refCache.set(uri, (cached = { key, refs: reader.refs.find(doc.getText()) }));
+  const found = cached.refs.find((r) => r.line === line && r.start <= character && character < r.end);
+  if (!found) return undefined;
+  const ref = found.ref;
+  if (ref.kind === "document") {
+    const item = ref.missing ? undefined : reader.index.get(ref.key);
+    if (!item) return { found, at: { kind: "missing", key: ref.key, lookedIn: reader.index.lookedIn(ref.key) } };
+    const needs = (item.needs ?? []).map((k) => ({ key: k, item: reader.index.get(k) }));
+    const target: Location = { uri: pathToFileURL(item.path).href, range: { start: { line: item.line - 1, character: 0 }, end: { line: item.line - 1, character: 0 } } };
+    return { found, at: { kind: "document", item, needs }, target };
+  }
+  if (ref.kind === "ticket") {
+    // A key the settings do not list counts only once the panel has a record of it,
+    // so a COVID-19 in prose is not taken for a ticket.
+    const record = await root.record(ref.key);
+    if (!record && !isIssueKey(ref.key) && !reader.settings.ticketPrefixes.includes(ref.key.split("-")[0])) return undefined;
+    const label = shortKey(ref.key, root.issues);
+    const card = record && { ...ticketCard(record, false), label };
+    return { found, at: { kind: "ticket", key: ref.key, label, url: ticketLink(ref.key, reader.settings.ticketUrl, record?.url), ...(card ? { card } : {}) } };
+  }
+  // A path: beside the document first, as a Markdown link reads it; else as the panel resolves it in the project.
+  const docPath = fileURLToPath(uri);
+  const near = !isAbsolute(ref.key) && !ref.key.startsWith("~/") ? join(dirname(docPath), ref.key) : undefined;
+  let full = near && isFile(near) ? near : undefined;
+  if (!full) {
+    const name = await root.files.resolve(ref.key);
+    if (!name || name.endsWith("/")) return undefined;
+    full = isAbsolute(name) ? name : name.startsWith("~/") ? join(homedir(), name.slice(2)) : join(root.dir, name);
+  }
+  const at = Math.max(0, (ref.line ?? 1) - 1);
+  return {
+    found,
+    at: { kind: "file", path: full, label: inside(root.dir, full) ? relative(root.dir, full).split(sep).join("/") : full, ...(ref.line ? { line: ref.line } : {}) },
+    target: { uri: pathToFileURL(full).href, range: { start: { line: at, character: 0 }, end: { line: at, character: 0 } } },
+  };
+}
+
+/** What VS Code's client draws a reference's card from (P68), as the panel draws it. */
+connection.onRequest("hitm/refAt", async ({ uri, line, character }: { uri: string; line: number; character: number }): Promise<{ at: RefAt | null }> => {
+  const ref = await refUnder(uri, line, character);
+  return { at: ref?.at ?? null };
+});
+
 documents.onDidChangeContent(({ document }) => void publish(document));
 
 documents.onDidClose(({ document }) => {
   cache.delete(document.uri);
+  refCache.delete(document.uri);
   void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
 });
 
 connection.onShutdown(async () => {
   for (const project of projects.values()) (await project)?.dispose();
+  for (const root of docRoots.values()) root.dispose();
 });
 
 documents.listen(connection);

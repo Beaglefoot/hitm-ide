@@ -11,7 +11,8 @@
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "./nearMatch.ts";
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText, type Spread } from "./termMatch.ts";
 import type { TermColors } from "./theme.ts";
-import type { TermEntry } from "./types.ts";
+import { statusClass } from "./tickets.ts";
+import type { DocItem, TermEntry, TicketCard } from "./types.ts";
 
 /** The commands a card's chips run, by what they do. */
 export const HOVER_COMMANDS = {
@@ -116,7 +117,8 @@ export const PILL = { size: 11, padX: 7, padY: 1, line: 15, lift: 1.5 };
 /** The labels the page measures in its font, so images fit them: the pills' and the buttons'. */
 export const MEASURED: Array<[number, string]> = [
   ...["settled", OPEN_STATUS, "retired word", "near match", "typo?"].map((l): [number, string] => [PILL.size, l]),
-  ...["Go to definition", "Find references", "Settle…"].map((l): [number, string] => [BUTTON.size, l]),
+  ...["section", "done", "to do", "not found", "file", "ticket", "issue"].map((l): [number, string] => [PILL.size, l]),
+  ...["Go to definition", "Find references", "Settle…", "Open"].map((l): [number, string] => [BUTTON.size, l]),
 ];
 
 /** An estimate falls short on some labels; this much more keeps the padding. */
@@ -173,6 +175,14 @@ export function pillSvg(label: string, colour: string | undefined, look: CardLoo
  */
 export function chip(label: string, command: string, args: unknown[], primary = false, images?: CardImages): string {
   const href = `command:${command}?${encodeURIComponent(JSON.stringify(args))}`;
+  const image = images?.button(label, primary);
+  if (image) return `<a href="${html(href)}" title="${html(label)}"><img src="${html(image.src)}" alt="${html(label)}" width="${image.width}" height="${image.height}"></a>`;
+  const [fg, bg] = primary ? ["button-foreground", "button-background"] : ["button-secondaryForeground", "button-secondaryBackground"];
+  return `<a href="${html(href)}"><span style="color:var(--vscode-${fg});background-color:var(--vscode-${bg});display:inline-block;border-radius:3px;">&ensp;${html(label)}&ensp;</span></a>`;
+}
+
+/** A button that follows a link (a tracker's page, a file) rather than running a command. */
+function linkChip(label: string, href: string, primary = false, images?: CardImages): string {
   const image = images?.button(label, primary);
   if (image) return `<a href="${html(href)}" title="${html(label)}"><img src="${html(image.src)}" alt="${html(label)}" width="${image.width}" height="${image.height}"></a>`;
   const [fg, bg] = primary ? ["button-foreground", "button-background"] : ["button-secondaryForeground", "button-secondaryBackground"];
@@ -241,5 +251,137 @@ export function hintHover(hit: Pick<NearHit, "entry" | "matched" | "word" | "kin
     muted(text(t.idea)),
     retire,
     row(nav(t, at, images)),
+  ]);
+}
+
+/**
+ * What the terms server says is under a hover that is not a term word (P68): a
+ * document reference, one no file defines, a ticket or issue, or a file.
+ */
+export type RefAt =
+  | { kind: "document"; item: DocItem; needs: Array<{ key: string; item?: DocItem }> }
+  | { kind: "missing"; key: string; lookedIn: string[] }
+  | { kind: "ticket"; key: string; label: string; url?: string; card?: TicketCard }
+  /** LABEL is the file as the card names it: its path in the project, else its full path. */
+  | { kind: "file"; path: string; label: string; line?: number };
+
+/** The panel's colours for states, as hex where the theme gives them: done, to do, missing, active. */
+export interface StateColours {
+  ok?: string;
+  warn?: string;
+  error?: string;
+  link?: string;
+}
+
+/**
+ * A link that opens PATH at LINE in the editor, as a hover may follow it. Built by
+ * hand, since the panel's page bundles this file and has no Node.
+ */
+export function fileHref(path: string, line?: number): string {
+  const parts = path.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/");
+  return `file://${parts.startsWith("/") ? "" : "/"}${parts}${line ? `#L${line}` : ""}`;
+}
+
+/** A document's text: `code` as code, links as their text, the rest as written. */
+const docText = (value: string) =>
+  value
+    .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .split(/(`[^`\n]+`)/)
+    .map((part) => (/^`[^`\n]+`$/.test(part) ? code(part.slice(1, -1)) : text(part)))
+    .join("");
+
+const fileLink = (at: { file: string; path: string; line: number }) => `[${text(`${at.file}:${at.line}`)}](${fileHref(at.path, at.line)})`;
+
+const donePill = (done: boolean, c: StateColours, images?: CardImages) => pill(done ? "done" : "to do", done ? c.ok : c.warn, images);
+
+/** What an item needs, each by its key, text and whether it is done; then whether it is ready. */
+function needsLines(item: DocItem, needs: Array<{ key: string; item?: DocItem }>, c: StateColours, images?: CardImages): string[] {
+  if (!needs.length) return [];
+  const rows = needs.map(({ key, item: need }) =>
+    need
+      ? `[${text(key)}](${fileHref(need.path, need.line)}) ${docText(need.text)}${need.done === undefined ? "" : ` ${donePill(need.done, c, images)}`}`
+      : `${text(key)} ${pill("not found", c.error, images)}`,
+  );
+  const out = [muted("Needs:"), rows.map((r) => `- ${r}`).join("\n")];
+  if (item.done === false) {
+    const waiting = needs.filter(({ item: need }) => !need?.done).map(({ key }) => text(key));
+    out.push(waiting.length ? muted(`Waits for ${waiting.join(", ")}.`) : "**Ready**: everything it needs is done.");
+  }
+  return out;
+}
+
+/**
+ * A reference's card as the panel draws it: a document reference's item, what it
+ * needs and where it is; a ticket's record; a file. The panel's "Click to open" is
+ * an Open button here, since a click in the editor places the cursor.
+ */
+export function refHover(at: RefAt, c: StateColours, images?: CardImages): string {
+  if (at.kind === "document") {
+    const item = at.item;
+    const heading = item.key.includes("#");
+    const pills = [item.done === undefined ? "" : donePill(item.done, c, images), pill(heading ? "section" : item.file, undefined, images)].filter(Boolean).join(" ");
+    return card([
+      head(text(heading ? item.file : item.key), pills, `**${docText(item.text)}**`),
+      heading ? (item.context ? muted(docText(item.context)) : "") : item.context ? muted(`Under ${docText(item.context)}`) : "",
+      ...needsLines(item, at.needs, c, images),
+      item.also?.length ? muted(`Also defined in ${item.also.map(fileLink).join(", ")}.`) : "",
+      row([linkChip("Open", fileHref(item.path, item.line), false, images), muted(text(`${item.file}:${item.line}`))]),
+    ]);
+  }
+  if (at.kind === "missing") {
+    const hash = at.key.indexOf("#");
+    const what = hash >= 0 ? `No heading **#${text(at.key.slice(hash + 1))}**` : `No item **${text(at.key)}**`;
+    return `${what} in ${at.lookedIn.length ? at.lookedIn.map(text).join(" or ") : "the project's Markdown files"}.`;
+  }
+  if (at.kind === "file") {
+    return card([pill("file", undefined, images), code(`${at.label}${at.line ? `:${at.line}` : ""}`), linkChip("Open", fileHref(at.path, at.line), false, images)]);
+  }
+  const t = at.card;
+  const status = t?.status ? statusClass(t.status.value) : undefined;
+  const statusColour = status === "done" ? c.ok : status === "active" ? c.link : undefined;
+  const pills = [
+    pill(t?.type?.value ?? (at.key.includes("/") ? "issue" : "ticket"), undefined, images),
+    t?.status ? pill(t.status.value, statusColour, images) : "",
+    t?.missing ? pill("not found", c.error, images) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const links = t?.links.slice(0, 8) ?? [];
+  return card([
+    head(text(at.label), pills, t?.title ? `**${text(t.title.value)}**` : ""),
+    t?.gist ? text(t.gist) : "",
+    t?.missing ? muted("The tracker has no such ticket.") : t?.status ? "" : muted("Not fetched yet."),
+    links.length
+      ? links.map((l) => `- ${muted(text(l.kind))} ${text(l.label ?? l.key)}`).join("\n") + (t!.links.length > links.length ? `\n- ${muted(`and ${t!.links.length - links.length} more`)}` : "")
+      : "",
+    t?.cited ? muted(`Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.`) : "",
+    at.url ? linkChip("Open", at.url, false, images) : "",
+  ]);
+}
+
+/** A reference's card as plain Markdown, for an editor that draws the server's hover as it comes. */
+export function refMarkdown(at: RefAt): string {
+  if (at.kind === "document") {
+    const item = at.item;
+    const heading = item.key.includes("#");
+    const state = item.done === undefined ? "" : ` · ${item.done ? "done" : "to do"}`;
+    const needs = at.needs.map(({ key, item: n }) => `- ${text(key)} ${n ? `${docText(n.text)}${n.done === undefined ? "" : ` (${n.done ? "done" : "to do"})`}` : "(not found)"}`);
+    return card([
+      `**${text(heading ? item.file : item.key)}**${state} · ${text(heading ? "section" : item.file)}`,
+      `**${docText(item.text)}**`,
+      item.context ? (heading ? docText(item.context) : `Under ${docText(item.context)}`) : "",
+      needs.length ? `Needs:\n${needs.join("\n")}` : "",
+      fileLink(item),
+    ]);
+  }
+  if (at.kind === "missing") return refHover(at, {});
+  if (at.kind === "file") return `\`${at.label}${at.line ? `:${at.line}` : ""}\` · [Open](${fileHref(at.path, at.line)})`;
+  const t = at.card;
+  return card([
+    `**${text(at.label)}**${t?.status ? ` · ${text(t.status.value)}` : ""}`,
+    t?.title ? `**${text(t.title.value)}**` : "",
+    t?.gist ? text(t.gist) : "",
+    t?.status || t?.missing ? "" : "Not fetched yet.",
+    at.url ? `[Open](${at.url})` : "",
   ]);
 }
