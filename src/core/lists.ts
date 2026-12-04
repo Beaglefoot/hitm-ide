@@ -8,13 +8,15 @@ import type { Decision, DocItem, Entry, SideInfo, Snapshot, TermEntry } from "./
 export interface DecisionRows {
   open: Decision[];
   decided: Decision[];
+  promoted: Decision[];
 }
 
-/** Open decisions oldest first, as `dec` lists them; decided ones newest first. */
+/** Open decisions oldest first, as `dec` lists them; decided and promoted ones newest first. */
 export function decisionRows(s: Snapshot): DecisionRows {
   return {
     open: s.decisions.filter((d) => d.status === "open").sort((a, b) => a.id - b.id),
     decided: s.decisions.filter((d) => d.status === "decided").sort((a, b) => b.id - a.id),
+    promoted: s.decisions.filter((d) => d.status === "promoted").sort((a, b) => b.id - a.id),
   };
 }
 

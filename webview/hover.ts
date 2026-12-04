@@ -217,7 +217,7 @@ export class Hover {
       this.page.post({ type: "openSide", id: Number(button.dataset.id) });
     } else if (action === "open-ticket") {
       this.page.post({ type: "openUrl", url: button.dataset.url ?? "" });
-    } else if (action === "keep") {
+    } else if (action === "promote") {
       // As `/dec promote N` typed in the composer would: Claude writes the ADR.
       this.page.post({ type: "send", text: `/dec promote ${button.dataset.id}` });
       this.close();

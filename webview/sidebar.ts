@@ -27,8 +27,8 @@ let state: ToSidebar | undefined;
 let tickets = new Map<string, TicketCard>();
 let decisionFiles = new Map<string, DocItem>();
 const saved = vscode.getState();
-/** Folded by default: the decided decisions, the ADRs not cited, the settled terms and the merged side discussions. */
-const folded = new Set<string>(saved?.folded ?? ["decided", "uncited-adrs", "settled", "merged"]);
+/** Folded by default: the decided and promoted decisions, the ADRs not cited, the settled terms and the merged side discussions. */
+const folded = new Set<string>(saved?.folded ?? ["decided", "promoted", "uncited-adrs", "settled", "merged"]);
 const save = () => vscode.setState({ folded: [...folded] });
 
 const urlOf = (key: string) => (state ? ticketUrlOf({ ...state, tickets }, key) : undefined);
@@ -133,7 +133,8 @@ function render(): void {
       "decisions",
       "Decisions",
       group("open-decisions", "Open", d.open.length, d.open.map(decisionRow).join("")) +
-        group("decided", "Decided", d.decided.length, d.decided.map(decisionRow).join("")),
+        group("decided", "Decided", d.decided.length, d.decided.map(decisionRow).join("")) +
+        group("promoted", "Promoted", d.promoted.length, d.promoted.map(decisionRow).join("")),
       "No decisions in this session yet.",
     ) +
     (a.cited.length || a.uncited.length

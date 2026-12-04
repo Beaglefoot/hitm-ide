@@ -702,7 +702,8 @@ function activityCard(): string {
 
 function renderBar(): void {
   const openDecisions = snapshot.decisions.filter((d) => d.status === "open").length;
-  const decided = snapshot.decisions.length - openDecisions;
+  const decided = snapshot.decisions.filter((d) => d.status === "decided").length;
+  const promoted = snapshot.decisions.filter((d) => d.status === "promoted").length;
   const openTerms = snapshot.terms.filter((t) => t.status === "open").length;
   const settled = snapshot.terms.filter((t) => t.status === "settled").length;
   const session = snapshot.sessionId ? snapshot.sessionId.slice(0, 8) : "new";
@@ -721,7 +722,7 @@ function renderBar(): void {
   const live = !opened && side?.status !== "merged";
   barInfo.innerHTML =
     where +
-    `<span class="count${openDecisions ? " open" : ""}">dec: ${openDecisions} open · ${decided} decided</span>` +
+    `<span class="count${openDecisions ? " open" : ""}">dec: ${openDecisions} open · ${decided} decided${promoted ? ` · ${promoted} promoted` : ""}</span>` +
     `<span class="count${openTerms ? " open" : ""}">terms: ${openTerms} open · ${settled} settled</span>` +
     `<span class="spacer"></span>` +
     `<span class="busy"${working ? "" : " hidden"}>${escapeHtml(working ?? "")}</span>`;

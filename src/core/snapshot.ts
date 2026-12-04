@@ -133,6 +133,12 @@ function name(e: Record<string, unknown>, key: string): string {
   return str(e.term) || str(e.rec) || first || key;
 }
 
+/** A ledger row's status; a row promoted before `promoted` was a status has `decided` and an ADR id. */
+function statusOf(d: Record<string, unknown>): Decision["status"] {
+  if (d.status === "promoted" || (d.status === "decided" && str(d.adr))) return "promoted";
+  return d.status === "decided" ? "decided" : "open";
+}
+
 export function parseDecisions(data: unknown): Decision[] {
   const rows = (data as { decisions?: unknown[] } | undefined)?.decisions;
   if (!Array.isArray(rows)) return [];
@@ -140,7 +146,7 @@ export function parseDecisions(data: unknown): Decision[] {
     const d = raw as Record<string, unknown>;
     return {
       id: Number(d.id),
-      status: d.status === "decided" ? "decided" : "open",
+      status: statusOf(d),
       text: str(d.text),
       rec: str(d.rec),
       answer: str(d.answer),

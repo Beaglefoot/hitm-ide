@@ -43,7 +43,7 @@ function itemRow(i: OutlineItem): string {
   }
   if (i.kind === "decision") {
     const d = state?.snapshot.decisions.find((x) => x.id === id);
-    return row(at, { icon: d?.status === "decided" ? "dot-done" : "dot-open", label: `<span class="key">${i.key}:</span> ${plain(d?.text ?? "")}` });
+    return row(at, { icon: d && d.status !== "open" ? "dot-done" : "dot-open", label: `<span class="key">${i.key}:</span> ${plain(d?.text ?? "")}` });
   }
   const t = state?.snapshot.terms.find((x) => x.id === id);
   const settled = t?.status === "settled";

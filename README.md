@@ -23,11 +23,12 @@ coloured with your editor's colour theme.
 | Heading (a document reference) | `[[DESIGN#outline]]` (anchor or heading text), `DESIGN.md#outline`, or a Markdown link to it | The heading and its section's first paragraph | Opens the file at the heading |
 | Lasting decision (a document reference) | `[[adr:20261106-163402]]`, shown as its title, or `ADR 20261106-163402` where that file exists | Id, status, topic, title, date, opening paragraph, and what replaced it | Opens the decision's file |
 
-Answering from a card runs `/dec N <answer>` for you, as if you had typed it. A
-decided one's card has **Keep for the project**, which runs `/dec promote N`: Claude
+A decision is open; you decide it and it is decided; you promote it to an ADR and it
+is promoted. Answering from a card runs `/dec N <answer>` for you, as if you had
+typed it. A decided one's card has **Promote**, which runs `/dec promote N`: Claude
 writes the decision as an ADR in `docs/decisions/` (a title, the decision on its own,
 why) and `dec promote` files it, with the decision it replaces marked and the index
-rewritten. The card then links the ADR.
+rewritten. The promoted card links the ADR.
 
 Cards read the project's term list (`terms path`, with its T numbers from
 `terms.local.json` beside it), this session's decision ledger (`dec path`) and the
@@ -102,7 +103,7 @@ Resting the pointer on a row for a moment shows the same card as in the
 conversation, with the same buttons. Cards here and in the outline wait 750 ms (500 ms
 in the conversation), so moving the pointer across text or a list does not open them.
 
-- **Decisions**: Open, then Decided (folded). Answer one in its card (Agree, or type
+- **Decisions**: Open, then Decided and Promoted (folded). Answer one in its card (Agree, or type
   your own). Click one to scroll the panel to where Claude
   raised it.
 - **Terms**: open proposals, then settled terms. Settle an open one in its card: edit

@@ -116,12 +116,12 @@ export function retiredCard(t: TermEntry, word: string): string {
 
 /**
  * An open decision: Agree (records the recommendation) and a box for another answer.
- * A decided one: Keep for the project, which runs `/dec promote N` (P33), and Change
- * answer, which puts the box, filled with the answer, in place of the answer's line.
- * A kept one has neither: its ADR is not edited, a new decision replaces it.
+ * A decided one: Promote, which runs `/dec promote N` (P33), and Change answer, which
+ * puts the box, filled with the answer, in place of the answer's line. A promoted one
+ * has neither: its ADR is not edited, a new decision replaces it.
  */
 function answerControls(d: Decision): string {
-  if (d.adr) return "";
+  if (d.status === "promoted") return "";
   const open = d.status === "open";
   const box =
     `<textarea class="answer" rows="2" data-id="${d.id}"${open ? "" : " hidden"} ` +
@@ -129,30 +129,29 @@ function answerControls(d: Decision): string {
     `${open ? "" : escapeHtml(d.answer)}</textarea>`;
   const buttons = open
     ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
-    : `<button type="button" data-action="keep" data-id="${d.id}">Keep for the project</button>` +
+    : `<button type="button" data-action="promote" data-id="${d.id}">Promote</button>` +
       `<button type="button" class="secondary" data-action="change">Change answer</button>`;
   return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
 }
 
-/** A kept decision's ADR: a link to its file when `get` finds it, else its id. */
-function keptAs(adr: string, get: (key: string) => DocItem | undefined): string {
+/** A promoted decision's ADR: a link to its file when `get` finds it, else its id. */
+function promotedTo(adr: string, get: (key: string) => DocItem | undefined): string {
   const item = get(decisionKey(adr));
   const name = `ADR ${escapeHtml(adr)}`;
   const link = item
     ? `<button type="button" class="file-link" data-action="open-file" data-path="${escapeHtml(item.path)}" data-line="${item.line}">${name}</button>`
     : name;
-  return `<p><span class="muted">Kept for the project as</span> ${link}${item ? `: ${docText(item.text)}` : ""}</p>`;
+  return `<p><span class="muted">Promoted to</span> ${link}${item ? `: ${docText(item.text)}` : ""}</p>`;
 }
 
-/** A ledger decision; `get` finds the ADR a kept one became. */
+/** A ledger decision; `get` finds a promoted one's ADR. */
 export function decisionCard(d: Decision, get: (key: string) => DocItem | undefined = () => undefined): string {
   return (
-    `<div class="card-head"><span class="card-key">D${d.id}</span><span class="badge ${d.status}">${d.status}</span>` +
-    `${d.adr ? `<span class="badge">kept</span>` : ""}</div>` +
+    `<div class="card-head"><span class="card-key">D${d.id}</span><span class="badge ${d.status}">${d.status}</span></div>` +
     `<div class="card-title">${plain(d.text)}</div>` +
     (d.rec ? `<p><span class="muted">Recommended:</span> ${plain(d.rec)}</p>` : "") +
     (d.answer ? `<p class="agreed"><span class="muted">Agreed:</span> ${plain(d.answer)}</p>` : "") +
-    (d.adr ? keptAs(d.adr, get) : "") +
+    (d.status === "promoted" && d.adr ? promotedTo(d.adr, get) : "") +
     answerControls(d)
   );
 }

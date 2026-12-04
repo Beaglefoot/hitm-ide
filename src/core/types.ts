@@ -34,7 +34,8 @@ export interface NotHere {
   near: string;
 }
 
-export type DecisionStatus = "open" | "decided";
+/** Open; you decide it and it is decided; you promote it to an ADR and it is promoted (P33). */
+export type DecisionStatus = "open" | "decided" | "promoted";
 
 export interface Decision {
   id: number;
@@ -42,7 +43,7 @@ export interface Decision {
   text: string;
   rec: string;
   answer: string;
-  /** The id of the ADR it was kept as for the project (`dec promote`, P33). */
+  /** A promoted decision's ADR id (`dec promote`, P33). */
   adr?: string;
 }
 

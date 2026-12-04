@@ -190,23 +190,24 @@ test("the store reads decision files with the project's other Markdown, and keep
   assert.notEqual(store.decisions, "");
 });
 
-test("a decided ledger row offers Keep for the project, and a kept one links its ADR (P33)", () => {
-  const [open, decided, kept] = parseDecisions({
+test("a decided ledger row offers Promote, and a promoted one links its ADR (P33)", () => {
+  const [open, decided, promoted, older] = parseDecisions({
     decisions: [
       { id: 1, status: "open", text: "Colour", rec: "teal", answer: "" },
       { id: 2, status: "decided", text: "Where cards go", rec: "panel", answer: "in the panel" },
-      { id: 3, status: "decided", text: "Fork", rec: "", answer: "fork it", adr: "20261106-163402" },
+      { id: 3, status: "promoted", text: "Fork", rec: "", answer: "fork it", adr: "20261106-163402" },
+      // Promoted before `promoted` was a status.
+      { id: 4, status: "decided", text: "Old", rec: "", answer: "x", adr: "20261106-163402" },
     ],
   });
-  assert.equal(decided.adr, undefined);
-  assert.equal(kept.adr, "20261106-163402");
-  assert.doesNotMatch(decisionCard(open), /data-action="keep"/);
-  assert.match(decisionCard(decided), /<button type="button" data-action="keep" data-id="2">Keep for the project<\/button>/);
-  const item = read("docs/decisions/20261106-163402-side-discussions-fork.md", FORK);
-  const card = decisionCard(kept, (key) => (key === item?.key ? item : undefined));
-  assert.doesNotMatch(card, /data-action="(keep|change)"|<textarea/);
+  assert.deepEqual([open.status, decided.status, promoted.status, older.status], ["open", "decided", "promoted", "promoted"]);
+  assert.doesNotMatch(decisionCard(open), /data-action="promote"/);
+  assert.match(decisionCard(decided), /<button type="button" data-action="promote" data-id="2">Promote<\/button>/);
   assert.match(decisionCard(decided), /<p class="agreed">.*data-action="change"/s);
-  assert.match(card, /<span class="badge">kept<\/span>/);
-  assert.match(card, /Kept for the project as<\/span> <button[^>]*data-action="open-file" data-path="\/p\/docs\/decisions\/20261106-163402-side-discussions-fork.md"[^>]*>ADR 20261106-163402<\/button>: Side discussions fork the main session/);
-  assert.match(decisionCard(kept), /Kept for the project as<\/span> ADR 20261106-163402<\/p>/);
+  const item = read("docs/decisions/20261106-163402-side-discussions-fork.md", FORK);
+  const card = decisionCard(promoted, (key) => (key === item?.key ? item : undefined));
+  assert.doesNotMatch(card, /data-action="(promote|change)"|<textarea/);
+  assert.match(card, /<span class="badge promoted">promoted<\/span><\/div>/);
+  assert.match(card, /Promoted to<\/span> <button[^>]*data-action="open-file" data-path="\/p\/docs\/decisions\/20261106-163402-side-discussions-fork.md"[^>]*>ADR 20261106-163402<\/button>: Side discussions fork the main session/);
+  assert.match(decisionCard(promoted), /Promoted to<\/span> ADR 20261106-163402<\/p>/);
 });

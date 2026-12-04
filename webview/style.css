@@ -311,7 +311,7 @@ body.vscode-light, body.vscode-high-contrast-light {
 }
 .badge.hint, .badge:not([class*=" "]) { background: rgba(128, 128, 128, 0.18); }
 .badge.open { color: var(--warn); }
-.badge.settled, .badge.decided { color: var(--ok); }
+.badge.settled, .badge.decided, .badge.promoted { color: var(--ok); }
 /* A term's status and a retired word in their words' colours, as the editor colours them. */
 .badge.retired { color: var(--term-retired); }
 .badge.term-open { color: var(--term-open); }

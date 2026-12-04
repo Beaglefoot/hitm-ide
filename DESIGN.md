@@ -770,7 +770,7 @@ The reasons and the options weighed.
 - A decision is never edited into a different one: a new file replaces it, and the
   old one's status says so. Hover cards show replaced decisions as such, and Claude
   says when a new decision conflicts with an active one.
-- Until the record exists, settled decisions are written into this file by hand.
+- Until the record exists, decided decisions are written into this file by hand.
 
 **Decided**
 - Lasting decisions are markdown files in git, one per decision, named by timestamp
@@ -779,32 +779,38 @@ The reasons and the options weighed.
 - The id is the creation time in UTC with seconds (`20261106-214612`): anyone can
   write it without tools, and files sort in order. The slug is for people browsing
   and is not part of the id. `dec index` reports a repeated id (`--check` fails on
-  it, for CI), and the kept decision's card names the other file.
-- When a decision is settled, Claude proposes keeping it for the project and the user
-  confirms with one click (`dec promote N` in the CLI). `/dec sync` lists settled
-  decisions not yet promoted. Teammates without the tools write the file by hand, and
-  new decisions are reviewed in PRs like code.
+  it, for CI), and the first file's card names the other file.
+- A ledger decision has three states, one word each, and each action takes its
+  word from the state it leads to: a decision is **open**; you **decide** it and it is
+  **decided**; you **promote** it to an ADR and it is **promoted**. The ledger, the
+  `dec` listing, cards and the sidebar (Open, Decided, Promoted) use these words and
+  no others. An ADR has its own states: active and replaced.
+- When a decision is decided, Claude proposes promoting it and the user confirms with
+  one click (`dec promote N` in the CLI). `/dec sync` lists decided decisions not yet
+  promoted. Teammates without the tools write the file by hand, and new decisions are
+  reviewed in PRs like code.
 - Claude writes the ADR from the conversation: a title stating the decision, the
   decision standing on its own (no ledger numbers), and `## Why` with the reasons and
   the options weighed. `dec promote N -t TITLE --topic TOPIC [--replaces ID]` takes
   that text on stdin (the row's answer without it) and writes the rest: the id, the
-  file name, front matter with `origin: session <id> #N`, the index, and the ADR's id
-  on the ledger row. Without a title it shows the row and the topics in use, which is
-  what `/dec promote N` hands Claude. Only a decided row can be kept, and only once.
-- Every decided card has Keep for the project until the row is kept; a kept card
-  says so and links its ADR, and has no Change answer. Change answer puts the box,
-  filled with the answer, in place of the answer's line. Claude suggests in a line which settled decisions shape
-  the project beyond the session, and never keeps one itself. From a side
-  discussion, Keep runs in the main conversation, since a side discussion never edits
-  files; a session open read-only asks for Continue.
-- `/dec sync` names the decided rows not kept, and Claude says which it would keep;
-  the ledger has no "this session only" state.
+  file name, front matter with `origin: session <id> #N`, the index, and the row's
+  status `promoted` with the ADR's id. Without a title it shows the row and the topics
+  in use, which is what `/dec promote N` hands Claude. Only a decided row can be
+  promoted, and only once.
+- A decided card has Promote and Change answer; Change answer puts the box, filled
+  with the answer, in place of the answer's line. A promoted card links its ADR and
+  has neither. Claude suggests in a line which decided decisions shape the project
+  beyond the session, and never promotes one itself. From a side discussion, Promote
+  runs in the main conversation, since a side discussion never edits files; a
+  session open read-only asks for Continue.
+- `/dec sync` names the decided rows, not yet promoted, and Claude says which it
+  would promote; the ledger has no "this session only" state.
 - `--replaces ID` writes the new ADR and sets the old one's status to `replaced by`
   the new id, adding front matter to a file without it; an ADR already replaced is
   refused. When a new decision conflicts with an active ADR it does not replace,
-  Claude says so instead of keeping it. A kept row's answer and text cannot be
-  changed, nor the row reopened: `dec` refuses and says to keep a new decision that
-  replaces the ADR.
+  Claude says so instead of promoting it. A promoted row's answer and text cannot be
+  changed, nor the row reopened: `dec` refuses and says to promote a new decision
+  that replaces the ADR.
 - The project `CLAUDE.md` (or `AGENTS.md` for other agents) imports the generated
   index, so any agent session sees the titles, with or without HITM or the `dec`
   plugin; full text is read from the files on demand.

@@ -4,14 +4,15 @@ import { adrRows, decisionRows, settleChoices, sideRows, termRows, ticketRows, u
 import { emptyRecord, type TicketRecord } from "../src/core/tickets.ts";
 import type { Decision, DocItem, Entry, Snapshot, TermEntry } from "../src/core/types.ts";
 
-const d = (id: number, status: "open" | "decided", text = `decision ${id}`): Decision => ({ id, status, text, rec: "r", answer: "" });
+const d = (id: number, status: Decision["status"], text = `decision ${id}`): Decision => ({ id, status, text, rec: "r", answer: "" });
 const t = (id: number, status: TermEntry["status"], term: string, words: string[], rec = term): TermEntry => ({ id, status, idea: "i", rec, term, words });
 const snap = (decisions: Decision[], terms: TermEntry[] = []): Snapshot => ({ sessionId: "s", project: "/p", terms, decisions });
 
-test("open decisions oldest first; decided ones newest first", () => {
-  const rows = decisionRows(snap([d(3, "decided"), d(2, "open"), d(1, "open"), d(4, "decided")]));
+test("open decisions oldest first; decided and promoted ones newest first", () => {
+  const rows = decisionRows(snap([d(3, "decided"), d(2, "open"), d(1, "open"), d(4, "decided"), d(6, "promoted"), d(5, "promoted")]));
   assert.deepEqual(rows.open.map((x) => x.id), [1, 2]);
   assert.deepEqual(rows.decided.map((x) => x.id), [4, 3]);
+  assert.deepEqual(rows.promoted.map((x) => x.id), [6, 5]);
 });
 
 test("terms: open proposals and settled terms, dismissed ones left out", () => {
