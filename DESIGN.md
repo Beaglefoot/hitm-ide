@@ -902,8 +902,10 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
   the record's, with the panel's buttons: Fetch (Fetch again) with its cost, List
   children for an epic, Show graph when it has links. They run in the window as the
-  panel's do, and work without the panel open. A hover does not change while it is
-  shown, so a fetch's result shows on the next hover.
+  panel's do, and work without the panel open. A hover cannot be drawn again while
+  it is shown, so a notification says what is being done ("Fetching PLT-123…")
+  while it runs, the status bar says when it is done, and the result shows on the
+  next hover.
 - They are coloured as the panel colours them, in the theme's colours: a plan
   item, a heading or a file in the link colour, a ticket in it and bold, a missing
   item in the error colour with a wavy underline. A term word inside a reference

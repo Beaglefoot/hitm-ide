@@ -43,7 +43,7 @@ import {
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
-import { neighbours } from "./core/tickets.ts";
+import { neighbours, type TicketRecord } from "./core/tickets.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -217,6 +217,20 @@ function openTickets(root: string): void {
 }
 
 /**
+ * A button's work on a ticket, shown while it runs: a hover cannot be drawn again
+ * while it is open, so a notification says what is being done, and the status bar
+ * says when it is done, since the card shows the result only on the next hover.
+ * STAMP is what the work changes on the record, to tell it did; a failure has its
+ * own message, from the window's tickets.
+ */
+async function showWork(doing: string, done: string, key: string, stamp: (r: TicketRecord | undefined) => string | undefined, work: () => Promise<void>): Promise<void> {
+  const before = stamp(tickets.get(key));
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: doing }, work);
+  const after = stamp(tickets.get(key));
+  if (after && after !== before) vscode.window.setStatusBarMessage(`$(check) ${done}: hover it again to see it`, 6000);
+}
+
+/**
  * F12 in Markdown: a ticket under the cursor opens in the browser, as the panel's
  * click opens it; anything else goes to its definition as F12 always does. A
  * definition provider cannot open a browser: VS Code also asks it while Cmd
@@ -331,11 +345,11 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("hitm.goToDefinition", () => goToDefinition()),
     vscode.commands.registerCommand(HOVER_COMMANDS.fetchTicket, (root: string, key: string) => {
       openTickets(root);
-      return tickets.fetch(key);
+      return showWork(`Fetching ${key}…`, `Fetched ${key}`, key, (r) => r?.fetched, () => tickets.fetch(key));
     }),
     vscode.commands.registerCommand(HOVER_COMMANDS.listChildren, (root: string, key: string) => {
       openTickets(root);
-      return tickets.listChildren(key);
+      return showWork(`Listing the children of ${key}…`, `Listed the children of ${key}`, key, (r) => r?.childrenListed, () => tickets.listChildren(key));
     }),
     vscode.commands.registerCommand(HOVER_COMMANDS.ticketGraph, (root: string, key: string) => {
       openTickets(root);
