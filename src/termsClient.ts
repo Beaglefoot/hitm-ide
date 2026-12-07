@@ -2,8 +2,8 @@
 // hover cards, go to definition and find references for the term list's words;
 // hover cards and go to definition for document references, tickets and file
 // paths (P68), drawn as the panel draws their cards. In any other file, a commit
-// message included, the decisions it cites (P36): their cards, and in code a
-// CodeLens over each line that cites one. Here too, outside the server's
+// message included, the decisions it cites (P36): their cards and colours. Here
+// too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
 //
@@ -430,7 +430,6 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
   });
   context.subscriptions.push(
     vscode.commands.registerCommand("hitm.goToDefinition", () => goToDefinition()),
-    vscode.commands.registerCommand("hitm.openDecision", (uri: string, line: number) => openAt(vscode.Uri.parse(uri), line)),
     vscode.languages.registerCompletionItemProvider([{ language: "scminput" }, { language: "git-commit" }], { provideCompletionItems: decisionCompletions }, " "),
     vscode.window.registerTerminalLinkProvider({
       provideTerminalLinks: decisionLinks,

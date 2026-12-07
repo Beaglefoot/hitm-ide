@@ -431,23 +431,6 @@ function replacedLine(d: NonNullable<DocItem["decision"]>, by: DocItem | undefin
   return `Replaced by [ADR ${text(d.replacedBy)}](${fileHref(by.path, by.line)}) ${docText(by.text)}`;
 }
 
-/** A document's text as plain text: links as their text, the rest as written. */
-const plainDocText = (value: string) => value.replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1");
-
-/**
- * What a CodeLens says over a line of code that cites a decision (P36): its title
- * and status, a replaced one naming what replaced it; or that no file has the id.
- * Undefined for anything that is not a decision.
- */
-export function decisionLens(at: RefAt): string | undefined {
-  if (at.kind === "missing") return isDecisionKey(at.key) ? `ADR ${at.key.slice(4)} · no such decision in ${DECISIONS_DIR}` : undefined;
-  if (at.kind !== "document" || !at.item.decision) return undefined;
-  const d = at.item.decision;
-  const by = at.replacedBy ? plainDocText(at.replacedBy.text) : d.replacedBy && `ADR ${d.replacedBy}`;
-  const status = d.replaced && by ? `replaced by ${by}` : d.replaced ? "replaced" : d.status;
-  return `ADR · ${plainDocText(at.item.text)} · ${status}`;
-}
-
 /** A reference's card as plain Markdown, for an editor that draws the server's hover as it comes. */
 export function refMarkdown(at: RefAt): string {
   if (at.kind === "document" && at.item.decision) {

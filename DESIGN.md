@@ -850,11 +850,9 @@ The reasons and the options weighed.
   alone so that a language keeps its own colours: VS Code's client asks the server
   for them with a request of its own and draws them as decorations. The commit
   message box takes no decorations, so it is not coloured.
-- In code, a CodeLens over each line that cites a decision shows its title and
-  status (`ADR · <title> · active`; a replaced one `replaced by <its title>`), one
-  per decision on the line, and a click opens the file. A missing id's lens says no
-  file has it. Markdown has no lens, since it has the cards and colours, and neither
-  has a commit message.
+- No CodeLens over code that cites a decision: it would repeat what the coloured
+  citation and its card already say. A lens earns its place where it says what the
+  line does not: from git blame (P88), and an ADR's places in code (P40).
 - In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get
   the cards; typing `ADR` in either offers the project's decisions by id or title,
   active ones first, and inserts `ADR id`, the form GitHub and `git log` read. In the

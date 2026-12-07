@@ -4,7 +4,7 @@
 // hover cards and go to definition for the other references a Markdown file
 // cites (P68): document references, tickets and issues, file paths. In any other
 // file, a commit message included, only the decisions it cites (P36): hover cards,
-// go to definition, and in code a CodeLens over each line that cites one. Kept free of VS Code,
+// go to definition, and their places for the client to colour. Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -21,8 +21,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   type CodeAction,
   CodeActionKind,
-  type CodeLens,
-  CodeLensRefreshRequest,
   createConnection,
   type Diagnostic,
   DiagnosticSeverity,
@@ -41,7 +39,7 @@ import { binary } from "./core/commands.ts";
 import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import { FileResolver, scmInputFolder } from "./core/files.ts";
-import { decisionLens, type RefAt, refMarkdown } from "./core/hoverCard.ts";
+import { type RefAt, refMarkdown } from "./core/hoverCard.ts";
 import { readIssueContext } from "./core/issueFetch.ts";
 import { type IssueContext, isIssueKey, shortKey } from "./core/issues.ts";
 import { citedDecisions, DocumentReferences, type FoundRef } from "./core/markup.ts";
@@ -84,8 +82,6 @@ const log = (line: string) => connection.console.log(line);
  * reference; any other file gets only the decisions it cites (P36).
  */
 const isProse = (doc: TextDocument) => doc.languageId === "markdown";
-/** A commit message, in a file or in Source Control's box: cards, but no CodeLens. */
-const COMMIT_MESSAGES = new Set(["git-commit", "scminput"]);
 
 function readText(path: string): Promise<string | undefined> {
   return new Promise((resolve) => readFile(path, "utf8", (err, text) => resolve(err ? undefined : text)));
@@ -346,8 +342,6 @@ async function definition(project: Project, entry: TermEntry): Promise<Location 
 
 /** Whether the editor can be asked to colour its documents again; VS Code can. */
 let canRefreshTokens = false;
-/** Whether the editor can be asked for its CodeLenses again, when the decisions they show change. */
-let canRefreshLenses = false;
 /**
  * Whether colours are registered for Markdown alone, once initialized. Every
  * file is synced for the decisions it cites, and a provider for all of them could
@@ -359,7 +353,6 @@ const TOKENS_LEGEND = { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenM
 
 connection.onInitialize(({ capabilities, workspaceFolders }) => {
   canRefreshTokens = !!capabilities.workspace?.semanticTokens?.refreshSupport;
-  canRefreshLenses = !!capabilities.workspace?.codeLens?.refreshSupport;
   tokensLater = !!capabilities.textDocument?.semanticTokens?.dynamicRegistration;
   canConfigure = !!capabilities.workspace?.configuration;
   folders = (workspaceFolders ?? [])
@@ -373,7 +366,6 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       definitionProvider: true,
       referencesProvider: true,
       ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
-      codeLensProvider: { resolveProvider: false },
       documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO] },
@@ -694,10 +686,8 @@ class DocRoot {
     this.stop = watchMarkdown(dir, () => {
       this.items = undefined;
       this.version++;
-      // An item added or removed changes which references exist, and so their colours
-      // and what the CodeLenses over decisions say.
+      // An item added or removed changes which references exist, and so their colours.
       if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
-      if (canRefreshLenses) void connection.sendRequest(CodeLensRefreshRequest.type);
       void connection.sendNotification("hitm/refsChanged");
     });
   }
@@ -881,29 +871,6 @@ connection.onDocumentLinks(async ({ textDocument }) => {
     if (at.kind === "ticket" && at.url) links.push({ range: range(found), target: at.url, tooltip: `Open ${at.label}` });
   }
   return links;
-});
-
-/** The command a decision's CodeLens runs to open its file: the editor's own, given the file's URI and line. */
-const OPEN_DECISION = "hitm.openDecision";
-
-/**
- * A CodeLens over each line of code that cites a decision (P36): its title and
- * status, a click opening its file. Not in Markdown, which has the cards, nor in a
- * commit message.
- */
-connection.onCodeLens(async ({ textDocument }): Promise<CodeLens[]> => {
-  const doc = documents.get(textDocument.uri);
-  if (!doc || isProse(doc) || COMMIT_MESSAGES.has(doc.languageId) || !doc.uri.startsWith("file:")) return [];
-  const lenses: CodeLens[] = [];
-  for (const { found, at, target } of await resolvedRefs(textDocument.uri)) {
-    const title = decisionLens(at);
-    if (!title) continue;
-    const line = { start: { line: found.line, character: 0 }, end: { line: found.line, character: 0 } };
-    // A missing one says so, and opens nothing.
-    const command = target ? { title, command: OPEN_DECISION, arguments: [target.uri, target.range.start.line] } : { title, command: "" };
-    lenses.push({ range: line, command });
-  }
-  return lenses;
 });
 
 /** A decision as completion and the terminal's links offer it. */

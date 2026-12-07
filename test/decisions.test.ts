@@ -7,7 +7,7 @@ import { refCompletions } from "../src/core/complete.ts";
 import { decisionsSignature, DocumentIndex, mergeItems, parseDecision, parseMarkdown } from "../src/core/documents.ts";
 import { adrFile, DocumentStore } from "../src/core/documentStore.ts";
 import { scmInputFolder } from "../src/core/files.ts";
-import { decisionLens, refHover, refMarkdown, type RefAt } from "../src/core/hoverCard.ts";
+import { refHover, refMarkdown, type RefAt } from "../src/core/hoverCard.ts";
 import { citedDecisions, createMarkup, DocumentReferences } from "../src/core/markup.ts";
 import { DECISIONS_PROMPT, markupPrompt } from "../src/core/prompt.ts";
 import type { DocItem, Snapshot } from "../src/core/types.ts";
@@ -242,15 +242,6 @@ test("in code, a decision is cited anywhere, comments and strings alike, and not
       "2:66:[[adr:20990101-000000]]=adr:20990101-000000!",
     ],
   );
-});
-
-test("a decision's CodeLens: its title and status, what replaced it, or that no file has it", () => {
-  assert.equal(decisionLens({ kind: "document", item: fork, needs: [] }), "ADR · Side discussions fork the main session · active");
-  assert.equal(decisionLens({ kind: "document", item: old, needs: [], replacedBy: fork }), "ADR · Side discussions start empty · replaced by Side discussions fork the main session");
-  assert.equal(decisionLens({ kind: "document", item: old, needs: [] }), "ADR · Side discussions start empty · replaced by ADR 20261106-163402");
-  assert.equal(decisionLens({ kind: "missing", key: "adr:20990101-000000", lookedIn: [] }), "ADR 20990101-000000 · no such decision in docs/decisions/");
-  assert.equal(decisionLens({ kind: "missing", key: "P99", lookedIn: [] }), undefined);
-  assert.equal(decisionLens({ kind: "file", path: "/p/x.ts", label: "x.ts" }), undefined);
 });
 
 test("the commit message box's repository comes from its URI, encoded once or twice", () => {

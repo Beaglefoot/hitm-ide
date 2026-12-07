@@ -49,9 +49,7 @@ when the project has any.
 A decision cited outside Markdown works too. In any file, code or a commit message,
 `ADR 20261106-163402` (where the file exists) and `[[adr:20261106-163402]]` are in the
 link colour (red if no file has the id), get the decision's hover card, and F12 opens
-the file; nothing else is a reference there. In
-code a CodeLens over the line names the decision and its status, `replaced by …`
-included, and a click opens it. In Source Control's commit message box, typing `ADR`
+the file; nothing else is a reference there. In Source Control's commit message box, typing `ADR`
 offers the project's decisions by id or title and inserts `ADR id`. In the
 terminal, `ADR id` (in `git log`, say) is a link to the file. The extension starts by
 itself in a workspace with files in `docs/decisions/`.
@@ -270,7 +268,7 @@ starts a fresh session with its own ledger.
   and reads ticket records from `.claude/tickets/`; it sends them as semantic
   tokens and links tickets to their trackers. In any other file it finds only the
   decisions cited (`citedDecisions` in `src/core/markup.ts`), for hover, go to
-  definition and a CodeLens in code; it registers its semantic tokens for Markdown
+  definition and colours; it registers its semantic tokens for Markdown
   alone, so a language's own colours stay, and answers `hitm/refTokens` with the
   decisions' places, which the client draws as decorations. `src/termsClient.ts` starts the
   server for every file and the commit message box, draws every card as the panel's

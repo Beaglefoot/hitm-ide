@@ -85,7 +85,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P33: Decisions are open, decided, then promoted: `dec promote N` writes a decided row as an ADR (Claude writes the text, `--replaces` marks the old one); Promote to ADR on decided cards, a promoted one linking its ADR; `/dec sync` names the ones not promoted ([decisions](DESIGN.md#decisions))
 - [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
-- [x] P36: Decisions cited in code and commit messages: hover cards and F12 on `ADR id` and `[[adr:id]]` in any file (Markdown had them with P32); a CodeLens over each line of code that cites one, with its title and status; decisions offered in the commit message box; `ADR id` in the terminal links its file ([decisions](DESIGN.md#decisions))
+- [x] P36: Decisions cited in code and commit messages: hover cards and F12 on `ADR id` and `[[adr:id]]` in any file (Markdown had them with P32); coloured as in Markdown; decisions offered in the commit message box; `ADR id` in the terminal links its file ([decisions](DESIGN.md#decisions))
 - [ ] P88: A CodeLens from git blame: lines whose last commit cites a decision, though the code does not ("why is this line like that?") (needs: P36)
 - [ ] P37: Decisions as comment threads on lines (needs: P32)
 
