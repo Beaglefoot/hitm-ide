@@ -396,17 +396,29 @@ connection.languages.semanticTokens.on(async ({ textDocument }) => {
   if (!doc || !isProse(doc)) return { data: [] };
   const project = await projectFor(textDocument.uri);
   const refs = await resolvedRefs(textDocument.uri);
-  const tokens: Array<Place & { type: number }> = refs.map(({ found, at }) => ({
-    line: found.line,
-    start: found.start,
-    end: found.end,
-    type: TOKEN_TYPES.length + REF_TOKEN_TYPES.indexOf(refTokenType(at)),
-  }));
+  const tokens: Array<Place & { type: number }> = refs.map(refToken);
   const covered = (h: TermHit) => refs.some(({ found: r }) => r.line === h.line && r.start < h.end && h.start < r.end);
   for (const h of project ? hitsIn(project, doc.uri, doc.getText(), doc.version) : []) {
     if (!covered(h)) tokens.push({ line: h.line, start: h.start, end: h.end, type: TOKEN_TYPES.indexOf(tokenType(h)) });
   }
   return { data: encodeTokens(tokens) };
+});
+
+/** A reference as a token of its type, numbered after the term types as the legend lists them. */
+function refToken({ found, at }: Resolved): Place & { type: number } {
+  return { line: found.line, start: found.start, end: found.end, type: TOKEN_TYPES.length + REF_TOKEN_TYPES.indexOf(refTokenType(at)) };
+}
+
+/**
+ * The decisions a file that is not Markdown cites, as reference tokens (P36). They
+ * are not semantic tokens: a provider for every file could take a language's own
+ * colours away. VS Code's client draws them as it draws Markdown's references, and
+ * asks again when `hitm/refsChanged` says what they resolve against changed.
+ */
+connection.onRequest("hitm/refTokens", async ({ uri }: { uri: string }): Promise<Array<Place & { type: number }>> => {
+  const doc = documents.get(uri);
+  if (!doc || isProse(doc)) return [];
+  return (await resolvedRefs(uri)).map(refToken);
 });
 
 connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => {
@@ -686,6 +698,7 @@ class DocRoot {
       // and what the CodeLenses over decisions say.
       if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
       if (canRefreshLenses) void connection.sendRequest(CodeLensRefreshRequest.type);
+      void connection.sendNotification("hitm/refsChanged");
     });
   }
 

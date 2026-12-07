@@ -464,6 +464,32 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     }),
     { dispose: () => void client.stop() },
   );
+  // A file that is not Markdown: the decisions it cites, coloured as Markdown's
+  // references are (P36), from the server's own request rather than semantic tokens.
+  const pending = new Map<string, ReturnType<typeof setTimeout>>();
+  const colourCode = async (document: vscode.TextDocument) => {
+    if (document.languageId === "markdown" || document.uri.scheme !== "file") return;
+    const uri = document.uri.toString();
+    let tokens: Array<Place & { type: number }>;
+    try {
+      tokens = await client.sendRequest("hitm/refTokens", { uri });
+    } catch {
+      return;
+    }
+    refs.set(uri, tokens);
+    for (const editor of vscode.window.visibleTextEditors) if (editor.document.uri.toString() === uri) drawRefs(editor);
+  };
+  const colourVisible = () => new Set(vscode.window.visibleTextEditors.map((e) => e.document)).forEach((d) => void colourCode(d));
+  context.subscriptions.push(
+    vscode.window.onDidChangeVisibleTextEditors(colourVisible),
+    vscode.workspace.onDidChangeTextDocument(({ document }) => {
+      if (document.languageId === "markdown" || document.uri.scheme !== "file") return;
+      const uri = document.uri.toString();
+      clearTimeout(pending.get(uri));
+      pending.set(uri, setTimeout(() => (pending.delete(uri), void colourCode(document)), 300));
+    }),
+    client.onNotification("hitm/refsChanged", colourVisible),
+  );
   running = client;
-  void client.start();
+  void client.start().then(colourVisible, () => undefined);
 }

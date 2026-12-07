@@ -844,8 +844,12 @@ The reasons and the options weighed.
   `ADR id` where the file exists and in capitals. They count anywhere in the file,
   comments and strings alike: the forms are specific enough without the language's
   comment syntax. Each gets the decision's card and F12 opens its file. Tickets,
-  paths and term words are not references there (P89). They are not coloured: the
-  terms server registers its colours for Markdown alone, so a language keeps its own.
+  paths and term words are not references there (P89). They are coloured as in
+  Markdown: the link colour, or the error colour with a wavy underline for a
+  missing one. Not as semantic tokens, which the server registers for Markdown
+  alone so that a language keeps its own colours: VS Code's client asks the server
+  for them with a request of its own and draws them as decorations. The commit
+  message box takes no decorations, so it is not coloured.
 - In code, a CodeLens over each line that cites a decision shows its title and
   status (`ADR · <title> · active`; a replaced one `replaced by <its title>`), one
   per decision on the line, and a click opens the file. A missing id's lens says no
