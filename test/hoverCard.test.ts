@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buttonSvg, chip, defaultLook, hintHover, pill, pillSvg, retiredHover, termHover } from "../src/core/hoverCard.ts";
+import { buttonSvg, chip, defaultLook, hintHover, pill, pillSvg, retiredHover, termHover, themeLook } from "../src/core/hoverCard.ts";
 import type { TermEntry } from "../src/core/types.ts";
 import { hintCard, retiredCard, termCard } from "../webview/cards.ts";
 
@@ -71,8 +71,19 @@ test("a button image has the panel's padding and colours, its label centred", ()
   const { svg, width, height } = buttonSvg("Find references", false, defaultLook(true));
   assert.equal(height, 24);
   assert.ok(width > 28 + 70 && width < 28 + 110, String(width));
-  assert.match(svg, /<rect width="\d+" height="24" rx="3" fill="#3a3d41"\/>/);
-  assert.match(svg, /text-anchor="middle"[^>]*font-size="12" fill="#ffffff">Find references<\/text>/);
+  assert.match(svg, /<rect width="\d+" height="24" rx="3" fill="#2a2d2e"\/>/);
+  assert.match(svg, /text-anchor="middle"[^>]*font-size="12" fill="#cccccc">Find references<\/text>/);
+});
+
+test("a theme that leaves out the secondary button's colours gets VS Code's: its foreground and list hover", () => {
+  // Gruvbox Dark Medium names the primary button's colours only.
+  const gruvbox = { foreground: "#ebdbb2", "button.background": "#45858880", "button.foreground": "#ebdbb2", "list.hoverBackground": "#3c383680" };
+  const look = themeLook(gruvbox, true);
+  assert.deepEqual([look.foreground, look.secondaryForeground, look.secondaryBackground], ["#ebdbb2", "#ebdbb2", "#3c383680"]);
+  assert.match(buttonSvg("Open", false, look).svg, /fill="#3c383680"\/>.*fill="#ebdbb2">Open</);
+  const own = themeLook({ ...gruvbox, "button.secondaryForeground": "#ffffff", "button.secondaryBackground": "#000000" }, true);
+  assert.deepEqual([own.secondaryForeground, own.secondaryBackground], ["#ffffff", "#000000"]);
+  assert.deepEqual(themeLook({}, false), defaultLook(false));
 });
 
 test("a pill image has the panel badge's padding and its colour on an 18% tint, grey when muted", () => {

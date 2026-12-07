@@ -101,11 +101,32 @@ export interface CardLook {
 /** The UI font where none is known. */
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Ubuntu, sans-serif";
 
-/** VS Code's own colours, where the theme names none. */
+/**
+ * VS Code's own colours, where the theme names none: a secondary button's text is
+ * the window's `foreground`, and its fill `list.hoverBackground`.
+ */
 export function defaultLook(dark: boolean): CardLook {
   return dark
-    ? { background: "#0e639c", foreground: "#ffffff", secondaryBackground: "#3a3d41", secondaryForeground: "#ffffff", muted: "#9d9d9d", font: FONT }
-    : { background: "#007acc", foreground: "#ffffff", secondaryBackground: "#5f6a79", secondaryForeground: "#ffffff", muted: "#717171", font: FONT };
+    ? { background: "#0e639c", foreground: "#ffffff", secondaryBackground: "#2a2d2e", secondaryForeground: "#cccccc", muted: "#9d9d9d", font: FONT }
+    : { background: "#007acc", foreground: "#ffffff", secondaryBackground: "#f0f0f0", secondaryForeground: "#616161", muted: "#717171", font: FONT };
+}
+
+/**
+ * The buttons' colours from a theme file's COLORS, as VS Code fills in those it
+ * leaves out, so the editor's cards match the panel before a panel reports its
+ * look: a secondary button's text falls back to `foreground` and its fill to
+ * `list.hoverBackground`, then to VS Code's defaults.
+ */
+export function themeLook(colors: Record<string, string>, dark: boolean): CardLook {
+  const base = defaultLook(dark);
+  return {
+    ...base,
+    background: colors["button.background"] ?? base.background,
+    foreground: colors["button.foreground"] ?? base.foreground,
+    secondaryBackground: colors["button.secondaryBackground"] ?? colors["list.hoverBackground"] ?? base.secondaryBackground,
+    secondaryForeground: colors["button.secondaryForeground"] ?? colors.foreground ?? base.secondaryForeground,
+    muted: colors.descriptionForeground ?? base.muted,
+  };
 }
 
 /** The panel's button, in its card: 12px text, 4px by 14px padding, a 3px radius. */

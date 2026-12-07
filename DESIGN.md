@@ -701,7 +701,9 @@ server's job.
   extension's storage and wrapped in links with the label as alt text; VS Code
   serves `.svg` files from any folder. Their colours and font are the ones VS Code
   gives the panel's page, overrides included, which the page reports; until it
-  does, the theme file's. An image cannot measure its text, so the page also
+  does, the theme file's, with the colours it leaves out filled in as VS Code fills
+  them (a secondary button's text from `foreground`, its fill from
+  `list.hoverBackground`), so the two match before a panel opens. An image cannot measure its text, so the page also
   reports how wide the pills' and buttons' labels are in its font; other labels
   are estimated with a margin. The pill is centred on the text beside it. The
   panel's badge has the pill's padding, 1px by 7px. They run the same actions: Go to definition, Find references,

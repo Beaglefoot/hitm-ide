@@ -39,6 +39,7 @@ import {
   type StateColours,
   type TicketActions,
   termHover,
+  themeLook,
   type CardImage,
   type CardImages,
   type CardLook,
@@ -96,16 +97,7 @@ function cardImages(context: vscode.ExtensionContext): CardImages {
   let fromTheme: CardLook = defaultLook(dark());
   const refresh = async () => {
     const theme = await editorThemes.current();
-    const own = theme?.colors ?? {};
-    const base = defaultLook(theme ? theme.type === "dark" : dark());
-    fromTheme = {
-      ...base,
-      background: own["button.background"] ?? base.background,
-      foreground: own["button.foreground"] ?? base.foreground,
-      secondaryBackground: own["button.secondaryBackground"] ?? base.secondaryBackground,
-      secondaryForeground: own["button.secondaryForeground"] ?? base.secondaryForeground,
-      muted: own.descriptionForeground ?? base.muted,
-    };
+    fromTheme = themeLook(theme?.colors ?? {}, theme ? theme.type === "dark" : dark());
   };
   void refresh();
   // A new theme: the theme's colours until a panel reports the new look.
