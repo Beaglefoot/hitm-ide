@@ -17,7 +17,8 @@
     "onWebviewPanel:hitm.session",
     "onView:hitm.sidebar",
     "onView:hitm.outline",
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "workspaceContains:**/docs/decisions/*.md"
   ],
   "contributes": {
     "commands": [

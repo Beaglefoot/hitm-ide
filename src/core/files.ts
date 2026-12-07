@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { fileCompletions, type Completion } from "./complete.ts";
 
@@ -72,4 +73,26 @@ export class FileResolver {
     await Promise.all(names.map(async (n) => (found[n] = await this.resolve(n))));
     return found;
   }
+}
+
+/**
+ * The repository folder of Source Control's commit message box, from its
+ * document's URI: `vscode-scm:git/scm0/input?rootUri=file%3A%2F%2F%2Fp`. The
+ * query may come encoded twice. Undefined for any other URI.
+ */
+export function scmInputFolder(uri: string): string | undefined {
+  if (!uri.startsWith("vscode-scm:")) return undefined;
+  const query = uri.slice(uri.indexOf("?") + 1);
+  for (const part of uri.includes("?") ? query.split("&") : []) {
+    if (!part.startsWith("rootUri=")) continue;
+    let value = part.slice("rootUri=".length);
+    for (let i = 0; i < 3 && !value.startsWith("file:"); i++) value = decodeURIComponent(value);
+    if (!value.startsWith("file:")) return undefined;
+    try {
+      return fileURLToPath(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }

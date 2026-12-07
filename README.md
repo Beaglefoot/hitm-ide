@@ -46,6 +46,15 @@ the title. When what those files say changes, the panel runs `dec index`, which 
 `docs/decisions/INDEX.md` (`dec index --check` is for CI). Claude is told about them
 when the project has any.
 
+A decision cited outside Markdown works too. In any file, code or a commit message,
+`ADR 20261106-163402` (where the file exists) and `[[adr:20261106-163402]]` get the
+decision's hover card, and F12 opens the file; nothing else is a reference there. In
+code a CodeLens over the line names the decision and its status, `replaced by …`
+included, and a click opens it. In Source Control's commit message box, typing `ADR`
+offers the project's decisions by id or title and inserts `ADR id`. In the
+terminal, `ADR id` (in `git log`, say) is a link to the file. The extension starts by
+itself in a workspace with files in `docs/decisions/`.
+
 While a panel is open, `terms index` keeps the project's term index current: where
 each term's words appear in its Markdown, which `terms where "hover card"` lists. It
 runs when a Markdown file or the term list changes, and reads only the files that
@@ -258,12 +267,17 @@ starts a fresh session with its own ledger.
   reads the folder's document items with `src/core/documentStore.ts`, finds the
   references with `DocumentReferences` in `src/core/markup.ts`, as the panel does,
   and reads ticket records from `.claude/tickets/`; it sends them as semantic
-  tokens and links tickets to their trackers. `src/termsClient.ts` starts the
-  server for Markdown files, draws every card as the panel's
+  tokens and links tickets to their trackers. In any other file it finds only the
+  decisions cited (`citedDecisions` in `src/core/markup.ts`), for hover, go to
+  definition and a CodeLens in code; it registers its colours for Markdown alone,
+  so a language's own colours stay. `src/termsClient.ts` starts the
+  server for every file and the commit message box, draws every card as the panel's
   (`src/core/hoverCard.ts`), draws the reference tokens as decorations in the
   theme's link and error colours, runs a ticket card's buttons with the window's
   `Tickets` (`src/tickets.ts`), and binds F12 in Markdown to open a ticket in the
-  browser, else go to the definition.
+  browser, else go to the definition. It also offers decisions in the commit
+  message box and links `ADR id` in the terminal, from the server's
+  `hitm/decisions` request.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;
   `src/core/theme.ts` reads it (includes, customizations), and
   `src/core/highlight.ts` colours fences with it through Shiki, in the webview. The

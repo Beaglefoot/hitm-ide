@@ -19,7 +19,7 @@ import { bindDiagram } from "./diagram.ts";
 import { DocumentIndex, outsideFences } from "./documents.ts";
 import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
 import { findNear, inflectedUses, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
-import { isRetired, rules as termRules, type Rule, scanLine, type TermHit } from "./termMatch.ts";
+import { isRetired, rules as termRules, type Rule, scanLine, splitLines, type TermHit } from "./termMatch.ts";
 import { ticketLink } from "./tickets.ts";
 import type { DocItem, MarkupSettings, Snapshot, TermEntry } from "./types.ts";
 
@@ -720,4 +720,28 @@ export class DocumentReferences {
     });
     return out.sort((a, b) => a.line - b.line || a.start - b.start);
   }
+}
+
+/** A decision cited in code or a commit message: [[adr:id]], or ADR id. The case of ADR is checked after. */
+const CITED_ADR = new RegExp(String.raw`\[\[(?<wiki>\s*adr:[^\[\]\n]{1,80})\]\]|${NOT_WORD_BEFORE}(?<adr>${ADR})${NOT_WORD_AFTER}`, "giu");
+
+/**
+ * The decisions a file that is not Markdown cites (P36): `[[adr:id]]`, missing
+ * when no file has the id, and `ADR id` where the file exists and in capitals, as
+ * in a document. Anywhere in the file, comments and strings alike: the forms are
+ * specific enough not to need the language's comment syntax. Nothing else is a
+ * reference there.
+ */
+export function citedDecisions(text: string, docs: DocumentIndex): FoundRef[] {
+  const out: FoundRef[] = [];
+  splitLines(text).forEach((line, i) => {
+    for (const m of line.matchAll(CITED_ADR)) {
+      const { wiki, adr } = m.groups!;
+      const key = docs.decisionKey(wiki ?? adr);
+      if (!key || (adr && (!adr.startsWith("ADR") || !docs.get(key)))) continue;
+      const ref: RefMeta = wiki ? documentRef(key, docs, wiki.trim()) : { kind: "document", key, label: adr };
+      out.push({ line: i, start: m.index, end: m.index + m[0].length, ref });
+    }
+  });
+  return out;
 }

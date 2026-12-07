@@ -2,7 +2,9 @@
 // references for the term list's words in Markdown prose, diagnostics on
 // retired words with quick fixes (P27), and hints on near matches (P80). Also
 // hover cards and go to definition for the other references a Markdown file
-// cites (P68): document references, tickets and issues, file paths. Kept free of VS Code,
+// cites (P68): document references, tickets and issues, file paths. In any other
+// file, a commit message included, only the decisions it cites (P36): hover cards,
+// go to definition, and in code a CodeLens over each line that cites one. Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -19,6 +21,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   type CodeAction,
   CodeActionKind,
+  type CodeLens,
+  CodeLensRefreshRequest,
   createConnection,
   type Diagnostic,
   DiagnosticSeverity,
@@ -27,6 +31,7 @@ import {
   type Location,
   MarkupKind,
   ProposedFeatures,
+  SemanticTokensRegistrationType,
   TextDocuments,
   TextDocumentSyncKind,
   TextEdit,
@@ -35,11 +40,11 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
 import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
-import { FileResolver } from "./core/files.ts";
-import { type RefAt, refMarkdown } from "./core/hoverCard.ts";
+import { FileResolver, scmInputFolder } from "./core/files.ts";
+import { decisionLens, type RefAt, refMarkdown } from "./core/hoverCard.ts";
 import { readIssueContext } from "./core/issueFetch.ts";
 import { type IssueContext, isIssueKey, shortKey } from "./core/issues.ts";
-import { DocumentReferences, type FoundRef } from "./core/markup.ts";
+import { citedDecisions, DocumentReferences, type FoundRef } from "./core/markup.ts";
 import { parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.ts";
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
@@ -73,6 +78,14 @@ import type { DocItem, MarkupSettings, TermEntry } from "./core/types.ts";
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 const log = (line: string) => connection.console.log(line);
+
+/**
+ * Whether a document is Markdown, whose prose gets the term list's words and every
+ * reference; any other file gets only the decisions it cites (P36).
+ */
+const isProse = (doc: TextDocument) => doc.languageId === "markdown";
+/** A commit message, in a file or in Source Control's box: cards, but no CodeLens. */
+const COMMIT_MESSAGES = new Set(["git-commit", "scminput"]);
 
 function readText(path: string): Promise<string | undefined> {
   return new Promise((resolve) => readFile(path, "utf8", (err, text) => resolve(err ? undefined : text)));
@@ -261,7 +274,7 @@ function hash(text: string): number {
 
 async function hitUnder(uri: string, line: number, character: number): Promise<{ project: Project; hit: TermHit } | undefined> {
   const doc = documents.get(uri);
-  const project = doc && (await projectFor(uri));
+  const project = doc && isProse(doc) && (await projectFor(uri));
   if (!doc || !project) return undefined;
   const hit = hitAt(hitsIn(project, uri, doc.getText(), doc.version), line, character);
   return hit && { project, hit };
@@ -276,7 +289,7 @@ async function entryUnder(uri: string, line: number, character: number): Promise
   const found = await hitUnder(uri, line, character);
   if (found) return { project: found.project, entry: found.hit.entry };
   const doc = documents.get(uri);
-  const project = doc && (await projectFor(uri));
+  const project = doc && isProse(doc) && (await projectFor(uri));
   const hint = doc && project && hitAt(hintsIn(project, uri, doc.getText(), doc.version), line, character);
   return hint && project ? { project, entry: hint.entry } : undefined;
 }
@@ -301,6 +314,7 @@ const RETIRE_TOO = "hitm.terms.retireToo";
  * documents get none.
  */
 async function publish(doc: TextDocument): Promise<void> {
+  if (!isProse(doc)) return;
   const project = await projectFor(doc.uri);
   const diagnostics: Diagnostic[] = [];
   if (project) {
@@ -332,9 +346,21 @@ async function definition(project: Project, entry: TermEntry): Promise<Location 
 
 /** Whether the editor can be asked to colour its documents again; VS Code can. */
 let canRefreshTokens = false;
+/** Whether the editor can be asked for its CodeLenses again, when the decisions they show change. */
+let canRefreshLenses = false;
+/**
+ * Whether colours are registered for Markdown alone, once initialized. Every
+ * file is synced for the decisions it cites, and a provider for all of them could
+ * take a language's own colours away. An editor that cannot register them later
+ * gets them for every file, empty but for Markdown.
+ */
+let tokensLater = false;
+const TOKENS_LEGEND = { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenModifiers: [] };
 
 connection.onInitialize(({ capabilities, workspaceFolders }) => {
   canRefreshTokens = !!capabilities.workspace?.semanticTokens?.refreshSupport;
+  canRefreshLenses = !!capabilities.workspace?.codeLens?.refreshSupport;
+  tokensLater = !!capabilities.textDocument?.semanticTokens?.dynamicRegistration;
   canConfigure = !!capabilities.workspace?.configuration;
   folders = (workspaceFolders ?? [])
     .filter((f) => f.uri.startsWith("file:"))
@@ -346,12 +372,17 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
-      semanticTokensProvider: { legend: { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenModifiers: [] }, full: true },
+      ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
+      codeLensProvider: { resolveProvider: false },
       documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO] },
     },
   };
+});
+
+connection.onInitialized(() => {
+  if (tokensLater) void connection.client.register(SemanticTokensRegistrationType.type, { documentSelector: [{ language: "markdown" }], legend: TOKENS_LEGEND, full: true });
 });
 
 /**
@@ -362,7 +393,7 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
  */
 connection.languages.semanticTokens.on(async ({ textDocument }) => {
   const doc = documents.get(textDocument.uri);
-  if (!doc) return { data: [] };
+  if (!doc || !isProse(doc)) return { data: [] };
   const project = await projectFor(textDocument.uri);
   const refs = await resolvedRefs(textDocument.uri);
   const tokens: Array<Place & { type: number }> = refs.map(({ found, at }) => ({
@@ -414,7 +445,7 @@ async function references(project: Project, entry: TermEntry, withDefinition: bo
   // the project, since an unsaved edit may have added or removed some.
   const paths = new Set([...indexedFiles(project.index, entry.words).keys()].map((p) => join(project.root, p)));
   for (const doc of documents.all()) {
-    if (!doc.uri.startsWith("file:")) continue;
+    if (!doc.uri.startsWith("file:") || !isProse(doc)) continue;
     const path = fileURLToPath(doc.uri);
     if (project.contains(path)) paths.add(path);
   }
@@ -651,8 +682,10 @@ class DocRoot {
     this.stop = watchMarkdown(dir, () => {
       this.items = undefined;
       this.version++;
-      // An item added or removed changes which references exist, and so their colours.
+      // An item added or removed changes which references exist, and so their colours
+      // and what the CodeLenses over decisions say.
       if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
+      if (canRefreshLenses) void connection.sendRequest(CodeLensRefreshRequest.type);
     });
   }
 
@@ -708,10 +741,21 @@ function repoOf(folder: string): Promise<string | undefined> {
  * references: reading the folder it sits in, the home folder say, could take long.
  */
 async function rootFor(uri: string): Promise<DocRoot | undefined> {
+  // Source Control's commit message box names its repository.
+  const scm = scmInputFolder(uri);
+  if (scm) return rootIn(scm);
   if (!uri.startsWith("file:")) return undefined;
-  const path = fileURLToPath(uri);
-  const dir = folders.find((f) => path.startsWith(f + sep)) ?? (await projectFor(uri))?.root ?? (await repoOf(dirname(path)));
-  if (!dir) return undefined;
+  return rootIn(dirname(fileURLToPath(uri)));
+}
+
+/** The folder references resolve against for files in DIR, as rootFor finds it. */
+async function rootIn(dir: string): Promise<DocRoot | undefined> {
+  const found = folders.find((f) => dir === f || dir.startsWith(f + sep)) ?? (await projectIn(dir))?.root ?? (await repoOf(dir));
+  if (!found) return undefined;
+  return rootAt(found);
+}
+
+function rootAt(dir: string): DocRoot {
   let root = docRoots.get(dir);
   if (!root) docRoots.set(dir, (root = new DocRoot(dir)));
   return root;
@@ -739,7 +783,11 @@ interface Resolved {
   target?: Location;
 }
 
-/** The references a document cites, as found, kept while neither its text nor what they resolve against changes. */
+/**
+ * The references a document cites, as found, kept while neither its text nor what
+ * they resolve against changes: in Markdown, as the panel reads a reply; in any
+ * other file, the decisions it cites.
+ */
 async function refsIn(uri: string): Promise<{ root: DocRoot; reader: Awaited<ReturnType<DocRoot["reader"]>>; refs: FoundRef[] } | undefined> {
   const doc = documents.get(uri);
   const root = doc && (await rootFor(uri));
@@ -747,7 +795,10 @@ async function refsIn(uri: string): Promise<{ root: DocRoot; reader: Awaited<Ret
   const reader = await root.reader();
   const key = `${reader.key}:${doc.version}`;
   let cached = refCache.get(uri);
-  if (cached?.key !== key) refCache.set(uri, (cached = { key, refs: reader.refs.find(doc.getText()) }));
+  if (cached?.key !== key) {
+    const refs = isProse(doc) ? reader.refs.find(doc.getText()) : citedDecisions(doc.getText(), reader.index);
+    refCache.set(uri, (cached = { key, refs }));
+  }
   return { root, reader, refs: cached.refs };
 }
 
@@ -817,6 +868,53 @@ connection.onDocumentLinks(async ({ textDocument }) => {
     if (at.kind === "ticket" && at.url) links.push({ range: range(found), target: at.url, tooltip: `Open ${at.label}` });
   }
   return links;
+});
+
+/** The command a decision's CodeLens runs to open its file: the editor's own, given the file's URI and line. */
+const OPEN_DECISION = "hitm.openDecision";
+
+/**
+ * A CodeLens over each line of code that cites a decision (P36): its title and
+ * status, a click opening its file. Not in Markdown, which has the cards, nor in a
+ * commit message.
+ */
+connection.onCodeLens(async ({ textDocument }): Promise<CodeLens[]> => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc || isProse(doc) || COMMIT_MESSAGES.has(doc.languageId) || !doc.uri.startsWith("file:")) return [];
+  const lenses: CodeLens[] = [];
+  for (const { found, at, target } of await resolvedRefs(textDocument.uri)) {
+    const title = decisionLens(at);
+    if (!title) continue;
+    const line = { start: { line: found.line, character: 0 }, end: { line: found.line, character: 0 } };
+    // A missing one says so, and opens nothing.
+    const command = target ? { title, command: OPEN_DECISION, arguments: [target.uri, target.range.start.line] } : { title, command: "" };
+    lenses.push({ range: line, command });
+  }
+  return lenses;
+});
+
+/** A decision as completion and the terminal's links offer it. */
+interface DecisionInfo {
+  id: string;
+  title: string;
+  status: string;
+  replaced: boolean;
+  uri: string;
+  line: number;
+}
+
+/**
+ * The decisions of the project a document or a folder is in, for what VS Code's
+ * client offers outside the server's documents: completion in Source Control's
+ * commit message box, and links in the terminal (P36).
+ */
+connection.onRequest("hitm/decisions", async ({ uri, folder }: { uri?: string; folder?: string }): Promise<DecisionInfo[]> => {
+  const root = folder ? await rootIn(folder) : uri ? await rootFor(uri) : undefined;
+  if (!root) return [];
+  const { index } = await root.reader();
+  return index.items
+    .filter((i) => i.decision)
+    .map((i) => ({ id: i.decision!.id, title: i.text, status: i.decision!.status, replaced: i.decision!.replaced, uri: pathToFileURL(i.path).href, line: i.line - 1 }));
 });
 
 /** What VS Code's client draws a reference's card from (P68), as the panel draws it. */

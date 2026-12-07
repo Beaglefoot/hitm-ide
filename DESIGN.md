@@ -840,10 +840,28 @@ The reasons and the options weighed.
   that one. Completion offers decisions by title or id and inserts `[[adr:id]]`.
 - Claude is told about decision files in the markup prompt only when the project has
   some.
+- Outside Markdown, a file gets only the decisions it cites: `[[adr:id]]`, and
+  `ADR id` where the file exists and in capitals. They count anywhere in the file,
+  comments and strings alike: the forms are specific enough without the language's
+  comment syntax. Each gets the decision's card and F12 opens its file. Tickets,
+  paths and term words are not references there (P89). They are not coloured: the
+  terms server registers its colours for Markdown alone, so a language keeps its own.
+- In code, a CodeLens over each line that cites a decision shows its title and
+  status (`ADR · <title> · active`; a replaced one `replaced by <its title>`), one
+  per decision on the line, and a click opens the file. A missing id's lens says no
+  file has it. Markdown has no lens, since it has the cards and colours, and neither
+  has a commit message.
+- In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get
+  the cards; typing `ADR` in either offers the project's decisions by id or title,
+  active ones first, and inserts `ADR id`, the form GitHub and `git log` read. In the
+  terminal, `ADR id` is a link to its file where it exists, in the project of the
+  folder the shell is in. Commit messages shown by blame or the Timeline are out of
+  reach.
+- The extension starts by itself in a workspace with files in `docs/decisions/`.
 
-Later: hover cards for decisions in code and commits, and CodeLens above the code
-that cites one ("why is this line like that?" leads to a decision); decisions as
-comment threads on lines (open, resolved), like review threads.
+Later: "why is this line like that?" from git blame: a lens over lines whose last
+commit cites a decision, though the code does not (P88); decisions as comment
+threads on lines (open, resolved), like review threads.
 
 **Open**
 - Whether a promotion can also go to the user level (the user's `CLAUDE.md` or
@@ -970,7 +988,7 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
   as the panel's.
 - Left out of documents: a bare `#12`, which only the host could confirm, and the
   session's own references (`D3`, `M7`, `S2`), which mean nothing in a file.
-  Decisions in files come with the lasting record (P36).
+  Decisions cited outside Markdown are under [Decisions](#decisions).
 - A ticket key counts in a document when `hitm.ticketPrefixes` lists its prefix or
   the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
   the record's, with the panel's buttons: Fetch (Fetch again) with its cost, List

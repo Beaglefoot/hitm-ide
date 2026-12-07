@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { refCompletions } from "../src/core/complete.ts";
 import { decisionsSignature, DocumentIndex, mergeItems, parseDecision, parseMarkdown } from "../src/core/documents.ts";
 import { adrFile, DocumentStore } from "../src/core/documentStore.ts";
-import { refHover, refMarkdown, type RefAt } from "../src/core/hoverCard.ts";
-import { createMarkup, DocumentReferences } from "../src/core/markup.ts";
+import { scmInputFolder } from "../src/core/files.ts";
+import { decisionLens, refHover, refMarkdown, type RefAt } from "../src/core/hoverCard.ts";
+import { citedDecisions, createMarkup, DocumentReferences } from "../src/core/markup.ts";
 import { DECISIONS_PROMPT, markupPrompt } from "../src/core/prompt.ts";
 import type { DocItem, Snapshot } from "../src/core/types.ts";
 import { parseDecisions } from "../src/core/snapshot.ts";
@@ -221,4 +222,40 @@ test("a link to an ADR by id alone opens its file", () => {
   assert.equal(adrFile(join(folder, "20261106-163402")), join(folder, "20261106-163402-side-discussions-fork.md"));
   assert.equal(adrFile(join(folder, "20261231-000000")), undefined);
   assert.equal(adrFile(join(folder, "README")), undefined);
+});
+
+// P36: decisions cited in code and commit messages.
+
+test("in code, a decision is cited anywhere, comments and strings alike, and nothing else is a reference", () => {
+  const index = new DocumentIndex(items);
+  const code = [
+    "// Forks, per ADR 20261106-163402; see `ADR 20261101-090000`.",
+    'const why = "[[adr:20261106-163402]]"; // PLT-123 src/x.ts DESIGN.md#outline',
+    "# ADR 20990101-000000, adr 20261106-163402, XADR 20261106-163402, [[adr:20990101-000000]]",
+  ].join("\r\n");
+  assert.deepEqual(
+    citedDecisions(code, index).map((r) => `${r.line}:${r.start}:${code.split("\r\n")[r.line].slice(r.start, r.end)}=${r.ref.label}${r.ref.missing ? "!" : ""}`),
+    [
+      "0:14:ADR 20261106-163402=ADR 20261106-163402",
+      "0:40:ADR 20261101-090000=ADR 20261101-090000",
+      "1:13:[[adr:20261106-163402]]=Side discussions fork the main session",
+      "2:66:[[adr:20990101-000000]]=adr:20990101-000000!",
+    ],
+  );
+});
+
+test("a decision's CodeLens: its title and status, what replaced it, or that no file has it", () => {
+  assert.equal(decisionLens({ kind: "document", item: fork, needs: [] }), "ADR · Side discussions fork the main session · active");
+  assert.equal(decisionLens({ kind: "document", item: old, needs: [], replacedBy: fork }), "ADR · Side discussions start empty · replaced by Side discussions fork the main session");
+  assert.equal(decisionLens({ kind: "document", item: old, needs: [] }), "ADR · Side discussions start empty · replaced by ADR 20261106-163402");
+  assert.equal(decisionLens({ kind: "missing", key: "adr:20990101-000000", lookedIn: [] }), "ADR 20990101-000000 · no such decision in docs/decisions/");
+  assert.equal(decisionLens({ kind: "missing", key: "P99", lookedIn: [] }), undefined);
+  assert.equal(decisionLens({ kind: "file", path: "/p/x.ts", label: "x.ts" }), undefined);
+});
+
+test("the commit message box's repository comes from its URI, encoded once or twice", () => {
+  assert.equal(scmInputFolder("vscode-scm:git/scm0/input?rootUri=file%3A%2F%2F%2FUsers%2Fme%2Fp"), "/Users/me/p");
+  assert.equal(scmInputFolder("vscode-scm:git/scm0/input?rootUri%3Dx&rootUri=file%253A%252F%252F%252Fp%2520q"), "/p q");
+  assert.equal(scmInputFolder("vscode-scm:git/scm0/input"), undefined);
+  assert.equal(scmInputFolder("file:///p/COMMIT_EDITMSG"), undefined);
 });

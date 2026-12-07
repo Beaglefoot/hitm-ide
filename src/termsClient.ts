@@ -1,7 +1,11 @@
 // Starts the terms language server (src/termsServer.ts) for Markdown files:
 // hover cards, go to definition and find references for the term list's words;
 // hover cards and go to definition for document references, tickets and file
-// paths (P68), drawn as the panel draws their cards.
+// paths (P68), drawn as the panel draws their cards. In any other file, a commit
+// message included, the decisions it cites (P36): their cards, and in code a
+// CodeLens over each line that cites one. Here too, outside the server's
+// documents: completion of decisions in Source Control's commit message box, and
+// `ADR id` in the terminal as a link to its file.
 //
 // Near matches are drawn here as the conversation panel draws them: a dotted
 // underline across the whole match. VS Code draws a Hint diagnostic only as three
@@ -249,6 +253,87 @@ async function goToDefinition(): Promise<void> {
   await vscode.commands.executeCommand("editor.action.revealDefinition");
 }
 
+/** A decision as the server lists it, for completion and the terminal's links (P36). */
+interface DecisionInfo {
+  id: string;
+  title: string;
+  status: string;
+  replaced: boolean;
+  uri: string;
+  line: number;
+}
+
+/** The decisions of the project a document or a folder is in; none before the server runs. */
+async function decisionsFor(where: { uri: string } | { folder: string }): Promise<DecisionInfo[]> {
+  if (!running) return [];
+  try {
+    return await running.sendRequest<DecisionInfo[]>("hitm/decisions", where);
+  } catch {
+    return [];
+  }
+}
+
+async function openAt(uri: vscode.Uri, line: number): Promise<void> {
+  const at = new vscode.Position(line, 0);
+  await vscode.window.showTextDocument(uri, { selection: new vscode.Range(at, at) });
+}
+
+/** `ADR`, then what is typed after it: some of an id, or a word of a title. */
+const TYPING_ADR = /(?<![\p{L}\p{N}_/.~-])ADR(?:[ \u00a0]([\p{L}\p{N}_-]*))?$/iu;
+
+/**
+ * Completion in a commit message (P36), once `ADR` is typed: the project's
+ * decisions whose id starts with what follows it or whose title has it, active
+ * ones first. It inserts `ADR id`, the form a commit is read in outside HITM.
+ */
+async function decisionCompletions(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.CompletionItem[]> {
+  const before = document.lineAt(position.line).text.slice(0, position.character);
+  const typed = TYPING_ADR.exec(before);
+  if (!typed) return [];
+  const query = (typed[1] ?? "").toLowerCase();
+  const range = new vscode.Range(position.line, typed.index, position.line, position.character);
+  const found = (await decisionsFor({ uri: document.uri.toString() })).filter((d) => d.id.startsWith(query) || d.title.toLowerCase().includes(query));
+  return found.map((d) => {
+    const item = new vscode.CompletionItem({ label: d.title, description: `ADR ${d.id}${d.replaced ? " · replaced" : ""}` }, vscode.CompletionItemKind.Reference);
+    item.insertText = `ADR ${d.id}`;
+    item.range = range;
+    // Matched here already, so VS Code keeps every one.
+    item.filterText = typed[0];
+    item.sortText = `${d.replaced ? 1 : 0}${d.id}`;
+    return item;
+  });
+}
+
+interface DecisionLink extends vscode.TerminalLink {
+  decision: DecisionInfo;
+}
+
+/** The decisions of each folder a terminal is in, kept briefly: a hover asks for the links of every line shown. */
+const terminalDecisions = new Map<string, { at: number; list: Promise<DecisionInfo[]> }>();
+
+/** The folder a terminal is in: where its shell says it is, else where it started, else the workspace's first folder. */
+function terminalFolder(terminal: vscode.Terminal): string | undefined {
+  const cwd = terminal.shellIntegration?.cwd ?? ("cwd" in terminal.creationOptions ? terminal.creationOptions.cwd : undefined);
+  if (cwd) return typeof cwd === "string" ? cwd : cwd.fsPath;
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+}
+
+const ADR_IN_TERMINAL = /(?<![\p{L}\p{N}_/.~-])ADR[ \u00a0](\d{8}-\d{6})(?![\p{L}\p{N}_])/gu;
+
+/** `ADR id` in the terminal, `git log` say, as a link to its file, where the file exists (P36). */
+async function decisionLinks(context: vscode.TerminalLinkContext): Promise<DecisionLink[]> {
+  const matches = [...context.line.matchAll(ADR_IN_TERMINAL)];
+  const folder = matches.length ? terminalFolder(context.terminal) : undefined;
+  if (!folder) return [];
+  let cached = terminalDecisions.get(folder);
+  if (!cached || Date.now() - cached.at > 5000) terminalDecisions.set(folder, (cached = { at: Date.now(), list: decisionsFor({ folder }) }));
+  const decisions = await cached.list;
+  return matches.flatMap((m) => {
+    const decision = decisions.find((d) => d.id === m[1]);
+    return decision ? [{ startIndex: m.index, length: m[0].length, tooltip: `Open ${decision.title}`, decision }] : [];
+  });
+}
+
 export function registerTermsServer(context: vscode.ExtensionContext): void {
   const module = vscode.Uri.joinPath(context.extensionUri, "dist", "termsServer.cjs").fsPath;
   const server: ServerOptions = {
@@ -296,7 +381,9 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
   };
 
   const client = new LanguageClient("hitm.terms", "HITM terms", server, {
-    documentSelector: [{ scheme: "file", language: "markdown" }],
+    // Every file, for the decisions it cites; the server colours Markdown alone. And
+    // Source Control's commit message box.
+    documentSelector: [{ scheme: "file" }, { scheme: "vscode-scm" }],
     // hitm.ticketUrl and hitm.ticketPrefixes: the server asks for them, and hears when they change.
     synchronize: { configurationSection: "hitm" },
     middleware: {
@@ -343,6 +430,12 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
   });
   context.subscriptions.push(
     vscode.commands.registerCommand("hitm.goToDefinition", () => goToDefinition()),
+    vscode.commands.registerCommand("hitm.openDecision", (uri: string, line: number) => openAt(vscode.Uri.parse(uri), line)),
+    vscode.languages.registerCompletionItemProvider([{ language: "scminput" }, { language: "git-commit" }], { provideCompletionItems: decisionCompletions }, " "),
+    vscode.window.registerTerminalLinkProvider({
+      provideTerminalLinks: decisionLinks,
+      handleTerminalLink: (link: DecisionLink) => openAt(vscode.Uri.parse(link.decision.uri), link.decision.line),
+    }),
     vscode.commands.registerCommand(HOVER_COMMANDS.fetchTicket, (root: string, key: string) => {
       openTickets(root);
       return showWork(`Fetching ${key}…`, `Fetched ${key}`, key, (r) => r?.fetched, () => tickets.fetch(key));
