@@ -842,12 +842,20 @@ The reasons and the options weighed.
   that one. Completion offers decisions by title or id and inserts `[[adr:id]]`.
 - Claude is told about decision files in the markup prompt only when the project has
   some.
-- Outside Markdown, a file gets only the decisions it cites: `[[adr:id]]`, and
-  `ADR id` where the file exists and in capitals. They count anywhere in the file,
-  comments and strings alike: the forms are specific enough without the language's
-  comment syntax. Each gets the decision's card and F12 opens its file. Tickets,
-  paths and term words are not references there (P89). They are coloured as in
-  Markdown: the link colour, or the error colour with a wavy underline for a
+- In code, references count in comments only, every kind a Markdown file has but
+  term words: decisions (`[[adr:id]]`, and `ADR id` where the file exists), tickets
+  and issues, files that exist, plan items and headings. A bare `#12` stays out, as
+  in Markdown, and term words wait for code names to be split (P29). The terms
+  server finds comments from each language's syntax (`//` and `/* */`, `#`, `--`,
+  `<!-- -->`, and so on), skips string literals so that `"http://x"` is not taken
+  for one, and counts Python's docstrings as comments; inside a comment it reads as
+  in Markdown, so inline code is a mention. A string is not prose: an import's path
+  is not a link. In a language whose comments it does not know, only decisions
+  count, anywhere in the file, since their form is specific enough. A commit
+  message, in the box or in `COMMIT_EDITMSG`, is read whole.
+- Each gets the card it has in Markdown, F12 (a ticket's opens its page), and Cmd+click
+  on a ticket. They are coloured as in
+  Markdown: the link colour, a ticket bold, or the error colour with a wavy underline for a
   missing one. Not as semantic tokens, which the server registers for Markdown
   alone so that a language keeps its own colours: VS Code's client asks the server
   for them with a request of its own and draws them as decorations. The commit
@@ -1011,7 +1019,7 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 - F12 and Ctrl+click open a document reference at its line and a file at its line;
   on a ticket they open its page in the browser, as a click in the panel does.
   Ctrl+click on a ticket is a document link from the server, so other editors get
-  it too. F12 is HITM's own command in Markdown, which opens a ticket and otherwise
+  it too. F12 is HITM's own command, in Markdown and in code (P89), which opens a ticket and otherwise
   goes to the definition: a definition provider cannot open a browser, since VS
   Code also asks it while Ctrl is held over a word.
 - A card has an Open button where the panel says "Click to open", since a click in

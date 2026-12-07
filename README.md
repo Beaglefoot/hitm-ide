@@ -46,10 +46,13 @@ the title. When what those files say changes, the panel runs `dec index`, which 
 `docs/decisions/INDEX.md` (`dec index --check` is for CI). Claude is told about them
 when the project has any.
 
-A decision cited outside Markdown works too. In any file, code or a commit message,
-`ADR 20261106-163402` (where the file exists) and `[[adr:20261106-163402]]` are in the
-link colour (red if no file has the id), get the decision's hover card, and F12 opens
-the file; nothing else is a reference there. In Source Control's commit message box, typing `ADR`
+References work in code too, in its comments: decisions, tickets and issues, files
+that exist, plan items and headings, but not term words. They are coloured, get the
+card they have in Markdown, and F12 opens them (a ticket in the browser). Strings
+are not read, so an import's path is not a link. A commit message counts whole, in
+Source Control's box or in `COMMIT_EDITMSG`. In a language whose comments HITM does
+not know, only `ADR 20261106-163402` and `[[adr:20261106-163402]]` count, anywhere
+in the file. In Source Control's commit message box, typing `ADR`
 offers the project's decisions by id or title and inserts `ADR id`. In the
 terminal, `ADR id` (in `git log`, say) is a link to the file. The extension starts by
 itself in a workspace with files in `docs/decisions/`.
@@ -266,16 +269,17 @@ starts a fresh session with its own ledger.
   reads the folder's document items with `src/core/documentStore.ts`, finds the
   references with `DocumentReferences` in `src/core/markup.ts`, as the panel does,
   and reads ticket records from `.claude/tickets/`; it sends them as semantic
-  tokens and links tickets to their trackers. In any other file it finds only the
-  decisions cited (`citedDecisions` in `src/core/markup.ts`), for hover, go to
-  definition and colours; it registers its semantic tokens for Markdown
-  alone, so a language's own colours stay, and answers `hitm/refTokens` with the
-  decisions' places, which the client draws as decorations. `src/termsClient.ts` starts the
+  tokens and links tickets to their trackers. In code it reads the same references
+  in the comments `src/core/comments.ts` keeps, by language; in a language it does
+  not know, only the decisions cited (`citedDecisions` in `src/core/markup.ts`). It
+  registers its semantic tokens for Markdown alone, so a language's own colours
+  stay, and answers `hitm/refTokens` with the places of a code file's references,
+  which the client draws as decorations. `src/termsClient.ts` starts the
   server for every file and the commit message box, draws every card as the panel's
   (`src/core/hoverCard.ts`), draws the reference tokens as decorations in the
   theme's link and error colours, runs a ticket card's buttons with the window's
-  `Tickets` (`src/tickets.ts`), and binds F12 in Markdown to open a ticket in the
-  browser, else go to the definition. It also offers decisions in the commit
+  `Tickets` (`src/tickets.ts`), and binds F12 to open a ticket in the browser, else
+  go to the definition. It also offers decisions in the commit
   message box and links `ADR id` in the terminal, from the server's
   `hitm/decisions` request.
 - `src/theme.ts` finds the active colour theme's file and says when it changes;

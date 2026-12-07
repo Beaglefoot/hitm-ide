@@ -102,7 +102,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P43: Archive origin transcripts so cleanup does not break their links (needs: P41)
 - [x] P44: Shared "not this idea here" marks in the term list: `terms rm N @ path:line` marks one place, known by the words around it; check, the index, `terms where` and the terms server leave it out ([index](DESIGN.md#index-and-navigation))
 - [ ] P67: Search conversations by free text, over the transcript index; a result opens the panel at its message (needs: P39)
-- [ ] P89: Tickets and file paths cited in code comments get the cards they have in Markdown (needs: P36)
+- [x] P89: References in code comments get the cards, colours and F12 they have in Markdown (decisions, tickets and issues, files, plan items and headings; not term words), from each language's comment syntax; a commit message read whole ([decisions](DESIGN.md#decisions))
 - [x] P68: Hover cards in Markdown files on tickets, file paths and document references, from the terms server, drawn as the panel's cards and coloured as the panel colours them; F12 and Ctrl+click open document references and file paths, and a ticket's page in the browser. Decisions come with P36 ([index](DESIGN.md#index-and-navigation))
 
 ## [Tickets](DESIGN.md#tickets)

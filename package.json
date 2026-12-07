@@ -59,7 +59,7 @@
       {
         "command": "hitm.goToDefinition",
         "key": "f12",
-        "when": "editorTextFocus && editorLangId == markdown"
+        "when": "editorTextFocus"
       }
     ],
     "configuration": {

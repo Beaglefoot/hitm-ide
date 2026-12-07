@@ -2,7 +2,8 @@
 // hover cards, go to definition and find references for the term list's words;
 // hover cards and go to definition for document references, tickets and file
 // paths (P68), drawn as the panel draws their cards. In any other file, a commit
-// message included, the decisions it cites (P36): their cards and colours. Here
+// message included, the references in its comments (P89), or in a language the
+// server does not know, the decisions it cites (P36): their cards and colours. Here
 // too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
@@ -227,7 +228,7 @@ async function showWork(doing: string, done: string, key: string, stamp: (r: Tic
 }
 
 /**
- * F12 in Markdown: a ticket under the cursor opens in the browser, as the panel's
+ * F12 in any file: a ticket under the cursor opens in the browser, as the panel's
  * click opens it; anything else goes to its definition as F12 always does. A
  * definition provider cannot open a browser: VS Code also asks it while Cmd
  * hovers, which would open the page on a hover.
@@ -455,8 +456,8 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     }),
     { dispose: () => void client.stop() },
   );
-  // A file that is not Markdown: the decisions it cites, coloured as Markdown's
-  // references are (P36), from the server's own request rather than semantic tokens.
+  // A file that is not Markdown: the references it cites, coloured as Markdown's
+  // are (P36, P89), from the server's own request rather than semantic tokens.
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
   const colourCode = async (document: vscode.TextDocument) => {
     if (document.languageId === "markdown" || document.uri.scheme !== "file") return;

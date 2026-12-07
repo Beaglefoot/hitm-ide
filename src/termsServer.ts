@@ -2,9 +2,10 @@
 // references for the term list's words in Markdown prose, diagnostics on
 // retired words with quick fixes (P27), and hints on near matches (P80). Also
 // hover cards and go to definition for the other references a Markdown file
-// cites (P68): document references, tickets and issues, file paths. In any other
-// file, a commit message included, only the decisions it cites (P36): hover cards,
-// go to definition, and their places for the client to colour. Kept free of VS Code,
+// cites (P68): document references, tickets and issues, file paths. In code, the
+// same references in its comments (P89), and a commit message read whole; in a
+// language it does not know, only the decisions it cites, anywhere (P36): hover
+// cards, go to definition, and their places for the client to colour. Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -36,6 +37,7 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
+import { commentsOnly } from "./core/comments.ts";
 import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import { FileResolver, scmInputFolder } from "./core/files.ts";
@@ -79,9 +81,23 @@ const log = (line: string) => connection.console.log(line);
 
 /**
  * Whether a document is Markdown, whose prose gets the term list's words and every
- * reference; any other file gets only the decisions it cites (P36).
+ * reference; any other file gets the references in its comments (P89).
  */
 const isProse = (doc: TextDocument) => doc.languageId === "markdown";
+/** A commit message, in a file or in Source Control's box: read whole, as prose without the term list's words. */
+const COMMIT_MESSAGES = new Set(["git-commit", "scminput"]);
+
+/**
+ * The references a document cites, read as the panel reads a reply: Markdown and
+ * a commit message whole, code in its comments, and in a language whose comments
+ * are not known, the decisions it cites anywhere, whose form is specific enough.
+ */
+function findRefs(doc: TextDocument, refs: DocumentReferences, index: DocumentIndex): FoundRef[] {
+  const text = doc.getText();
+  if (isProse(doc) || COMMIT_MESSAGES.has(doc.languageId)) return refs.find(text);
+  const comments = commentsOnly(text, doc.languageId);
+  return comments === undefined ? citedDecisions(text, index) : refs.find(comments);
+}
 
 function readText(path: string): Promise<string | undefined> {
   return new Promise((resolve) => readFile(path, "utf8", (err, text) => resolve(err ? undefined : text)));
@@ -402,7 +418,7 @@ function refToken({ found, at }: Resolved): Place & { type: number } {
 }
 
 /**
- * The decisions a file that is not Markdown cites, as reference tokens (P36). They
+ * The references a file that is not Markdown cites, as tokens (P36, P89). They
  * are not semantic tokens: a provider for every file could take a language's own
  * colours away. VS Code's client draws them as it draws Markdown's references, and
  * asks again when `hitm/refsChanged` says what they resolve against changed.
@@ -661,6 +677,7 @@ connection.onDidChangeConfiguration(() => {
   ticketSettings = undefined;
   settingsVersion++;
   if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
+  void connection.sendNotification("hitm/refsChanged");
 });
 
 /**
@@ -786,11 +803,7 @@ interface Resolved {
   target?: Location;
 }
 
-/**
- * The references a document cites, as found, kept while neither its text nor what
- * they resolve against changes: in Markdown, as the panel reads a reply; in any
- * other file, the decisions it cites.
- */
+/** The references a document cites (findRefs), kept while neither its text nor what they resolve against changes. */
 async function refsIn(uri: string): Promise<{ root: DocRoot; reader: Awaited<ReturnType<DocRoot["reader"]>>; refs: FoundRef[] } | undefined> {
   const doc = documents.get(uri);
   const root = doc && (await rootFor(uri));
@@ -798,10 +811,7 @@ async function refsIn(uri: string): Promise<{ root: DocRoot; reader: Awaited<Ret
   const reader = await root.reader();
   const key = `${reader.key}:${doc.version}`;
   let cached = refCache.get(uri);
-  if (cached?.key !== key) {
-    const refs = isProse(doc) ? reader.refs.find(doc.getText()) : citedDecisions(doc.getText(), reader.index);
-    refCache.set(uri, (cached = { key, refs }));
-  }
+  if (cached?.key !== key) refCache.set(uri, (cached = { key, refs: findRefs(doc, reader.refs, reader.index) }));
   return { root, reader, refs: cached.refs };
 }
 
