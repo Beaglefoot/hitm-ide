@@ -815,9 +815,16 @@ The reasons and the options weighed.
   Claude says so instead of promoting it. A promoted row's answer and text cannot be
   changed, nor the row reopened: `dec` refuses and says to promote a new decision
   that replaces the ADR.
-- The project `CLAUDE.md` (or `AGENTS.md` for other agents) imports the generated
-  index, so any agent session sees the titles, with or without HITM or the `dec`
-  plugin; full text is read from the files on demand.
+- The project's `CLAUDE.md` imports the generated index (`@docs/decisions/INDEX.md`),
+  so any agent session sees the titles, with or without HITM or the `dec` plugin;
+  full text is read from the files on demand. `dec promote` adds the import when
+  neither `CLAUDE.md` nor `.claude/CLAUDE.md` has it (making `CLAUDE.md` in a project
+  without one), so the first real ADR brings it, in the same commit. `dec index`
+  never touches these files: the editor runs it whenever ADR files change, and a
+  checkout whose ADRs are only test files must not gain an import.
+- `AGENTS.md`, read by other agents, cannot import a file, so `dec promote` adds a
+  line pointing to the index instead, and only to an `AGENTS.md` that exists: it
+  never makes one.
 - `dec promote` belongs in the `dec` tool, so it works from the CLI; HITM adds the
   button, hover cards and the sweep.
 - `INDEX.md` is written by `dec index`, in the `dec` tool, so it works from the CLI

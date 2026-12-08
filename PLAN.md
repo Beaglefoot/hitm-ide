@@ -83,7 +83,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P32: Lasting decisions in `docs/decisions/`, named by timestamp, with an index `dec index` writes; a document reference kind read by whole files, `[[adr:id]]` and `ADR id` (P69) ([decisions](DESIGN.md#decisions))
 - [x] P87: An ADRs section in the Lists sidebar: the ones the conversation cites, then the rest folded; a cited one's card has Go to ([sidebar](DESIGN.md#conversation-panel))
 - [x] P33: Decisions are open, decided, then promoted: `dec promote N` writes a decided row as an ADR (Claude writes the text, `--replaces` marks the old one); Promote to ADR on decided cards, a promoted one linking its ADR; `/dec sync` names the ones not promoted ([decisions](DESIGN.md#decisions))
-- [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
+- [x] P34: `dec promote` has `CLAUDE.md` import the index, and points an existing `AGENTS.md` at it; `dec index` leaves both alone ([decisions](DESIGN.md#decisions))
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
 - [x] P36: Decisions cited in code and commit messages: hover cards and F12 on `ADR id` and `[[adr:id]]` in any file (Markdown had them with P32); coloured as in Markdown; decisions offered in the commit message box; `ADR id` in the terminal links its file ([decisions](DESIGN.md#decisions))
 - ~~P88: A CodeLens from git blame: lines whose last commit cites a decision, though the code does not ("why is this line like that?")~~ Dropped: Claude writes most code and can cite the decision in a comment there ([why](DESIGN.md#decisions))

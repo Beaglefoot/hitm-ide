@@ -44,7 +44,9 @@ creation time, `20261106-163402`) and a slug; front matter (`id`, `status: activ
 `replaced by <id>`, `date`, `topic`, `origin`) is optional, and the first heading is
 the title. When what those files say changes, the panel runs `dec index`, which writes
 `docs/decisions/INDEX.md` (`dec index --check` is for CI). Claude is told about them
-when the project has any.
+when the project has any. `dec promote` also has the project's `CLAUDE.md` import the
+index, and points an existing `AGENTS.md` at it, so sessions without HITM or the `dec`
+plugin see the ADRs' titles; `dec index` leaves both files alone.
 
 References work in code too, in its comments: decisions, tickets and issues, files
 that exist, plan items and headings, but not term words. They are coloured, get the
