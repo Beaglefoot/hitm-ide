@@ -863,6 +863,23 @@ The reasons and the options weighed.
 - No CodeLens over code that cites a decision: it would repeat what the coloured
   citation and its card already say. A lens earns its place where it says what the
   line does not: from git blame (P88), and an ADR's places in code (P40).
+- "Why is this line like that?" (P88): a CodeLens over lines whose last commit,
+  as git blame names it, cites a decision the code does not. One lens over each run
+  of adjacent lines the same commit last changed, not one per line nor only on the
+  cursor's line; a commit that cites several decisions gives one lens each. It says
+  `ADR · title · status`, a replaced one naming what replaced it; its tooltip names
+  the commit by short id and subject; a click opens the ADR. No lens when the run,
+  or the comment just above it, cites that decision already: the citation and its
+  card say it there. Only decisions whose file exists count.
+- Blame reads the file as the editor has it, unsaved edits included, so the lenses
+  follow the lines as they move; lines changed since the last commit have none. Only
+  the last commit counts: one that only reformatted a line takes its place, unless
+  git is told to skip it (`blame.ignoreRevsFile`), which the lens honours as git does.
+  The lenses are asked for again when HEAD moves (a commit, a checkout, a reset) and
+  when the ADRs change. In code only: not in Markdown, nor in a commit message, and
+  nothing for a file git does not track.
+- The lens finds only what commits cite, so Claude cites the ADR it carries out in
+  the commit messages it writes (P90).
 - In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get
   the cards; typing `ADR` in either offers the project's decisions by id or title,
   active ones first, and inserts `ADR id`, the form GitHub and `git log` read. In the
@@ -871,9 +888,8 @@ The reasons and the options weighed.
   reach.
 - The extension starts by itself in a workspace with files in `docs/decisions/`.
 
-Later: "why is this line like that?" from git blame: a lens over lines whose last
-commit cites a decision, though the code does not (P88); decisions as comment
-threads on lines (open, resolved), like review threads.
+Later: decisions as comment threads on lines (open, resolved), like review
+threads.
 
 **Open**
 - Whether a promotion can also go to the user level (the user's `CLAUDE.md` or

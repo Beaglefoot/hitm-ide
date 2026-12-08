@@ -3,7 +3,8 @@
 // comments, string literals skipped so that "http://x" is not taken for one, and
 // Python's docstrings counted as comments. Everything else is blanked to spaces,
 // line breaks kept, so a reference's line and column hold in the file itself.
-// Kept free of VS Code: the terms server runs it.
+// Also which lines are a comment and nothing else, for the comment just above
+// lines a blame lens is over (P88). Kept free of VS Code: the terms server runs it.
 
 /** A comment marker that runs to the end of the line; SPACED when it must start the line or follow a space (`#` in a shell). */
 interface LineMarker {
@@ -61,9 +62,31 @@ const blank = (part: string) => part.replace(/[^\r\n]/g, " ");
  * id), their markers blanked; undefined for a language it does not know.
  */
 export function commentsOnly(text: string, language: string): string | undefined {
+  return splitComments(text, language)?.comments;
+}
+
+/**
+ * Which lines of TEXT are a comment and nothing else, markers alone included (a
+ * `*\/` or an empty `//`), as LANGUAGE writes them; undefined for a language it
+ * does not know. A blank line is not one.
+ */
+export function commentLines(text: string, language: string): boolean[] | undefined {
+  const split = splitComments(text, language);
+  if (!split) return undefined;
+  const code = split.code.split(/\r\n|\r|\n/);
+  return text.split(/\r\n|\r|\n/).map((line, i) => line.trim() !== "" && code[i].trim() === "");
+}
+
+/**
+ * TEXT twice, each the length of TEXT with line breaks kept: its comments alone,
+ * markers blanked; and its code alone, comments and their markers blanked and
+ * strings kept.
+ */
+function splitComments(text: string, language: string): { comments: string; code: string } | undefined {
   const syntax = SYNTAX[language];
   if (!syntax) return undefined;
   let out = "";
+  let code = "";
   let i = 0;
   const at = (s: string) => text.startsWith(s, i);
   while (i < text.length) {
@@ -72,8 +95,10 @@ export function commentsOnly(text: string, language: string): string | undefined
       const [open, close] = block;
       const end = text.indexOf(close, i + open.length);
       const stop = end < 0 ? text.length : end;
-      out += blank(open) + text.slice(i + open.length, stop) + blank(text.slice(stop, end < 0 ? stop : end + close.length));
-      i = end < 0 ? text.length : end + close.length;
+      const next = end < 0 ? text.length : end + close.length;
+      out += blank(open) + text.slice(i + open.length, stop) + blank(text.slice(stop, next));
+      code += blank(text.slice(i, next));
+      i = next;
       continue;
     }
     const line = syntax.line.find((m) => at(m.open) && (!m.spaced || i === 0 || /\s/.test(text[i - 1])));
@@ -81,6 +106,7 @@ export function commentsOnly(text: string, language: string): string | undefined
       const end = text.slice(i).search(/\r|\n/);
       const stop = end < 0 ? text.length : i + end;
       out += blank(line.open) + text.slice(i + line.open.length, stop);
+      code += blank(text.slice(i, stop));
       i = stop;
       continue;
     }
@@ -90,11 +116,13 @@ export function commentsOnly(text: string, language: string): string | undefined
       while (j < text.length && text[j] !== quote && (quote === "`" || (text[j] !== "\n" && text[j] !== "\r"))) j += text[j] === "\\" ? 2 : 1;
       const stop = Math.min(text[j] === quote ? j + 1 : j, text.length);
       out += blank(text.slice(i, stop));
+      code += text.slice(i, stop);
       i = stop;
       continue;
     }
     out += text[i] === "\n" || text[i] === "\r" ? text[i] : " ";
+    code += text[i];
     i++;
   }
-  return out;
+  return { comments: out, code };
 }

@@ -53,7 +53,10 @@ are not read, so an import's path is not a link. A commit message counts whole, 
 Source Control's box or in `COMMIT_EDITMSG`. In a language whose comments HITM does
 not know, only `ADR 20261106-163402` and `[[adr:20261106-163402]]` count, anywhere
 in the file. In Source Control's commit message box, typing `ADR`
-offers the project's decisions by id or title and inserts `ADR id`. In the
+offers the project's decisions by id or title and inserts `ADR id`. In code, a
+CodeLens over lines whose last commit (from git blame) cites a decision, though the
+code does not, names it: `ADR · title · status`, the commit in its tooltip, a click
+opening the ADR. In the
 terminal, `ADR id` (in `git log`, say) is a link to the file. The extension starts by
 itself in a workspace with files in `docs/decisions/`.
 
@@ -271,7 +274,10 @@ starts a fresh session with its own ledger.
   and reads ticket records from `.claude/tickets/`; it sends them as semantic
   tokens and links tickets to their trackers. In code it reads the same references
   in the comments `src/core/comments.ts` keeps, by language; in a language it does
-  not know, only the decisions cited (`citedDecisions` in `src/core/markup.ts`). It
+  not know, only the decisions cited (`citedDecisions` in `src/core/markup.ts`). Its
+  CodeLens over lines whose last commit cites a decision comes from
+  `src/core/blame.ts`, which runs `git blame` on the editor's text and reads the
+  commits' messages; it watches the repository's HEAD to ask for them again. It
   registers its semantic tokens for Markdown alone, so a language's own colours
   stay, and answers `hitm/refTokens` with the places of a code file's references,
   which the client draws as decorations. `src/termsClient.ts` starts the

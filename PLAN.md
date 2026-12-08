@@ -86,7 +86,8 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P34: `CLAUDE.md` and `AGENTS.md` import the index (needs: P32)
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
 - [x] P36: Decisions cited in code and commit messages: hover cards and F12 on `ADR id` and `[[adr:id]]` in any file (Markdown had them with P32); coloured as in Markdown; decisions offered in the commit message box; `ADR id` in the terminal links its file ([decisions](DESIGN.md#decisions))
-- [ ] P88: A CodeLens from git blame: lines whose last commit cites a decision, though the code does not ("why is this line like that?") (needs: P36)
+- [x] P88: A CodeLens from git blame: lines whose last commit cites a decision, though the code does not ("why is this line like that?"); one per run of lines and decision, the commit in its tooltip ([decisions](DESIGN.md#decisions))
+- [ ] P90: Claude cites the ADR it carries out in the commit messages it writes, so the blame lens (P88) has links to find (needs: P32)
 - [ ] P37: Decisions as comment threads on lines (needs: P32)
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
