@@ -87,7 +87,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P35: Move the Decided items of DESIGN.md into the record, and cite them from here (needs: P32)
 - [x] P36: Decisions cited in code and commit messages: hover cards and F12 on `ADR id` and `[[adr:id]]` in any file (Markdown had them with P32); coloured as in Markdown; decisions offered in the commit message box; `ADR id` in the terminal links its file ([decisions](DESIGN.md#decisions))
 - ~~P88: A CodeLens from git blame: lines whose last commit cites a decision, though the code does not ("why is this line like that?")~~ Dropped: Claude writes most code and can cite the decision in a comment there ([why](DESIGN.md#decisions))
-- [ ] P90: Claude cites the ADR it carries out in a code comment where the code carries it out, so the code says why it is like that (needs: P32, P89)
+- [x] P90: Claude cites the ADR it carries out in a code comment where the code carries it out, so the code says why it is like that: the `dec` plugin's session rule, in a checkout with ADRs ([decisions](DESIGN.md#decisions))
 - [ ] P37: Decisions as comment threads on lines (needs: P32)
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)

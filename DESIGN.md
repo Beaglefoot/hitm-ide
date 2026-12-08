@@ -868,8 +868,18 @@ The reasons and the options weighed.
   comment where the code carries it out; that citation reaches every reader and
   tool, and gets its card and colour (P89), where a commit message is seen only by
   those who blame the line, and is lost when a later commit touches it.
-- So Claude is told to cite the ADR it carries out in a comment where the code
-  carries it out, as `ADR id` (P90).
+- So Claude is told to cite the ADR it carries out in a comment just above the
+  code that carries it out (P90): `ADR id` and a short clause on what it requires
+  there, `// ADR 20261204-153000: the composer has the focus when the panel opens.`
+  The clause keeps the comment readable where the card is not shown (GitHub, a
+  review, `grep`); the card still says whether the ADR stands. Once where the code
+  carries it out, not on every line near it; when Claude changes such code it keeps
+  the comment, its clause true to the code. Only ADRs: a ledger row belongs to one
+  session and has no file.
+- The `dec` plugin tells Claude this at session start (`adr-rule.md`), only in a
+  checkout with ADRs in `docs/decisions/`, so terminal sessions get it as well as
+  the panel's, and projects without ADRs are not told about them. It is not in
+  HITM's markup prompt, which only the panel's sessions get.
 - In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get
   the cards; typing `ADR` in either offers the project's decisions by id or title,
   active ones first, and inserts `ADR id`, the form GitHub and `git log` read. In the
