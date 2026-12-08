@@ -5,9 +5,7 @@
 // cites (P68): document references, tickets and issues, file paths. In code, the
 // same references in its comments (P89), and a commit message read whole; in a
 // language it does not know, only the decisions it cites, anywhere (P36): hover
-// cards, go to definition, and their places for the client to colour. In code, a
-// CodeLens over lines whose last commit cites a decision the code does not (P88).
-// Kept free of VS Code,
+// cards, go to definition, and their places for the client to colour. Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -19,13 +17,11 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFile, statSync, unwatchFile, watchFile } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   type CodeAction,
   CodeActionKind,
-  type CodeLens,
-  CodeLensRefreshRequest,
   createConnection,
   type Diagnostic,
   DiagnosticSeverity,
@@ -40,10 +36,9 @@ import {
   TextEdit,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
-import { blameLenses, blameRuns, type CommitInfo, lensTitle, lensTooltip, readBlame, readCommits } from "./core/blame.ts";
 import { binary } from "./core/commands.ts";
-import { commentLines, commentsOnly } from "./core/comments.ts";
-import { decisionKey, DocumentIndex, isDecisionKey } from "./core/documents.ts";
+import { commentsOnly } from "./core/comments.ts";
+import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import { FileResolver, scmInputFolder } from "./core/files.ts";
 import { type RefAt, refMarkdown } from "./core/hoverCard.ts";
@@ -363,11 +358,6 @@ async function definition(project: Project, entry: TermEntry): Promise<Location 
 
 /** Whether the editor can be asked to colour its documents again; VS Code can. */
 let canRefreshTokens = false;
-/** Whether the editor can be asked for its CodeLenses again, when blame or the decisions change. */
-let canRefreshLenses = false;
-const refreshLenses = () => {
-  if (canRefreshLenses) void connection.sendRequest(CodeLensRefreshRequest.type);
-};
 /**
  * Whether colours are registered for Markdown alone, once initialized. Every
  * file is synced for the decisions it cites, and a provider for all of them could
@@ -379,7 +369,6 @@ const TOKENS_LEGEND = { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenM
 
 connection.onInitialize(({ capabilities, workspaceFolders }) => {
   canRefreshTokens = !!capabilities.workspace?.semanticTokens?.refreshSupport;
-  canRefreshLenses = !!capabilities.workspace?.codeLens?.refreshSupport;
   tokensLater = !!capabilities.textDocument?.semanticTokens?.dynamicRegistration;
   canConfigure = !!capabilities.workspace?.configuration;
   folders = (workspaceFolders ?? [])
@@ -393,7 +382,6 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       definitionProvider: true,
       referencesProvider: true,
       ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
-      codeLensProvider: { resolveProvider: false },
       documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO] },
@@ -715,10 +703,8 @@ class DocRoot {
     this.stop = watchMarkdown(dir, () => {
       this.items = undefined;
       this.version++;
-      // An item added or removed changes which references exist, and so their
-      // colours and the lenses over lines whose commits cite decisions.
+      // An item added or removed changes which references exist, and so their colours.
       if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
-      refreshLenses();
       void connection.sendNotification("hitm/refsChanged");
     });
   }
@@ -897,91 +883,6 @@ connection.onDocumentLinks(async ({ textDocument }) => {
   return links;
 });
 
-/**
- * A git repository's HEAD, watched for blame: a commit, a checkout or a reset
- * moves it, and the lenses are asked for again. HEAD itself changes on a
- * checkout; its log, on every move.
- */
-class RepoHead {
-  version = 0;
-  private readonly files: string[];
-  private readonly bump = () => {
-    this.version++;
-    refreshLenses();
-  };
-
-  constructor(gitDir: string) {
-    this.files = [join(gitDir, "HEAD"), join(gitDir, "logs", "HEAD")];
-    for (const f of this.files) watchFile(f, { interval: 2000 }, this.bump);
-  }
-
-  dispose(): void {
-    for (const f of this.files) unwatchFile(f, this.bump);
-  }
-}
-
-const heads = new Map<string, Promise<RepoHead | undefined>>();
-function headOf(repo: string): Promise<RepoHead | undefined> {
-  let found = heads.get(repo);
-  if (!found) {
-    found = new Promise((resolve) =>
-      execFile("git", ["rev-parse", "--absolute-git-dir"], { cwd: repo, timeout: 5000 }, (err, out) => resolve(err || !out.trim() ? undefined : new RepoHead(out.trim()))),
-    );
-    heads.set(repo, found);
-  }
-  return found;
-}
-
-/** Each open file's lenses (P88), kept while neither its text, its repository's HEAD nor the decisions change. */
-const lensCache = new Map<string, { key: string; lenses: Promise<CodeLens[]> }>();
-/** Commits by id, with their messages: a commit's never changes. */
-const commits = new Map<string, CommitInfo>();
-/** The command a lens runs to open its decision: the editor's own, given the file's URI and line. */
-const OPEN_DECISION = "hitm.openDecision";
-
-/**
- * A CodeLens over each run of lines whose last commit cites a decision, one per
- * decision, unless the run or the comment just above it cites it already (P88). In
- * code only: not in Markdown, nor in a commit message.
- */
-connection.onCodeLens(async ({ textDocument }): Promise<CodeLens[]> => {
-  const doc = documents.get(textDocument.uri);
-  if (!doc || isProse(doc) || COMMIT_MESSAGES.has(doc.languageId) || !doc.uri.startsWith("file:")) return [];
-  const dir = dirname(fileURLToPath(doc.uri));
-  const repo = await repoOf(dir);
-  const found = repo && (await refsIn(doc.uri));
-  if (!repo || !found) return [];
-  const head = await headOf(repo);
-  const key = `${doc.version}:${head?.version ?? 0}:${found.reader.key}`;
-  let cached = lensCache.get(doc.uri);
-  if (cached?.key !== key) lensCache.set(doc.uri, (cached = { key, lenses: lensesIn(doc, dir, found.reader.index, found.refs) }));
-  return cached.lenses;
-});
-
-/** The lenses over DOC, in folder DIR, from git blame of its text as it stands, unsaved edits included. */
-async function lensesIn(doc: TextDocument, dir: string, index: DocumentIndex, refs: FoundRef[]): Promise<CodeLens[]> {
-  const text = doc.getText();
-  const blamed = await readBlame(dir, basename(fileURLToPath(doc.uri)), text);
-  if (!blamed) return [];
-  const runs = blameRuns(blamed);
-  const unread = [...new Set(runs.map((r) => r.commit))].filter((id) => !commits.has(id));
-  for (const c of await readCommits(dir, unread)) commits.set(c.id, c);
-  const cites = (id: string) => {
-    const c = commits.get(id);
-    return c ? [...new Set(citedDecisions(c.message, index).map((r) => r.ref.key))].filter((k) => index.get(k)) : [];
-  };
-  const cited = refs.filter((r) => r.ref.kind === "document" && isDecisionKey(r.ref.key)).map((r) => ({ line: r.line, key: r.ref.key }));
-  const comment = commentLines(text, doc.languageId);
-  return blameLenses(runs, cites, cited, (line) => !!comment?.[line]).map(({ line, key, commit }) => {
-    const item = index.get(key)!;
-    const replacedBy = item.decision?.replacedBy ? index.get(decisionKey(item.decision.replacedBy)) : undefined;
-    return {
-      range: { start: { line, character: 0 }, end: { line, character: 0 } },
-      command: { title: lensTitle(item, replacedBy), tooltip: lensTooltip(commits.get(commit)!), command: OPEN_DECISION, arguments: [pathToFileURL(item.path).href, item.line - 1] },
-    };
-  });
-}
-
 /** A decision as completion and the terminal's links offer it. */
 interface DecisionInfo {
   id: string;
@@ -1017,14 +918,12 @@ documents.onDidChangeContent(({ document }) => void publish(document));
 documents.onDidClose(({ document }) => {
   cache.delete(document.uri);
   refCache.delete(document.uri);
-  lensCache.delete(document.uri);
   void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
 });
 
 connection.onShutdown(async () => {
   for (const project of projects.values()) (await project)?.dispose();
   for (const root of docRoots.values()) root.dispose();
-  for (const head of heads.values()) (await head)?.dispose();
 });
 
 documents.listen(connection);
