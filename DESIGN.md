@@ -868,6 +868,8 @@ The reasons and the options weighed.
   comment where the code carries it out; that citation reaches every reader and
   tool, and gets its card and colour (P89), where a commit message is seen only by
   those who blame the line, and is lost when a later commit touches it.
+- So Claude is told to cite the ADR it carries out in a comment where the code
+  carries it out, as `ADR id` (P90).
 - In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get
   the cards; typing `ADR` in either offers the project's decisions by id or title,
   active ones first, and inserts `ADR id`, the form GitHub and `git log` read. In the
