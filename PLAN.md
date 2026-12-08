@@ -74,7 +74,7 @@ direct needs are listed; the list stays after the item is done.
 - [ ] P28: Rename a term across docs, comments and diagrams in one step (needs: P26)
 - [ ] P29: Split code names (`hoverCard`, `hover_card`) before matching (needs: P26)
 - [x] P30: `.claude/terms.json` keyed by term, in git once `terms share` opts in; T numbers and sightings in an untracked local file ([terms](DESIGN.md#terms))
-- [ ] P31: `CLAUDE.md` imports `GLOSSARY.md`, `AGENTS.md` points to it
+- [x] P31: The glossary sync that creates `GLOSSARY.md`, or analyze adopting one, has `CLAUDE.md` import it and points an existing `AGENTS.md` at it; later syncs leave both alone ([terms](DESIGN.md#terms))
 - [ ] P74: Propose a term from a selection (`terms propose` with the selected words)
 - [x] P76: `terms glossary analyze`: a model writes a two-way template for `GLOSSARY.md`, accepted when it reproduces the file; `terms glossary sync` keeps `terms.json` and the glossary in step both ways, with a base per term and conflicts asked; its sections are document references (P69) ([terms](DESIGN.md#terms))
 

@@ -64,7 +64,10 @@ each term's words appear in its Markdown, which `terms where "hover card"` lists
 runs when a Markdown file or the term list changes, and reads only the files that
 changed. Once `GLOSSARY.md` has been synced, a change to it runs glossary sync, and
 the conflicts left show as warnings on the glossary's entries, in the Problems panel
-too; each way to settle one is a quick fix (Ctrl+. on the entry).
+too; each way to settle one is a quick fix (Ctrl+. on the entry). The glossary sync
+that creates the glossary, or `terms glossary analyze` adopting one, also has the
+project's `CLAUDE.md` import it and points an existing `AGENTS.md` at it, so sessions
+without the `terms` tool use the terms; later syncs leave both files alone.
 
 In Markdown files the term list's words work as symbols, with or without a panel
 open, and so do inflections of terms and open entries' words (`hover cards`).
