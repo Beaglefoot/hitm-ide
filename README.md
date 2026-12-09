@@ -262,7 +262,8 @@ starts a fresh session with its own ledger.
   (`dist/termsServer.cjs`) and free of VS Code: hover, go to definition and find
   references for term words in Markdown, diagnostics on retired words and hints
   on near matches, with quick fixes (replace; not this idea here and retire it too,
-  which run `terms rm` and `terms alias` as the server's own commands).
+  which run `terms rm` and `terms alias` as the server's own commands; count here
+  again, on a place a not-here mark took out, which runs `terms reopen`).
   `src/core/termMatch.ts` finds the words as the `terms` tool does, leaving out the
   places marked "not this idea here" in the term list (`terms rm N @ path:line`),
   and writes the card; `src/core/nearMatch.ts` finds near matches in what is left,

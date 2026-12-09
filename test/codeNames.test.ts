@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findInNames, nameParts, namePlaces, nameRules, renamed, spoken, wordAsSpoken } from "../src/core/codeNames.ts";
 import { commentsOnly } from "../src/core/comments.ts";
-import { near, notHereTitle, rules, scan } from "../src/core/termMatch.ts";
+import { countAgainTitle, markedHere, markPlace, near, notHereTitle, rules, scan } from "../src/core/termMatch.ts";
+import { findNear, nearRules } from "../src/core/nearMatch.ts";
 import type { TermEntry } from "../src/core/types.ts";
 
 // P29: code names in comments are read as the words they are made of.
@@ -133,4 +134,32 @@ test("not this idea here names the idea by its term", () => {
   assert.equal(notHereTitle("picture", panel, "pictureView"), 'Not this idea here: "picture" in "pictureView" is not "panel" (T4) in this place');
   assert.equal(notHereTitle("popUp", card, "popUp"), 'Not this idea here: "popUp" is not "hover card" (T1) in this place');
   assert.equal(notHereTitle("compser", open), 'Not this idea here: "compser" is not "composer" (T6) in this place');
+});
+
+test("what a not-here mark names: a word by its word, a near match by its text, a word in a code name by the name", () => {
+  const text = "// a pop-up, two pop-ups, the sidebarView";
+  const lines = scan(ruleList, commentsOnly(text, "typescript")!).lines;
+  const markOf = (word: string, at: number, end: number) => ({ path: "a.ts", word, near: near(lines[0], at, end) });
+  const word = text.indexOf("pop-up");
+  const inflected = text.indexOf("pop-ups");
+  const name = text.indexOf("sidebarView");
+  const marks = [markOf("pop-up", word, word + 6), markOf("pop-ups", inflected, inflected + 7), markOf("sidebarView", name, name + 11)];
+  const list = rules([{ ...card, notHere: marks.slice(0, 2) }, { ...panel, notHere: [marks[2]] }]);
+  const found = scan(list, commentsOnly(text, "typescript")!);
+  const named = findInNames(nameRules(list), found);
+  const nearHits = findNear(nearRules(list), { lines: found.lines, rest: named.rest });
+  const all = [...found.hits, ...nearHits, ...named.hits];
+  assert.deepEqual(all.map((h) => [h.matched, markedHere(h, "a.ts", lines)]), [
+    ["pop-up", true],
+    ["pop-ups", true],
+    ["View", true],
+  ]);
+  assert.equal(markedHere(all[0], "b.ts", lines), false);
+  assert.deepEqual(markPlace(all[2]), { line: 0, start: name, end: name + 11 });
+  assert.deepEqual(markPlace(all[0]), all[0]);
+});
+
+test("count here again names the idea, as not this idea here does", () => {
+  assert.equal(countAgainTitle("pop-up", card), 'Count here again: "pop-up" is "hover card" (T1) in this place');
+  assert.equal(countAgainTitle("View", panel, "sidebarView"), 'Count here again: "View" in "sidebarView" is "panel" (T4) in this place');
 });

@@ -118,6 +118,22 @@ export function marked(hit: Pick<TermHit, "line" | "start" | "end" | "word" | "e
 }
 
 /**
+ * Whether a place found in a document, on a line of its prose LINES, is marked "not
+ * this idea here" in the project file PATH, by what such a not-here mark names: a
+ * word in a code name by the whole name (P29), a near match (one with a `kind`) by
+ * its text as written, any other by its entry's word.
+ */
+export function markedHere(hit: TermHit & { kind?: string }, path: string, lines: string[]): boolean {
+  if (hit.name) return marked({ ...hit, ...hit.name }, path, lines, lines[hit.name.line].slice(hit.name.start, hit.name.end));
+  return marked(hit, path, lines, hit.kind ? oneLine(hit.matched) : undefined);
+}
+
+/** Where `terms rm` and `terms reopen` are pointed for a place: a word in a code name at the name's start. */
+export function markPlace(hit: TermHit): Place {
+  return hit.name ?? hit;
+}
+
+/**
  * Each word of the entries in TEXT's prose, in order of line and column. Given the
  * file's PATH in the project (`/` separators), places marked "not this idea here"
  * are left out, as the `terms` tool leaves them out of its index.
@@ -188,6 +204,13 @@ export function notHereTitle(matched: string, entry: TermEntry, name?: string): 
   const text = oneLine(matched);
   const what = name && name !== text ? `"${text}" in "${name}"` : `"${text}"`;
   return `Not this idea here: ${what} is not "${entryName(entry)}" (T${entry.id}) in this place`;
+}
+
+/** Count here again, taking a not-here mark back: `Count here again: "pop-up" is "hover card" (T1) in this place`. */
+export function countAgainTitle(matched: string, entry: TermEntry, name?: string): string {
+  const text = oneLine(matched);
+  const what = name && name !== text ? `"${text}" in "${name}"` : `"${text}"`;
+  return `Count here again: ${what} is "${entryName(entry)}" (T${entry.id}) in this place`;
 }
 
 /** True when WORD is one the settled ENTRY retired. */

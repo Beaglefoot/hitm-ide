@@ -31,6 +31,7 @@ import {
   type Hover,
   type Location,
   MarkupKind,
+  type Range,
   ProposedFeatures,
   SemanticTokensRegistrationType,
   TextDocuments,
@@ -60,7 +61,10 @@ import {
   hitAt,
   hoverMarkdown,
   indexedFiles,
+  countAgainTitle,
   isRetired,
+  markedHere,
+  markPlace,
   notHereTitle,
   oneLine,
   replacement,
@@ -264,6 +268,8 @@ interface Reading {
   hints: NearHit[];
   /** Inflections of retired words: hints, but places of their entry all the same. */
   retiredInflections: NearHit[];
+  /** The places marked "not this idea here", left out of the rest, where Count here again takes a not-here mark back. */
+  marked: TermHit[];
 }
 
 const cache = new Map<string, Reading>();
@@ -280,15 +286,21 @@ function read(project: Project, uri: string, text: string, version: string | num
   if (had?.key === key) return had;
   const path = project.pathOf(uri);
   const source = termText(text, language);
-  const found: Scan = scan(project.ruleList, source?.text ?? "", path);
-  const named = source?.code ? findInNames(project.nameList, found, path) : { hits: [], near: [], rest: found.rest };
-  const near = [...findNear(project.nearList, { lines: found.lines, rest: named.rest }, path), ...named.near];
+  // Everything found, then the places marked "not this idea here" taken out and kept, so they can be counted again.
+  const found: Scan = scan(project.ruleList, source?.text ?? "");
+  const named = source?.code ? findInNames(project.nameList, found) : { hits: [], near: [], rest: found.rest };
+  const all = [...found.hits, ...named.hits, ...findNear(project.nearList, { lines: found.lines, rest: named.rest }), ...named.near];
+  const anyMarks = path !== undefined && project.entries.some((e) => e.notHere?.some((d) => d.path === path));
+  const isMarked = (h: TermHit) => anyMarks && markedHere(h, path!, found.lines);
+  const kept = all.filter((h) => !isMarked(h));
+  const near = kept.filter((h): h is NearHit => "kind" in h);
   const hints = nearHints(near).sort(byPlace);
   const reading: Reading = {
     key,
-    hits: [...found.hits, ...named.hits, ...inflectedUses(near)].sort(byPlace),
+    hits: [...kept.filter((h) => !("kind" in h)), ...inflectedUses(near)].sort(byPlace),
     hints,
     retiredInflections: hints.filter((h) => h.kind === "inflection"),
+    marked: all.filter(isMarked).sort(byPlace),
   };
   cache.set(uri, reading);
   return reading;
@@ -352,6 +364,8 @@ const NEAR = "near";
 const NOT_HERE = "hitm.terms.notHere";
 /** The server's command for "retire it too": `terms alias N -w WORD @ path:line`. */
 const RETIRE_TOO = "hitm.terms.retireToo";
+/** The server's command for "count here again", taking a not-here mark back: `terms reopen N @ path:line:col`. */
+const COUNT_AGAIN = "hitm.terms.countAgain";
 
 /**
  * Flags each retired word in an open document of a project, and hints at near
@@ -442,7 +456,7 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
       documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
-      executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO] },
+      executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO, COUNT_AGAIN] },
     },
   };
 });
@@ -604,11 +618,15 @@ connection.onRequest("hitm/term", async ({ folder, id, references: all }: TermRe
   return { definition: (await definition(project, entry)) ?? null, references: all ? await references(project, entry, true) : [] };
 });
 
-/** Quick fixes on a retired word: replace it with the term, or mark it "not this idea here"; and on a near match (P80). */
-connection.onCodeAction(async ({ textDocument, context }) => {
+/**
+ * Quick fixes on a retired word: replace it with the term, or mark it "not this
+ * idea here"; and on a near match (P80). On a place marked "not this idea here",
+ * which has no diagnostic, Count here again, to take the not-here mark back.
+ */
+connection.onCodeAction(async ({ textDocument, range: wanted, context }) => {
   const own = context.diagnostics.filter((d) => d.source === SOURCE);
   const doc = documents.get(textDocument.uri);
-  const project = own.length && doc ? await projectFor(textDocument.uri) : undefined;
+  const project = doc && readsTerms(doc) ? await projectFor(textDocument.uri) : undefined;
   if (!doc || !project) return [];
   const text = doc.getText();
   const lines = splitLines(text);
@@ -644,8 +662,55 @@ connection.onCodeAction(async ({ textDocument, context }) => {
       command: { title, command: NOT_HERE, arguments: [doc.uri, hit.entry.id, hit.line + 1, charColumn(lines[hit.line], hit.start)] },
     });
   }
+  if (path !== undefined) actions.push(...countAgainActions(doc.uri, read(project, doc.uri, text, doc.version, doc.languageId).marked, wanted, lines));
   return actions;
 });
+
+/**
+ * Count here again on each place in WANTED that is marked "not this idea here": a
+ * word, a near match, or a word in a code name, whose not-here mark names the whole name.
+ */
+function countAgainActions(uri: string, marked: TermHit[], wanted: Range, lines: string[]): CodeAction[] {
+  // ADR 20261209-112600: Count here again on Cmd+., where a not-here mark applies, with no diagnostic there.
+  const { start: s, end: e } = wanted;
+  const inside = (p: Place) => s.line <= p.line && p.line <= e.line && (p.line > s.line || p.end >= s.character) && (p.line < e.line || p.start <= e.character);
+  const seen = new Set<string>();
+  const actions: CodeAction[] = [];
+  for (const h of marked) {
+    const at = markPlace(h);
+    const key = `${h.entry.id}:${at.line}:${at.start}`;
+    if (!inside(at) || seen.has(key)) continue;
+    seen.add(key);
+    const title = countAgainTitle(h.matched, h.entry, h.name && lines[at.line].slice(at.start, at.end));
+    actions.push({ title, kind: CodeActionKind.QuickFix, command: { title, command: COUNT_AGAIN, arguments: [uri, h.entry.id, at.line + 1, charColumn(lines[at.line], at.start)] } });
+  }
+  return actions;
+}
+
+/**
+ * The text `terms` is given for a document, from stdin: its comments alone in
+ * code, at their places, so it finds the word and the words around it as the
+ * server does (P29); Markdown whole, unsaved edits included.
+ */
+function textForTerms(uri: string): string | undefined {
+  const doc = documents.get(uri);
+  return doc && (termText(doc.getText(), doc.languageId)?.text ?? doc.getText());
+}
+
+/** Takes back "not this idea here" at LINE and COLUMN (from 1) of the document: `terms reopen N @ path:line:col`. */
+async function countAgain(uri: string, id: number, line: number, column: number): Promise<void> {
+  const project = await projectFor(uri);
+  const path = project?.pathOf(uri);
+  if (!project || path === undefined) return;
+  const text = textForTerms(uri);
+  const argv = ["reopen", String(id), "@", `${path}:${line}:${column}`, ...(text === undefined ? [] : ["--text", "-"])];
+  const { error } = await run(argv, project.root, 10_000, text);
+  if (error) {
+    void connection.window.showErrorMessage(`terms reopen: ${error}`);
+    return;
+  }
+  await project.load();
+}
 
 /**
  * The quick fixes on a retired word in a code name (P29): Replace, in this comment,
@@ -730,10 +795,7 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
     const project = await projectFor(uri);
     const path = project?.pathOf(uri);
     if (!project || path === undefined) return;
-    // Code as the server reads it: its comments alone, at their places, so `terms`
-    // finds the word and the words around it as the server does (P29).
-    const doc = documents.get(uri);
-    const text = doc && (termText(doc.getText(), doc.languageId)?.text ?? doc.getText());
+    const text = textForTerms(uri);
     const where = `${path}:${line}:${column}`;
     const argv = ["rm", String(id), "@", where, ...(near ? ["-w", near] : []), ...(text === undefined ? [] : ["--text", "-"])];
     const { error } = await run(argv, project.root, 10_000, text);
@@ -742,6 +804,9 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
       return;
     }
     await project.load();
+  } else if (command === COUNT_AGAIN) {
+    const [uri, id, line, column] = args as [string, number, number, number];
+    await countAgain(uri, id, line, column);
   } else if (command === RETIRE_TOO) {
     const [uri, id, word, line] = args as [string, number, string, number];
     const project = await projectFor(uri);

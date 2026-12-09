@@ -328,6 +328,13 @@ next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
 kept in the term list and shared with it, so it does not come back for anyone. The last two make the checker more exact
 over time, each a click, not a chat turn.
 
+A not-here mark is taken back from the editor with Cmd+., since Cmd+Z cannot: it is
+not an edit of the file. On a place a not-here mark covers, Cmd+. offers **Count
+here again** (`terms reopen N @ path:line:col --text -`), though the place has no
+diagnostic. The server keeps the places it leaves out for a not-here mark, so it
+knows where to offer it, in every editor. No message follows a not-here mark: the
+diagnostic going away says it was made.
+
 Code: term words count in comments and docstrings only, read as Markdown, with
 the code names in them split into words (`hoverCard`, `hover_card` read as `hover
 card`). The code itself is not checked; renaming a name is the language's own
@@ -372,6 +379,7 @@ server's job.
 - ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
 - ADR 20261209-110848: A code name in a comment is read as its words, and a retired one gets Replace in the name's style
 - ADR 20261209-110849: VS Code also renames a code name with a retired word through the language's own rename
+- ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
 - In code it reads the comments (`src/core/comments.ts`) as Markdown: cards,
   colours, diagnostics, hints and their quick fixes, as in a document. The colours
   are decorations from `hitm/codeTokens`, in the term colours' settings, since
