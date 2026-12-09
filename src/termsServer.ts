@@ -39,7 +39,7 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
-import { findInNames, nameRules, type NameRules } from "./core/codeNames.ts";
+import { findInNames, nameRules, renamed, type NameRules } from "./core/codeNames.ts";
 import { commentsOnly, knowsComments } from "./core/comments.ts";
 import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
@@ -61,6 +61,7 @@ import {
   hoverMarkdown,
   indexedFiles,
   isRetired,
+  notHereTitle,
   oneLine,
   replacement,
   retiredHits,
@@ -356,7 +357,8 @@ const RETIRE_TOO = "hitm.terms.retireToo";
  * Flags each retired word in an open document of a project, and hints at near
  * matches with the faint Hint level, which the Problems panel leaves out; other
  * documents get none. In code, its comments (P29); a retired word in a code name
- * says the name is to be renamed, which is the language's own server's job.
+ * carries the name and what it is renamed to, so an editor can offer its
+ * language's rename (VS Code's client does).
  */
 async function publish(doc: TextDocument): Promise<void> {
   if (!readsTerms(doc)) return;
@@ -364,29 +366,39 @@ async function publish(doc: TextDocument): Promise<void> {
   const diagnostics: Diagnostic[] = [];
   if (project) {
     const text = doc.getText();
+    const lines = splitLines(text);
     for (const h of retiredHits(hitsIn(project, doc.uri, text, doc.version, doc.languageId))) {
-      const message = h.name ? retiredNameMessage(h, text) : retiredMessage(h);
-      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message });
+      const fix = h.name && nameFix(h, lines);
+      const message = fix ? retiredNameMessage(h, fix.name) : retiredMessage(h);
+      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message, ...(fix ? { data: { rename: fix } } : {}) });
     }
     for (const h of hintsIn(project, doc.uri, text, doc.version, doc.languageId)) {
       // What a near match's card needs, so an editor can draw one (VS Code's client does).
-      const data: NearData = { entry: cardEntry(h.entry), word: h.word, matched: h.matched, kind: h.kind };
+      const fix = h.name && isRetired(h.entry, h.word) ? nameFix(h, lines) : undefined;
+      const data: NearData = { entry: cardEntry(h.entry), word: h.word, matched: h.matched, kind: h.kind, ...(fix ? { rename: fix } : {}) };
       diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Hint, source: SOURCE, code: NEAR, message: nearMessage(h), data });
     }
   }
   void connection.sendDiagnostics({ uri: doc.uri, version: doc.version, diagnostics });
 }
 
-/** A retired word's diagnostic in a code name: `"popUp" has "pop-up", retired: rename it for "hover card" (T1)`. */
-function retiredNameMessage(h: TermHit, text: string): string {
-  const name = nameText(h, text);
-  return `"${name}" has "${h.word}", retired: rename it for "${h.entry.term}" (T${h.entry.id})`;
+/** A retired word's diagnostic in a code name: `"popUp" has "pop-up", retired: use "hover card" (T1)`. */
+function retiredNameMessage(h: TermHit, name: string): string {
+  return `"${name}" has "${h.word}", retired: use "${h.entry.term}" (T${h.entry.id})`;
 }
 
-/** The code name a hit is in, as written in the document's TEXT. */
-function nameText(h: Pick<TermHit, "name">, text: string): string {
-  const n = h.name!;
-  return splitLines(text)[n.line].slice(n.start, n.end);
+/** A code name with a retired word, and the name with the term in its place, in the name's style (P29). */
+interface NameFix {
+  name: string;
+  to: string;
+}
+
+/** The fix for a retired word in the code name it is in, on the document's LINES. */
+function nameFix(h: TermHit, lines: string[]): NameFix | undefined {
+  const n = h.name;
+  if (!n) return undefined;
+  const name = lines[n.line].slice(n.start, n.end);
+  return { name, to: renamed(name, h.start - n.start, h.end - n.start, h.entry.term) };
 }
 
 /** Where an entry is defined: its section in the glossary once a glossary sync has run, else its entry in the term list. */
@@ -555,6 +567,8 @@ interface NearData {
   word: string;
   matched: string;
   kind: NearHit["kind"];
+  /** In a code name, the name and what it is renamed to. */
+  rename?: NameFix;
 }
 
 /**
@@ -622,7 +636,7 @@ connection.onCodeAction(async ({ textDocument, context }) => {
       edit: { changes: { [doc.uri]: [TextEdit.replace(range(hit), term)] } },
     });
     if (path === undefined) continue;
-    const title = `Not this idea here: "${hit.matched.replace(/\s+/g, " ")}" means something else in this place`;
+    const title = notHereTitle(hit.matched, hit.entry);
     actions.push({
       title,
       kind: CodeActionKind.QuickFix,
@@ -634,24 +648,33 @@ connection.onCodeAction(async ({ textDocument, context }) => {
 });
 
 /**
- * The quick fix on a retired word in a code name (P29): "not this idea here", for
- * the whole name, which `terms rm -w NAME` marks. No Replace: the name is renamed
- * with the language's own server, everywhere it is used, not in one comment.
+ * The quick fixes on a retired word in a code name (P29): Replace, in this comment,
+ * with the name written with the term in its style, not preferred, since the name
+ * itself keeps its word until it is renamed; and "not this idea here", for the
+ * whole name, which `terms rm -w NAME` marks.
  */
 function nameActions(doc: TextDocument, hit: TermHit, d: Diagnostic, lines: string[], path: string | undefined): CodeAction[] {
-  // ADR 20261209-101044: no Replace on a code name; not-here marks the whole name.
   const name = hit.name;
-  if (!name || path === undefined) return [];
-  const text = lines[name.line].slice(name.start, name.end);
-  const title = `Not this idea here: "${oneLine(hit.matched)}" in "${text}" is not "${hit.word}"`;
-  return [
+  const fix = nameFix(hit, lines);
+  if (!name || !fix) return [];
+  // ADR 20261209-110848: Replace on a code name is offered, but not preferred.
+  const actions: CodeAction[] = [
     {
-      title,
+      title: `Replace with "${fix.to}" in this comment`,
       kind: CodeActionKind.QuickFix,
       diagnostics: [d],
-      command: { title, command: NOT_HERE, arguments: [doc.uri, hit.entry.id, name.line + 1, charColumn(lines[name.line], name.start), text] },
+      edit: { changes: { [doc.uri]: [TextEdit.replace(range(name), fix.to)] } },
     },
   ];
+  if (path === undefined) return actions;
+  const title = notHereTitle(hit.matched, hit.entry, fix.name);
+  actions.push({
+    title,
+    kind: CodeActionKind.QuickFix,
+    diagnostics: [d],
+    command: { title, command: NOT_HERE, arguments: [doc.uri, hit.entry.id, name.line + 1, charColumn(lines[name.line], name.start), fix.name] },
+  });
+  return actions;
 }
 
 /**
@@ -682,7 +705,7 @@ function nearActions(doc: TextDocument, hit: NearHit, d: Diagnostic, lines: stri
     });
   }
   if (path !== undefined) {
-    const title = `Not this idea here: "${matched}" is not "${hit.word}" in this place`;
+    const title = notHereTitle(matched, hit.entry);
     actions.push({
       title,
       kind: CodeActionKind.QuickFix,

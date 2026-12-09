@@ -1,6 +1,6 @@
 ---
 id: 20261209-101044
-status: active
+status: replaced by 20261209-110848
 date: 2026-12-09
 topic: terms
 origin: session 376215fd #2

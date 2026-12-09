@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findInNames, nameParts, nameRules, spoken, wordAsSpoken } from "../src/core/codeNames.ts";
+import { findInNames, nameParts, namePlaces, nameRules, renamed, spoken, wordAsSpoken } from "../src/core/codeNames.ts";
 import { commentsOnly } from "../src/core/comments.ts";
-import { near, rules, scan } from "../src/core/termMatch.ts";
+import { near, notHereTitle, rules, scan } from "../src/core/termMatch.ts";
 import type { TermEntry } from "../src/core/types.ts";
 
 // P29: code names in comments are read as the words they are made of.
@@ -103,4 +103,34 @@ test("a name marked not this idea here, by its text and the words around it, is 
   assert.deepEqual(found.hits, []);
   // Another file, or other words around it, is not marked.
   assert.equal(findInNames(nameRules(list), scan(list, commentsOnly(text, "typescript")!, "src/b.ts"), "src/b.ts").hits.length, 1);
+});
+
+test("Replace writes the term in the name's style: camel, Pascal, snake, screaming, one part of it, plural", () => {
+  const all = (name: string, term: string) => renamed(name, 0, name.length, term);
+  assert.equal(all("conversationPage", "conversation panel"), "conversationPanel");
+  assert.equal(all("ConversationPage", "conversation panel"), "ConversationPanel");
+  assert.equal(all("conversation_page", "conversation panel"), "conversation_panel");
+  assert.equal(all("CONVERSATION_PAGE", "conversation panel"), "CONVERSATION_PANEL");
+  assert.equal(all("popUps", "hover card"), "hoverCards");
+  assert.equal(renamed("pictureView", 0, 7, "diagram"), "diagramView");
+  assert.equal(renamed("sidebarPictures", 7, 15, "diagram"), "sidebarDiagrams");
+  assert.equal(renamed("my_picture_box", 3, 10, "diagram"), "my_diagram_box");
+  assert.equal(renamed("_messageTextbox", 1, 15, "composer"), "_composer");
+});
+
+test("a name's places: in comments, inline code too, and elsewhere, whole names only", () => {
+  const text = "const popUp = 1; // the popUp and `popUp`\nlet popUpBox = popUp; // x";
+  const at = (from: number) => [text.indexOf("popUp", from)];
+  assert.deepEqual(namePlaces(text, "typescript", "popUp"), {
+    code: [...at(0), text.lastIndexOf("popUp;")],
+    comments: [text.indexOf("popUp", 20), text.indexOf("`popUp`") + 1],
+  });
+  assert.deepEqual(namePlaces(text, "plaintext", "popUp"), { code: [], comments: [] });
+});
+
+test("not this idea here names the idea by its term", () => {
+  assert.equal(notHereTitle("pop-ups", card), 'Not this idea here: "pop-ups" is not "hover card" (T1) in this place');
+  assert.equal(notHereTitle("picture", panel, "pictureView"), 'Not this idea here: "picture" in "pictureView" is not "panel" (T4) in this place');
+  assert.equal(notHereTitle("popUp", card, "popUp"), 'Not this idea here: "popUp" is not "hover card" (T1) in this place');
+  assert.equal(notHereTitle("compser", open), 'Not this idea here: "compser" is not "composer" (T6) in this place');
 });

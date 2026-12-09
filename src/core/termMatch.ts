@@ -178,6 +178,18 @@ export function entryName(entry: TermEntry): string {
   return entry.term || entry.rec || entry.words[0] || `T${entry.id}`;
 }
 
+/**
+ * "Not this idea here", naming the idea it is not, by its settled term or else its
+ * recommendation, since the word alone does not say which idea is meant:
+ * `Not this idea here: "pop-up" is not "hover card" (T1) in this place`. In a code
+ * name, which name: `"picture" in "pictureView"`.
+ */
+export function notHereTitle(matched: string, entry: TermEntry, name?: string): string {
+  const text = oneLine(matched);
+  const what = name && name !== text ? `"${text}" in "${name}"` : `"${text}"`;
+  return `Not this idea here: ${what} is not "${entryName(entry)}" (T${entry.id}) in this place`;
+}
+
 /** True when WORD is one the settled ENTRY retired. */
 export function isRetired(entry: TermEntry, word: string): boolean {
   return entry.status === "settled" && word.toLowerCase() !== entry.term.toLowerCase();

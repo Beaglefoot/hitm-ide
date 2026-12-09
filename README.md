@@ -279,14 +279,17 @@ starts a fresh session with its own ledger.
   not know, only the decisions cited (`citedDecisions` in `src/core/markup.ts`).
   Term words count in those comments too, read as Markdown, and
   `src/core/codeNames.ts` splits the code names in them (`hoverCard`, `pop_up`)
-  into words and matches them; a not-here mark on one names the whole code name,
-  and the server gives `terms rm` the comments alone, so both read the same lines.
+  into words and matches them; a retired word in one gets Replace in the name's
+  style (`renamed`), and a not-here mark on one names the whole code name; the
+  server gives `terms rm` the comments alone, so both read the same lines.
   It registers its semantic tokens for Markdown alone, so a language's own colours
   stay, and answers `hitm/codeTokens` with the places of a code file's references
   and term words, which the client draws as decorations. `src/termsClient.ts` starts the
   server for every file and the commit message box, draws every card as the panel's
   (`src/core/hoverCard.ts`), draws the reference tokens as decorations in the
-  theme's link and error colours and term words in code in the term colours, runs a ticket card's buttons with the window's
+  theme's link and error colours and term words in code in the term colours,
+  adds Rename on a retired word in a code name (the language's own rename, then
+  the comments it left, found with `namePlaces`), runs a ticket card's buttons with the window's
   `Tickets` (`src/tickets.ts`), and binds F12 to open a ticket in the browser, else
   go to the definition. It also offers decisions in the commit
   message box and links `ADR id` in the terminal, from the server's

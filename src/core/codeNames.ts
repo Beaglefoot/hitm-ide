@@ -1,12 +1,15 @@
 // Code names in a file's comments (P29): `hoverCard`, `hover_card`, `HOVER_CARD`
 // and `HTTPServer` read as the words they are made of, so a term word in a code
 // name gets its card and colour, and a retired one is flagged. Only in comments:
-// the code itself is the language's, and renaming a name is its server's job, so
-// a name gets no Replace. A name in inline code is a mention and stays blanked.
+// the code itself is the language's. A retired word's Replace writes the term in
+// the name's own style (`conversationPage` becomes `conversationPanel`), and the
+// editor may rename the name itself with the language's own rename. A name in
+// inline code is a mention and stays blanked.
 // Free of VS Code and the language server library, so tests run in Node.
 
+import { commentsOnly } from "./comments.ts";
 import { findNear, nearRules, type NearHit, type NearRule } from "./nearMatch.ts";
-import { marked, scanLine, wordRegExp, type Place, type Rule, type Scan, type TermHit } from "./termMatch.ts";
+import { looksPlural, marked, pluralize, scanLine, wordRegExp, type Place, type Rule, type Scan, type TermHit } from "./termMatch.ts";
 
 const TOKEN = /[\p{L}\p{N}_]+/gu;
 /**
@@ -97,7 +100,7 @@ export interface NameScan {
  * with every code name blanked, so near matches in prose are not looked for in one.
  */
 export function findInNames(named: NameRules, { lines, rest }: Pick<Scan, "lines" | "rest">, path?: string): NameScan {
-  // ADR 20261209-101044: a code name is matched as its words, exact or inflected, never as a typo.
+  // ADR 20261209-110848: a code name is matched as its words, exact or inflected, never as a typo.
   const hits: TermHit[] = [];
   const near: NearHit[] = [];
   const left = rest.map((source, line) => {
@@ -123,4 +126,42 @@ export function findInNames(named: NameRules, { lines, rest }: Pick<Scan, "lines
     return out;
   });
   return { hits, near, rest: left };
+}
+
+/**
+ * NAME with its parts from START to END (columns in it) written as TERM, in the
+ * name's style: words joined by `_` in a name that has them, upper case when the
+ * replaced parts are; else camel case, a capital first when the replaced part
+ * starts with one. Plural when the replaced parts read as one and TERM does not:
+ * `popUps` becomes `hoverCards`.
+ */
+export function renamed(name: string, start: number, end: number, term: string): string {
+  // ADR 20261209-110848: Replace writes the term in the name's own style.
+  const matched = name.slice(start, end);
+  const words = (looksPlural(matched) && !looksPlural(term) ? pluralize(term) : term).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  let out: string;
+  if (/[\p{L}\p{N}]_[\p{L}\p{N}]/u.test(name)) {
+    const upper = matched === matched.toUpperCase() && matched !== matched.toLowerCase();
+    out = words.map((w) => (upper ? w.toUpperCase() : w.toLowerCase())).join("_");
+  } else {
+    const capital = matched[0] !== matched[0]?.toLowerCase();
+    out = words.map((w, i) => (i === 0 && !capital ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join("");
+  }
+  return name.slice(0, start) + out + name.slice(end);
+}
+
+/**
+ * Where NAME is written whole in TEXT, a file of LANGUAGE, as offsets: in its
+ * comments, inline code included, and elsewhere, which is code or a string. The
+ * editor renames a name at a place outside the comments, then puts the new name in
+ * the comments its language's rename left alone. Nothing for a language whose
+ * comments are not known.
+ */
+export function namePlaces(text: string, language: string, name: string): { code: number[]; comments: number[] } {
+  const out = { code: [] as number[], comments: [] as number[] };
+  const comments = commentsOnly(text, language);
+  if (comments === undefined || !name) return out;
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}_$])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_$])`, "gu");
+  for (const m of text.matchAll(whole)) (comments.slice(m.index, m.index + name.length) === name ? out.comments : out.code).push(m.index);
+  return out;
 }

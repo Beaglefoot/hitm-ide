@@ -5,7 +5,8 @@
 // message included, the references in its comments (P89), or in a language the
 // server does not know, the decisions it cites (P36): their cards and colours; and
 // the term words in its comments, code names split (P29), with their cards,
-// colours and diagnostics. Here
+// colours and diagnostics, and a quick fix that renames a code name with a retired
+// word through the language's own rename. Here
 // too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
@@ -50,6 +51,7 @@ import {
   type CardLook,
   type HoverPlace,
 } from "./core/hoverCard.ts";
+import { namePlaces } from "./core/codeNames.ts";
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
@@ -166,6 +168,74 @@ async function settleTerm(folder: string, id: number, rec: string, others: strin
 function isNearMatch(d: vscode.Diagnostic): boolean {
   const code = typeof d.code === "object" ? d.code.value : d.code;
   return d.source === "terms" && code === "near" && d.severity === vscode.DiagnosticSeverity.Hint;
+}
+
+/** A retired word in a code name, as the server's diagnostic carries it: the name and the name with the term (P29). */
+interface NameFix {
+  name: string;
+  to: string;
+}
+
+const RENAME_NAME = "hitm.terms.renameName";
+
+function nameFixOf(d: vscode.Diagnostic): NameFix | undefined {
+  const fix = (d as { data?: { rename?: NameFix } }).data?.rename;
+  return d.source === "terms" && typeof fix?.name === "string" && typeof fix.to === "string" ? fix : undefined;
+}
+
+/**
+ * Rename on a retired word in a code name, beside the server's Replace (P29): only
+ * VS Code's client can ask the language's own rename, so another editor offers
+ * Replace alone. Offered where the file's code has the name, which the rename
+ * starts from.
+ */
+function renameActions(document: vscode.TextDocument, diagnostics: readonly vscode.Diagnostic[]): vscode.CodeAction[] {
+  const seen = new Set<string>();
+  const actions: vscode.CodeAction[] = [];
+  for (const d of diagnostics) {
+    const fix = nameFixOf(d);
+    if (!fix || seen.has(fix.name) || !namePlaces(document.getText(), document.languageId, fix.name).code.length) continue;
+    seen.add(fix.name);
+    // ADR 20261209-110849: only this client can ask the language's own rename, so it adds the fix.
+    const action = new vscode.CodeAction(`Rename "${fix.name}" to "${fix.to}" in the code and its comments`, vscode.CodeActionKind.QuickFix);
+    action.diagnostics = [d];
+    action.command = { title: action.title, command: RENAME_NAME, arguments: [document.uri, fix.name, fix.to] };
+    actions.push(action);
+  }
+  return actions;
+}
+
+/**
+ * Renames NAME to TO with the language's own rename, from the first place in the
+ * file's code it accepts (a place in a string it refuses), then writes TO for NAME
+ * in the comments of every file the rename changed, which a language's rename may
+ * leave alone.
+ */
+async function renameName(uri: vscode.Uri, name: string, to: string): Promise<void> {
+  const document = await vscode.workspace.openTextDocument(uri);
+  let edit: vscode.WorkspaceEdit | undefined;
+  for (const offset of namePlaces(document.getText(), document.languageId, name).code) {
+    try {
+      edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>("vscode.executeDocumentRenameProvider", uri, document.positionAt(offset), to);
+    } catch {
+      edit = undefined;
+    }
+    if (edit?.size) break;
+    edit = undefined;
+  }
+  if (!edit) {
+    void vscode.window.showWarningMessage(`The language cannot rename "${name}" here: Replace puts "${to}" in the comment.`);
+    return;
+  }
+  if (!(await vscode.workspace.applyEdit(edit))) return;
+  const comments = new vscode.WorkspaceEdit();
+  for (const [changed] of edit.entries()) {
+    const doc = await vscode.workspace.openTextDocument(changed);
+    for (const offset of namePlaces(doc.getText(), doc.languageId, name).comments) {
+      comments.replace(changed, new vscode.Range(doc.positionAt(offset), doc.positionAt(offset + name.length)), to);
+    }
+  }
+  if (comments.size) await vscode.workspace.applyEdit(comments);
 }
 
 /** The running client, for the panel's requests. */
@@ -433,9 +503,11 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       },
       // The hints left out of VS Code's diagnostics go to the server with the
       // request, as VS Code would send them, so it offers their quick fixes.
-      provideCodeActions(document, range, context, token, next) {
+      // And a code name with a retired word gets Rename, which only this client can offer (P29).
+      async provideCodeActions(document, range, context, token, next) {
         const hints = (near.get(document.uri.toString()) ?? []).filter((d) => d.range.intersection(range));
-        return next(document, range, hints.length ? { ...context, diagnostics: [...context.diagnostics, ...hints] } : context, token);
+        const actions = (await next(document, range, hints.length ? { ...context, diagnostics: [...context.diagnostics, ...hints] } : context, token)) ?? [];
+        return [...actions, ...renameActions(document, [...context.diagnostics, ...hints])];
       },
     },
   });
@@ -459,6 +531,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       showTicketGraph(context, key);
     }),
     vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
+    vscode.commands.registerCommand(RENAME_NAME, (uri: vscode.Uri, name: string, to: string) => renameName(uri, name, to)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,
     ...refLooks.values(),

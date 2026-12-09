@@ -72,7 +72,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P27: Diagnostics on retired words with quick fixes: replace, not this idea here ([terms](DESIGN.md#terms))
 - [x] P80: Near-match hints in Markdown from the terms server: inflections of retired words by stem, typos of any word by edit distance; replace, retire it too, not this idea here ([terms](DESIGN.md#terms))
 - [ ] P28: Rename a term across docs, comments and diagrams in one step (needs: P26)
-- [x] P29: Term words in code comments, code names in them split (`hoverCard`, `hover_card`): cards, colours and diagnostics, a retired word in a name flagged without Replace ([terms](DESIGN.md#terms))
+- [x] P29: Term words in code comments, code names in them split (`hoverCard`, `hover_card`): cards, colours and diagnostics; a retired word in a name gets Replace in the name's style and, in VS Code, Rename through the language's own rename; Not this idea here names the term ([terms](DESIGN.md#terms))
 - [ ] P91: `terms index`, `terms where` and `terms check` read code comments and split code names as the server does, so find references and the card's count include code, and `terms N` finds a mark on a line that also holds code (needs: P29)
 - [x] P30: `.claude/terms.json` keyed by term, in git once `terms share` opts in; T numbers and sightings in an untracked local file ([terms](DESIGN.md#terms))
 - [x] P31: The glossary sync that creates `GLOSSARY.md`, or analyze adopting one, has `CLAUDE.md` import it and points an existing `AGENTS.md` at it; later syncs leave both alone ([terms](DESIGN.md#terms))

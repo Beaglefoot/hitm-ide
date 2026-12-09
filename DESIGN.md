@@ -370,7 +370,8 @@ server's job.
   and `>` quotes skipped, longer words matched first. So a hover and `terms where`
   agree on what counts.
 - ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
-- ADR 20261209-101044: A code name in a comment is read as its words, and a retired one is renamed, not replaced
+- ADR 20261209-110848: A code name in a comment is read as its words, and a retired one gets Replace in the name's style
+- ADR 20261209-110849: VS Code also renames a code name with a retired word through the language's own rename
 - In code it reads the comments (`src/core/comments.ts`) as Markdown: cards,
   colours, diagnostics, hints and their quick fixes, as in a document. The colours
   are decorations from `hitm/codeTokens`, in the term colours' settings, since
@@ -383,11 +384,23 @@ server's job.
   first; where two words of an entry read alike, the term's wins. Exact matches and
   inflections count (`hoverCards`), never typos, which would guess at a name
   someone chose. A name in inline code is a mention, as elsewhere.
-- A retired word in a code name is flagged without **Replace**: the name is renamed
-  where it is defined, with the language's own rename, not in one comment. **Not
-  this idea here** marks the whole name (`terms rm N @ path:line:col -w NAME`), and
-  the server gives `terms` the comments alone as the file's text, so both find the
-  same words around it.
+- A retired word in a code name is flagged, and Cmd+. offers three fixes:
+  - **Replace with "conversationPanel" in this comment**: the name written with the
+    term in its own style (`CONVERSATION_PAGE` becomes `CONVERSATION_PANEL`,
+    `pictureView` becomes `diagramView`, `popUps` becomes `hoverCards`). Not
+    preferred, since the name in the code keeps its word until it is renamed.
+  - **Rename "conversationPage" to "conversationPanel" in the code and its
+    comments**, where the file's code has the name: the language's own rename,
+    from the first place in the code it accepts, then the new name written over
+    the old in the comments of every file it changed, which a language's rename
+    may leave alone. Only VS Code's client can ask the language's rename, so it
+    offers this one; another editor gets the other two.
+  - **Not this idea here** on the whole name (`terms rm N @ path:line:col -w
+    NAME`); the server gives `terms` the comments alone as the file's text, so both
+    find the same words around it.
+- **Not this idea here** names the idea it is not, by its term (else its
+  recommendation), everywhere it is offered: `Not this idea here: "pop-up" is not
+  "hover card" (T1) in this place`; the word alone does not say which idea.
 - `terms index`, `terms where`, find references and the card's count read the
   project's Markdown only, so far; comments come with P91. Until then `terms N`
   reads a code file whole, so it lists a mark on a line that also holds code
