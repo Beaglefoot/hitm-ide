@@ -43,7 +43,7 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
 import { findInNames, nameRules, renamed, type NameRules } from "./core/codeNames.ts";
-import { CommentReader } from "./core/commentReader.ts";
+import { type CodeComments, CommentReader } from "./core/commentReader.ts";
 import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import { FileResolver, scmInputFolder } from "./core/files.ts";
@@ -105,15 +105,107 @@ const commentCache = new Map<string, { version: string | number; comments: Promi
 /**
  * A code file's comments, as `terms` reads them (P91): Pygments' lexer for its
  * name, else for LANGUAGE, an editor's language id; undefined for a file that is
- * not code, or when `terms` cannot say.
+ * not code, or when `terms` cannot say. An open file whose name several lexers
+ * claim, read differently, gets the language question (P94).
  */
 function commentsOf(uri: string, text: string, version: string | number, language?: string): Promise<string | undefined> {
   const had = commentCache.get(uri);
   if (had?.version === version) return had.comments;
   const path = uri.startsWith("file:") ? fileURLToPath(uri) : uri;
-  const comments = commentReader.read(path, text, language).then((found) => found?.text);
+  const comments = commentReader.read(path, text, language).then(async (found) => {
+    await noteUndecided(uri, found);
+    return found?.text;
+  });
   commentCache.set(uri, { version, comments });
   return comments;
+}
+
+/** An open file whose language is undecided: the lexers that claim its name, the pattern asked about, and where `terms language` runs. */
+interface Undecided {
+  pattern: string;
+  undecided: string[];
+  cwd: string;
+}
+
+/** The open files whose language is undecided, by URI. */
+const undecidedFiles = new Map<string, Undecided>();
+/** The questions answered Not now, or shown as a notification, this session: `cwd NUL pattern`. */
+const notNow = new Set<string>();
+const notified = new Set<string>();
+const questionKey = (u: Undecided) => `${u.cwd}\u0000${u.pattern}`;
+
+/**
+ * Keeps whether an open file's language is undecided, as its comments were last
+ * read: when it newly is, its diagnostics show the question, and a notification
+ * asks once a session; when an attribute decides it, the question goes.
+ */
+async function noteUndecided(uri: string, found: CodeComments | undefined): Promise<void> {
+  const had = undecidedFiles.get(uri);
+  if (!found?.undecided?.length || !found.pattern || !uri.startsWith("file:") || !documents.get(uri)) {
+    if (had) {
+      undecidedFiles.delete(uri);
+      republish(uri);
+    }
+    return;
+  }
+  const cwd = (await projectFor(uri))?.root ?? dirname(fileURLToPath(uri));
+  const now: Undecided = { pattern: found.pattern, undecided: found.undecided, cwd };
+  undecidedFiles.set(uri, now);
+  if (had && questionKey(had) === questionKey(now) && had.undecided.join() === now.undecided.join()) return;
+  republish(uri);
+  void notifyLanguage(now);
+}
+
+function republish(uri: string): void {
+  const doc = documents.get(uri);
+  if (doc) void publish(doc);
+}
+
+/** The language question for an open file, unless it was answered Not now this session. */
+function languageQuestion(uri: string): Undecided | undefined {
+  const u = undecidedFiles.get(uri);
+  return u && !notNow.has(questionKey(u)) ? u : undefined;
+}
+
+/**
+ * Asks with a notification too, once a session per name. VS Code hides a
+ * notification after a few seconds, so the question also waits on the file, as
+ * a diagnostic with its answers as quick fixes.
+ */
+async function notifyLanguage(u: Undecided): Promise<void> {
+  const key = questionKey(u);
+  if (notified.has(key) || notNow.has(key)) return;
+  notified.add(key);
+  const later = "Not now";
+  const choice = await connection.window.showInformationMessage(languageMessage(u), ...u.undecided.map((title) => ({ title })), { title: later });
+  if (choice) await answerLanguage(u.cwd, u.pattern, choice.title === later ? undefined : choice.title);
+}
+
+const languageMessage = (u: Undecided) => `Which language are ${u.pattern} files in this project? The answer goes in .gitattributes.`;
+
+/**
+ * Answers the language question for PATTERN: NAME is saved in .gitattributes with
+ * `terms language`, so the index and every editor read such files alike, and every
+ * open file is read again; without NAME (Not now) the question goes for the session.
+ */
+async function answerLanguage(cwd: string, pattern: string, name: string | undefined): Promise<void> {
+  if (name === undefined) {
+    notNow.add(`${cwd}\u0000${pattern}`);
+    for (const [uri, u] of undecidedFiles) if (u.cwd === cwd && u.pattern === pattern) republish(uri);
+    return;
+  }
+  const { error } = await run(["language", pattern, name], cwd, 10_000);
+  if (error) {
+    void connection.window.showErrorMessage(`terms language: ${error}`);
+    return;
+  }
+  // The attribute decides now: every open file is read again, and the index with them.
+  commentCache.clear();
+  cache.clear();
+  refCache.clear();
+  for (const doc of documents.all()) void publish(doc);
+  void connection.sendNotification(CODE_TOKENS_CHANGED);
+  for (const project of projects.values()) void (await project)?.refreshIndex();
 }
 
 /**
@@ -388,6 +480,10 @@ const NOT_HERE = "hitm.terms.notHere";
 const RETIRE_TOO = "hitm.terms.retireToo";
 /** The server's command for "count here again", taking a not-here mark back: `terms reopen N @ path:line:col`. */
 const COUNT_AGAIN = "hitm.terms.countAgain";
+/** Diagnostic code of the language question on a file whose name several lexers claim (P94). */
+const LANGUAGE = "language";
+/** The server's command answering it: `terms language PATTERN NAME`, or Not now without NAME. */
+const ANSWER_LANGUAGE = "hitm.terms.language";
 
 /**
  * Flags each retired word in an open document of a project, and hints at near
@@ -417,6 +513,13 @@ async function publish(doc: TextDocument): Promise<void> {
       const data: NearData = { entry: cardEntry(h.entry), word: h.word, matched: h.matched, kind: h.kind, ...(fix ? { rename: fix } : {}) };
       diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Hint, source: SOURCE, code: NEAR, message: nearMessage(h), data });
     }
+  }
+  const question = languageQuestion(doc.uri);
+  if (question) {
+    // The question waits on the file's first line until answered: a notification hides too soon.
+    const end = splitLines(doc.getText())[0]?.length ?? 0;
+    const message = `${languageMessage(question)} A quick fix answers.`;
+    diagnostics.push({ range: { start: { line: 0, character: 0 }, end: { line: 0, character: end } }, severity: DiagnosticSeverity.Information, source: SOURCE, code: LANGUAGE, message });
   }
   void connection.sendDiagnostics({ uri: doc.uri, version: doc.version, diagnostics });
 }
@@ -481,7 +584,7 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
       documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
-      executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO, COUNT_AGAIN] },
+      executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO, COUNT_AGAIN, ANSWER_LANGUAGE] },
     },
   };
 });
@@ -656,8 +759,26 @@ connection.onRequest("hitm/term", async ({ folder, id, references: all }: TermRe
  */
 connection.onCodeAction(async ({ textDocument, range: wanted, context }) => {
   const own = context.diagnostics.filter((d) => d.source === SOURCE);
-  const doc = documents.get(textDocument.uri);
-  const project = doc && readsTerms(doc) ? await projectFor(textDocument.uri) : undefined;
+  const question = own.some((d) => d.code === LANGUAGE) ? languageQuestion(textDocument.uri) : undefined;
+  const answers = question ? languageActions(question, own.filter((d) => d.code === LANGUAGE)) : [];
+  return [...answers, ...(await termActions(textDocument.uri, wanted, own.filter((d) => d.code !== LANGUAGE)))];
+});
+
+/** The answers to the language question, as quick fixes: each lexer that claims the name, then Not now. */
+function languageActions(u: Undecided, diagnostics: Diagnostic[]): CodeAction[] {
+  const action = (title: string, name?: string): CodeAction => ({
+    title,
+    kind: CodeActionKind.QuickFix,
+    diagnostics,
+    command: { title, command: ANSWER_LANGUAGE, arguments: [u.cwd, u.pattern, name ?? null] },
+  });
+  return [...u.undecided.map((name, i) => ({ ...action(`Read ${u.pattern} files as ${name}`, name), ...(i === 0 ? { isPreferred: true } : {}) })), action("Not now")];
+}
+
+/** Quick fixes on term words: retired words, near matches, code names and the places a not-here mark covers. */
+async function termActions(uri: string, wanted: Range, own: Diagnostic[]): Promise<CodeAction[]> {
+  const doc = documents.get(uri);
+  const project = doc && readsTerms(doc) ? await projectFor(uri) : undefined;
   if (!doc || !project) return [];
   const text = doc.getText();
   const lines = splitLines(text);
@@ -696,7 +817,7 @@ connection.onCodeAction(async ({ textDocument, range: wanted, context }) => {
   }
   if (path !== undefined) actions.push(...countAgainActions(doc.uri, reading.marked, wanted, lines));
   return actions;
-});
+}
 
 /**
  * Count here again on each place in WANTED that is marked "not this idea here": a
@@ -834,6 +955,9 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
       return;
     }
     await project.load();
+  } else if (command === ANSWER_LANGUAGE) {
+    const [cwd, pattern, name] = args as [string, string, string | null];
+    await answerLanguage(cwd, pattern, name ?? undefined);
   } else if (command === COUNT_AGAIN) {
     const [uri, id, line, column] = args as [string, number, number, number];
     await countAgain(uri, id, line, column);

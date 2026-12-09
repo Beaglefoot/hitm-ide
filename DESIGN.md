@@ -431,6 +431,20 @@ server's job.
   for each language. Without `terms`, a code file has none, and only the decisions
   it cites count. `--text -` gives `terms rm` and `terms reopen` the whole file,
   and the tool reads its comments as the server does.
+- Some file names are claimed by several lexers (`.fs`: F# or Forth; `.m`, `.pl`,
+  `.v`). The file's `linguist-language` in `.gitattributes` picks one; else, for
+  an open file, the editor's language id; else Pygments' guess. When no attribute
+  chose and the candidates read the file's comments differently (`.h`, C or
+  Objective-C, reads alike and is never asked about), the server asks, on opening
+  such a file: `Which language are *.fs files in this project? The answer goes in
+  .gitattributes.` with the candidates, the editor's first, and **Not now**. It
+  asks with a notification, once a session per name, and, since VS Code hides a
+  notification after a few seconds and lets no extension keep one, also on the
+  file: an information diagnostic on its first line whose quick fixes are the
+  answers (**Read \*.fs files as F#**, …, **Not now**), kept until answered or
+  answered Not now for the session. The answer is saved by `terms language '*.fs' F#` as
+  `*.fs linguist-language=F#`, so the index and every editor read such files
+  alike; `terms index` lists the names it guessed and the line that settles each.
 - `terms index`, `terms where`, `terms check`, find references and the card's count
   read code comments as the server does, code names split (exact matches and
   inflections, never typos; `check` exact only), so a code file's places count. The

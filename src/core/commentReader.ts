@@ -12,6 +12,13 @@ import { createInterface } from "node:readline";
 export interface CodeComments {
   language: string;
   text: string;
+  /**
+   * When several lexers claim the file's name, read its comments differently, and
+   * no `linguist-language` attribute chose one: those lexers, the one that read it
+   * first, and the name PATTERN to ask about (`*.fs`).
+   */
+  undecided?: string[];
+  pattern?: string;
 }
 
 interface Pending {
@@ -94,7 +101,7 @@ export class CommentReader {
   }
 
   private answer(line: string): void {
-    let reply: { id?: unknown; language?: unknown; text?: unknown; error?: unknown };
+    let reply: { id?: unknown; language?: unknown; text?: unknown; error?: unknown; undecided?: unknown; pattern?: unknown };
     try {
       reply = JSON.parse(line);
     } catch {
@@ -102,7 +109,8 @@ export class CommentReader {
     }
     if (typeof reply.id !== "number") return;
     if (typeof reply.error === "string") this.log(`terms comments: ${reply.error}`);
-    const found = typeof reply.text === "string" && typeof reply.language === "string" ? { language: reply.language, text: reply.text } : undefined;
+    const undecided = Array.isArray(reply.undecided) && typeof reply.pattern === "string" ? { undecided: reply.undecided.map(String), pattern: reply.pattern } : {};
+    const found = typeof reply.text === "string" && typeof reply.language === "string" ? { language: reply.language, text: reply.text, ...undecided } : undefined;
     this.settle(reply.id, found);
   }
 

@@ -11,6 +11,7 @@ rl.on("line", (line) => {
   const req = JSON.parse(line);
   if (req.path.endsWith(".md")) return void console.log(JSON.stringify({ id: req.id, language: null, text: null }));
   if (req.path === "crash") process.exit(3);
+  if (req.path.endsWith(".fs")) return void console.log(JSON.stringify({ id: req.id, language: "Forth", text: "", undecided: ["Forth", "F#"], pattern: "*.fs" }));
   if (req.path === "bad") return void console.log(JSON.stringify({ id: req.id, error: "no lexer" }));
   console.log(JSON.stringify({ id: req.id, language: req.language ?? "TypeScript", text: req.text.replace(/^[^/]*\\/\\//gm, (m) => " ".repeat(m.length)) }));
 });`;
@@ -18,14 +19,17 @@ rl.on("line", (line) => {
 test("a code file's comments come back at their places; a file that is not code has none", async () => {
   const reader = new CommentReader(process.execPath, ["-e", SERVE]);
   try {
-    const [ts, md, named] = await Promise.all([
+    const [ts, md, named, fs] = await Promise.all([
       reader.read("/p/a.ts", "let x = 1; // a popUp\n"),
       reader.read("/p/README.md", "# Read me\n"),
       reader.read("untitled", "x // y", "python"),
+      reader.read("/p/a.fs", ""),
     ]);
     assert.deepEqual(ts, { language: "TypeScript", text: "              a popUp\n" });
     assert.equal(md, undefined);
     assert.deepEqual(named, { language: "python", text: "     y" });
+    // A name several lexers claim, read differently, with no attribute: which, and the pattern to ask about.
+    assert.deepEqual(fs, { language: "Forth", text: "", undecided: ["Forth", "F#"], pattern: "*.fs" });
   } finally {
     reader.dispose();
   }
