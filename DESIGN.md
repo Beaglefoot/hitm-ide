@@ -435,12 +435,11 @@ server's job.
   read code comments as the server does, code names split (exact matches and
   inflections, never typos; `check` exact only), so a code file's places count. The
   index reads the files git lists that Pygments has a lexer for by name, prose
-  lexers (Markdown, plain text, reStructuredText) aside. It leaves out what git
-  attributes call vendored or generated (`linguist-vendored`,
-  `linguist-generated`), and where they say nothing, files in a vendored folder
-  (`vendor/`, `third_party/`, `node_modules/`, `bower_components/`) and minified
-  ones (`*.min.js`), as GitHub's linguist does; `linguist-vendored=false` keeps
-  one. `terms N` reads a code file's comments, so it finds a mark on a line that
+  lexers (Markdown, plain text, reStructuredText) aside. Code that is not the
+  project's own is what git says is not: ignored files and submodules, which it
+  does not list, and files git attributes call vendored or generated
+  (`linguist-vendored`, `linguist-generated`). No folder name is guessed at, so
+  a team's own `vendors/` counts. `terms N` reads a code file's comments, so it finds a mark on a line that
   also holds code (`let y = 3; // a popUp`). `terms` splits code names with a
   Python port of the server's splitter; both test it against `test/names.json`.
 - The words of open entries count as well as settled ones. An open entry's card says
@@ -582,7 +581,7 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 
 **Decided**
 - ADR 20261209-150019: The repo index lives in the `terms` tool, reads code comments as well as Markdown, and keeps a local cache
-- ADR 20261209-150031: The index reads the code files Pygments has a lexer for, less vendored and generated code
+- ADR 20261209-152621: The index reads the code files Pygments has a lexer for, less what git says is not the project's own
 - The editor runs `terms index` when a panel opens the project and again when a
   file of it or the term list changes, one run at a time. A status bar item shows
   "Indexing terms" only while a run takes longer than a second.
