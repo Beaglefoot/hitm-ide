@@ -60,9 +60,9 @@ terminal, `ADR id` (in `git log`, say) is a link to the file. The extension star
 itself in a workspace with files in `docs/decisions/`.
 
 While a panel is open, `terms index` keeps the project's term index current: where
-each term's words appear in its Markdown, which `terms where "hover card"` lists. It
-runs when a Markdown file or the term list changes, and reads only the files that
-changed. Once `GLOSSARY.md` has been synced, a change to it runs glossary sync, and
+each term's words appear in its Markdown and in its code's comments, which `terms
+where "hover card"` lists. It runs when a file of the project or the term list
+changes, and reads only the files that changed. Once `GLOSSARY.md` has been synced, a change to it runs glossary sync, and
 the conflicts left show as warnings on the glossary's entries, in the Problems panel
 too; each way to settle one is a quick fix (Ctrl+. on the entry). The glossary sync
 that creates the glossary, or `terms glossary analyze` adopting one, also has the
@@ -254,7 +254,7 @@ starts a fresh session with its own ledger.
   window, tells the panels when they change, and runs `dec index` when the decision
   files do.
 - `src/termIndex.ts` runs `terms index` when the panel opens a project and when its
-  Markdown or term list changes; `src/core/termIndex.ts` runs the tool and reads back
+  files or term list change; `src/core/termIndex.ts` runs the tool and reads back
   the glossary conflicts the index keeps. `src/glossaryConflicts.ts` shows them as
   diagnostics on `GLOSSARY.md`, with quick fixes that run
   `terms glossary sync --take`.
@@ -276,13 +276,16 @@ starts a fresh session with its own ledger.
   references with `DocumentReferences` in `src/core/markup.ts`, as the panel does,
   and reads ticket records from `.claude/tickets/`; it sends them as semantic
   tokens and links tickets to their trackers. In code it reads the same references
-  in the comments `src/core/comments.ts` keeps, by language; in a language it does
-  not know, only the decisions cited (`citedDecisions` in `src/core/markup.ts`).
+  in the comments `terms comments --serve` gives (`src/core/commentReader.ts`):
+  Pygments' lexer for the file's name finds them, so the server and `terms` read the
+  same comments; in a file it has none for, only the decisions cited
+  (`citedDecisions` in `src/core/markup.ts`).
   Term words count in those comments too, read as Markdown, and
   `src/core/codeNames.ts` splits the code names in them (`hoverCard`, `pop_up`)
-  into words and matches them; a retired word in one gets Replace in the name's
+  into words and matches them, as `terms` does with a Python port that both test
+  against `test/names.json`; a retired word in one gets Replace in the name's
   style (`renamed`), and a not-here mark on one names the whole code name; the
-  server gives `terms rm` the comments alone, so both read the same lines.
+  server gives `terms rm` the file's text, and the tool reads its comments too.
   It registers its semantic tokens for Markdown alone, so a language's own colours
   stay, and answers `hitm/codeTokens` with the places of a code file's references
   and term words, which the client draws as decorations. `src/termsClient.ts` starts the

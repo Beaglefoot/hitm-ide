@@ -7,7 +7,6 @@
 // inline code is a mention and stays blanked.
 // Free of VS Code and the language server library, so tests run in Node.
 
-import { commentsOnly } from "./comments.ts";
 import { findNear, nearRules, type NearHit, type NearRule } from "./nearMatch.ts";
 import { looksPlural, marked, pluralize, scanLine, wordRegExp, type Place, type Rule, type Scan, type TermHit } from "./termMatch.ts";
 
@@ -151,15 +150,14 @@ export function renamed(name: string, start: number, end: number, term: string):
 }
 
 /**
- * Where NAME is written whole in TEXT, a file of LANGUAGE, as offsets: in its
- * comments, inline code included, and elsewhere, which is code or a string. The
- * editor renames a name at a place outside the comments, then puts the new name in
- * the comments its language's rename left alone. Nothing for a language whose
- * comments are not known.
+ * Where NAME is written whole in TEXT as offsets: in its COMMENTS (TEXT with all
+ * but its comments blanked, as `terms comments` gives it), inline code included,
+ * and elsewhere, which is code or a string. The editor renames a name at a place
+ * outside the comments, then puts the new name in the comments its language's
+ * rename left alone. Nothing for a file whose comments are not known.
  */
-export function namePlaces(text: string, language: string, name: string): { code: number[]; comments: number[] } {
+export function namePlaces(text: string, comments: string | undefined, name: string): { code: number[]; comments: number[] } {
   const out = { code: [] as number[], comments: [] as number[] };
-  const comments = commentsOnly(text, language);
   if (comments === undefined || !name) return out;
   const whole = new RegExp(`(?<![\\p{L}\\p{N}_$])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_$])`, "gu");
   for (const m of text.matchAll(whole)) (comments.slice(m.index, m.index + name.length) === name ? out.comments : out.code).push(m.index);

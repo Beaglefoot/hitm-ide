@@ -189,12 +189,14 @@ function nameFixOf(d: vscode.Diagnostic): NameFix | undefined {
  * Replace alone. Offered where the file's code has the name, which the rename
  * starts from.
  */
-function renameActions(document: vscode.TextDocument, diagnostics: readonly vscode.Diagnostic[]): vscode.CodeAction[] {
+async function renameActions(document: vscode.TextDocument, diagnostics: readonly vscode.Diagnostic[]): Promise<vscode.CodeAction[]> {
   const seen = new Set<string>();
   const actions: vscode.CodeAction[] = [];
-  for (const d of diagnostics) {
-    const fix = nameFixOf(d);
-    if (!fix || seen.has(fix.name) || !namePlaces(document.getText(), document.languageId, fix.name).code.length) continue;
+  const fixes = diagnostics.map(nameFixOf);
+  const comments = fixes.some(Boolean) ? await commentsOf(document) : undefined;
+  for (const [i, d] of diagnostics.entries()) {
+    const fix = fixes[i];
+    if (!fix || seen.has(fix.name) || !namePlaces(document.getText(), comments, fix.name).code.length) continue;
     seen.add(fix.name);
     // ADR 20261209-110849: only this client can ask the language's own rename, so it adds the fix.
     const action = new vscode.CodeAction(`Rename "${fix.name}" to "${fix.to}" in the code and its comments`, vscode.CodeActionKind.QuickFix);
@@ -214,7 +216,7 @@ function renameActions(document: vscode.TextDocument, diagnostics: readonly vsco
 async function renameName(uri: vscode.Uri, name: string, to: string): Promise<void> {
   const document = await vscode.workspace.openTextDocument(uri);
   let edit: vscode.WorkspaceEdit | undefined;
-  for (const offset of namePlaces(document.getText(), document.languageId, name).code) {
+  for (const offset of namePlaces(document.getText(), await commentsOf(document), name).code) {
     try {
       edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>("vscode.executeDocumentRenameProvider", uri, document.positionAt(offset), to);
     } catch {
@@ -231,11 +233,20 @@ async function renameName(uri: vscode.Uri, name: string, to: string): Promise<vo
   const comments = new vscode.WorkspaceEdit();
   for (const [changed] of edit.entries()) {
     const doc = await vscode.workspace.openTextDocument(changed);
-    for (const offset of namePlaces(doc.getText(), doc.languageId, name).comments) {
+    for (const offset of namePlaces(doc.getText(), await commentsOf(doc), name).comments) {
       comments.replace(changed, new vscode.Range(doc.positionAt(offset), doc.positionAt(offset + name.length)), to);
     }
   }
   if (comments.size) await vscode.workspace.applyEdit(comments);
+}
+
+/** A document's comments, as the terms server reads them with `terms comments` (P91); undefined when it has none it knows. */
+async function commentsOf(document: vscode.TextDocument): Promise<string | undefined> {
+  const client = running;
+  if (!client) return undefined;
+  const text = document.getText();
+  const comments = await client.sendRequest<string | null>("hitm/comments", { uri: document.uri.toString(), text, language: document.languageId });
+  return comments ?? undefined;
 }
 
 /** The running client, for the panel's requests. */
@@ -507,7 +518,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       async provideCodeActions(document, range, context, token, next) {
         const hints = (near.get(document.uri.toString()) ?? []).filter((d) => d.range.intersection(range));
         const actions = (await next(document, range, hints.length ? { ...context, diagnostics: [...context.diagnostics, ...hints] } : context, token)) ?? [];
-        return [...actions, ...renameActions(document, [...context.diagnostics, ...hints])];
+        return [...actions, ...(await renameActions(document, [...context.diagnostics, ...hints]))];
       },
     },
   });

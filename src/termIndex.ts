@@ -1,11 +1,12 @@
 // The window's term index (P38): runs `terms index` when the panel opens a project
-// and again when its Markdown files or its term list change. The tool reads only
-// the files that changed, and runs glossary sync when the glossary or the list
-// changed; this keeps what it left for the editor to show.
+// and again when its files or its term list change: Markdown, and code, whose
+// comments the tool reads (P91). The tool reads only the files that changed, and
+// runs glossary sync when the glossary or the list changed; this keeps what it left
+// for the editor to show.
 
 import { unwatchFile, watchFile } from "node:fs";
 import * as vscode from "vscode";
-import { watchMarkdown } from "./core/documentStore.ts";
+import { watchFiles } from "./core/documentStore.ts";
 import { indexPath, NO_GLOSSARY, readGlossary, runIndex, type GlossaryState } from "./core/termIndex.ts";
 
 type Log = (line: string) => void;
@@ -46,11 +47,13 @@ export class TermIndex {
     this.termsPath = termsPath;
     this.state = NO_GLOSSARY;
     this.emitter.fire();
-    const stopMarkdown = watchMarkdown(cwd, () => this.update());
+    // ADR 20261209-150019: the index reads code comments too, so any file but the tool's own in .claude,
+    // which a run writes; the tool skips what it does not read.
+    const stopFiles = watchFiles(cwd, () => this.update(), (file) => !/^\.claude[\\/]/.test(file));
     const onList = () => this.update();
     watchFile(termsPath, { interval: 1000 }, onList);
     this.stopWatching = () => {
-      stopMarkdown();
+      stopFiles();
       unwatchFile(termsPath, onList);
     };
     this.update();
@@ -97,7 +100,7 @@ export class TermIndex {
     this.status ??= vscode.window.createStatusBarItem("hitm.termIndex", vscode.StatusBarAlignment.Left);
     this.status.name = "HITM term index";
     this.status.text = "$(sync~spin) Indexing terms";
-    this.status.tooltip = "terms index: finding where each term's words appear in the project's Markdown";
+    this.status.tooltip = "terms index: finding where each term's words appear in the project's Markdown and code comments";
     this.status.show();
   }
 }

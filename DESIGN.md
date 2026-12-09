@@ -380,7 +380,8 @@ server's job.
 - ADR 20261209-110848: A code name in a comment is read as its words, and a retired one gets Replace in the name's style
 - ADR 20261209-110849: VS Code also renames a code name with a retired word through the language's own rename
 - ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
-- In code it reads the comments (`src/core/comments.ts`) as Markdown: cards,
+- ADR 20261209-150032: Code comments are read by Pygments in `terms`, which the terms server asks too
+- In code it reads the comments as Markdown: cards,
   colours, diagnostics, hints and their quick fixes, as in a document. The colours
   are decorations from `hitm/codeTokens`, in the term colours' settings, since
   semantic tokens would take the language's own away. A commit message keeps
@@ -409,10 +410,39 @@ server's job.
 - **Not this idea here** names the idea it is not, by its term (else its
   recommendation), everywhere it is offered: `Not this idea here: "pop-up" is not
   "hover card" (T1) in this place`; the word alone does not say which idea.
-- `terms index`, `terms where`, find references and the card's count read the
-  project's Markdown only, so far; comments come with P91. Until then `terms N`
-  reads a code file whole, so it lists a mark on a line that also holds code
-  (`let y = 3; // a popUp`) as no longer found, though the server still honours it.
+- Code names in the code itself, outside comments, come from the language servers
+  (P93): VS Code's client asks each for its workspace symbols with a term's words
+  and keeps the declarations whose names hold one, split as in comments. Only VS
+  Code's client can ask, and a server's answer depends on what it has loaded, so
+  they are a separate **Code names** list on the card and in find references,
+  never in the count `terms where` gives. They get no diagnostics, so the
+  language's own hover is not crowded.
+- Renaming a term (P28) renames its code names too, each through its language's
+  own rename from its declaration, then the name in comments as Rename does now.
+  Everything opens in one Refactor Preview, where each name can be unticked, since
+  a language's rename leaves strings, stored fields and other repositories alone;
+  the names are renamed one at a time, as each rename moves the places after it.
+- A code file's comments come from `terms comments`, which reads them with
+  Pygments' lexer for the file's name (bundled with `terms`, so nothing is
+  installed), else for the editor's language id: comments and docstrings, their
+  markers blanked, everything else blanked at its place. The server keeps one
+  `terms comments --serve` running and asks it for every code document, so the
+  server and the tool read the same comments, and neither keeps rules of its own
+  for each language. Without `terms`, a code file has none, and only the decisions
+  it cites count. `--text -` gives `terms rm` and `terms reopen` the whole file,
+  and the tool reads its comments as the server does.
+- `terms index`, `terms where`, `terms check`, find references and the card's count
+  read code comments as the server does, code names split (exact matches and
+  inflections, never typos; `check` exact only), so a code file's places count. The
+  index reads the files git lists that Pygments has a lexer for by name, prose
+  lexers (Markdown, plain text, reStructuredText) aside. It leaves out what git
+  attributes call vendored or generated (`linguist-vendored`,
+  `linguist-generated`), and where they say nothing, files in a vendored folder
+  (`vendor/`, `third_party/`, `node_modules/`, `bower_components/`) and minified
+  ones (`*.min.js`), as GitHub's linguist does; `linguist-vendored=false` keeps
+  one. `terms N` reads a code file's comments, so it finds a mark on a line that
+  also holds code (`let y = 3; // a popUp`). `terms` splits code names with a
+  Python port of the server's splitter; both test it against `test/names.json`.
 - The words of open entries count as well as settled ones. An open entry's card says
   it is open and shows the recommendation; a retired word's card names the term that
   replaced it. A card shows the term, its number, its idea, its other words and how
@@ -551,9 +581,10 @@ and file references work through the same server; Go to origin needs HITM's pane
 Without the transcript (a teammate's, or a deleted one), Go to origin shows the gist.
 
 **Decided**
-- ADR 20261208-160148: The repo index lives in the `terms` tool, with a local cache
+- ADR 20261209-150019: The repo index lives in the `terms` tool, reads code comments as well as Markdown, and keeps a local cache
+- ADR 20261209-150031: The index reads the code files Pygments has a lexer for, less vendored and generated code
 - The editor runs `terms index` when a panel opens the project and again when a
-  Markdown file or the term list changes, one run at a time. A status bar item shows
+  file of it or the term list changes, one run at a time. A status bar item shows
   "Indexing terms" only while a run takes longer than a second.
 - ADR 20261208-160149: The indexer runs glossary sync and shows its conflicts as diagnostics
 - ADR 20261208-160150: Document references stay with the editor's Markdown reader, apart from the term index

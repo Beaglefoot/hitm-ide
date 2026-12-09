@@ -105,12 +105,21 @@ export class DocumentStore {
  * folder changes, appears or goes. Returns a function that stops watching.
  */
 export function watchMarkdown(cwd: string, onChange: () => void, delay = 300): () => void {
+  return watchFiles(cwd, onChange, (file) => MARKDOWN.test(file), delay);
+}
+
+/**
+ * Calls back, a moment after the last change, when a file under the folder that
+ * WANTED accepts (its path in the folder) changes, appears or goes; never for one
+ * in `.git` or `node_modules`. Returns a function that stops watching.
+ */
+export function watchFiles(cwd: string, onChange: () => void, wanted: (file: string) => boolean, delay = 300): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watcher: FSWatcher | undefined;
   try {
     watcher = watch(cwd, { recursive: true }, (_event, name) => {
       const file = String(name ?? "");
-      if (file && !MARKDOWN.test(file)) return;
+      if (file && !wanted(file)) return;
       if (/(^|[\\/])(\.git|node_modules)[\\/]/.test(file)) return;
       clearTimeout(timer);
       timer = setTimeout(onChange, delay);
