@@ -3,7 +3,9 @@
 // hover cards and go to definition for document references, tickets and file
 // paths (P68), drawn as the panel draws their cards. In any other file, a commit
 // message included, the references in its comments (P89), or in a language the
-// server does not know, the decisions it cites (P36): their cards and colours. Here
+// server does not know, the decisions it cites (P36): their cards and colours; and
+// the term words in its comments, code names split (P29), with their cards,
+// colours and diagnostics. Here
 // too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
@@ -19,7 +21,9 @@
 // References (P68) are coloured as the panel colours them, in the theme's link and
 // error colours. A semantic token's colour cannot name a theme colour, so the
 // server's reference tokens are taken out of what VS Code colours and drawn here
-// as decorations; another editor colours the tokens its own way.
+// as decorations; another editor colours the tokens its own way. In code, term
+// words are decorations too, in the colours editor.semanticTokenColorCustomizations
+// gives Markdown's, since semantic tokens there would take the language's away.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -352,7 +356,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       }),
     );
 
-  /** Each document's reference tokens, by its URI, as the server last sent them. */
+  /** Each document's reference tokens, by its URI, as the server last sent them; in code, its term words' too (P29). */
   const refs = new Map<string, Array<Place & { type: number }>>();
   const link = new vscode.ThemeColor("textLink.foreground");
   const refLooks = new Map<number, vscode.TextEditorDecorationType>([
@@ -363,9 +367,23 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       vscode.window.createTextEditorDecorationType({ color: new vscode.ThemeColor("errorForeground"), textDecoration: "underline wavy" }),
     ],
   ]);
+  // Term words in code (P29), in the colours their semantic tokens have in Markdown, made again when those change.
+  // ADR 20261208-160152: a term word has its kind's colour in code too, from the same settings.
+  const termLooks = new Map<number, vscode.TextEditorDecorationType>();
+  const makeTermLooks = () => {
+    for (const look of termLooks.values()) look.dispose();
+    termLooks.clear();
+    const colours = editorThemes.termColors();
+    const of = { hitmTerm: colours.term, hitmRetiredWord: colours.retired, hitmOpenWord: colours.open };
+    TOKEN_TYPES.forEach((type, i) => {
+      const color = of[type];
+      if (color) termLooks.set(i, vscode.window.createTextEditorDecorationType({ color }));
+    });
+  };
+  makeTermLooks();
   const drawRefs = (editor: vscode.TextEditor) => {
     const mine = refs.get(editor.document.uri.toString()) ?? [];
-    for (const [type, look] of refLooks) {
+    for (const [type, look] of [...refLooks, ...termLooks]) {
       editor.setDecorations(
         look,
         mine.filter((t) => t.type === type).map((t) => new vscode.Range(t.line, t.start, t.line, t.end)),
@@ -444,6 +462,11 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,
     ...refLooks.values(),
+    { dispose: () => termLooks.forEach((l) => l.dispose()) },
+    editorThemes.onDidChange(() => {
+      makeTermLooks();
+      vscode.window.visibleTextEditors.forEach(drawRefs);
+    }),
     vscode.window.onDidChangeVisibleTextEditors((editors) =>
       editors.forEach((editor) => {
         draw(editor);
@@ -457,14 +480,15 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     { dispose: () => void client.stop() },
   );
   // A file that is not Markdown: the references it cites, coloured as Markdown's
-  // are (P36, P89), from the server's own request rather than semantic tokens.
+  // are (P36, P89), and the term words in its comments (P29), from the server's own
+  // request rather than semantic tokens.
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
   const colourCode = async (document: vscode.TextDocument) => {
     if (document.languageId === "markdown" || document.uri.scheme !== "file") return;
     const uri = document.uri.toString();
     let tokens: Array<Place & { type: number }>;
     try {
-      tokens = await client.sendRequest("hitm/refTokens", { uri });
+      tokens = await client.sendRequest("hitm/codeTokens", { uri });
     } catch {
       return;
     }
@@ -480,7 +504,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       clearTimeout(pending.get(uri));
       pending.set(uri, setTimeout(() => (pending.delete(uri), void colourCode(document)), 300));
     }),
-    client.onNotification("hitm/refsChanged", colourVisible),
+    client.onNotification("hitm/codeTokensChanged", colourVisible),
   );
   running = client;
   void client.start().then(colourVisible, () => undefined);

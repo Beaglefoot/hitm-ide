@@ -16,6 +16,8 @@ export interface TermHit {
   /** The entry's word it matched: `hover card`. */
   word: string;
   entry: TermEntry;
+  /** In a comment, the code name the word is part of (P29): `hoverCard`. What "not this idea here" marks there. */
+  name?: Place;
 }
 
 const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})/;

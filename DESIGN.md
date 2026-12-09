@@ -328,8 +328,9 @@ next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
 kept in the term list and shared with it, so it does not come back for anyone. The last two make the checker more exact
 over time, each a click, not a chat turn.
 
-Code: split identifiers (`hoverCard`, `hover_card`) into words before matching;
-check only comments and docstrings; renaming identifiers is the language's own
+Code: term words count in comments and docstrings only, read as Markdown, with
+the code names in them split into words (`hoverCard`, `hover_card` read as `hover
+card`). The code itself is not checked; renaming a name is the language's own
 server's job.
 
 **Decided**
@@ -367,7 +368,30 @@ server's job.
 - ADR 20261208-160151: The terms language server is TypeScript in this repository, and editor-neutral
 - It reads Markdown prose first, as `terms index` reads it: code fences, inline code
   and `>` quotes skipped, longer words matched first. So a hover and `terms where`
-  agree on what counts. Comments in code come with splitting code names.
+  agree on what counts.
+- ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
+- ADR 20261209-101044: A code name in a comment is read as its words, and a retired one is renamed, not replaced
+- In code it reads the comments (`src/core/comments.ts`) as Markdown: cards,
+  colours, diagnostics, hints and their quick fixes, as in a document. The colours
+  are decorations from `hitm/codeTokens`, in the term colours' settings, since
+  semantic tokens would take the language's own away. A commit message keeps
+  references only.
+- A code name in a comment (`hoverCard`, `POP_UP`, `HTTPServer`) is split at case
+  changes and underscores, an acronym kept whole and digits kept with the letters
+  before them, and an entry's word is compared with it as words (`pop-up` as `pop
+  up`). A word matches any run of whole parts (`view` in `sidebarView`), longest
+  first; where two words of an entry read alike, the term's wins. Exact matches and
+  inflections count (`hoverCards`), never typos, which would guess at a name
+  someone chose. A name in inline code is a mention, as elsewhere.
+- A retired word in a code name is flagged without **Replace**: the name is renamed
+  where it is defined, with the language's own rename, not in one comment. **Not
+  this idea here** marks the whole name (`terms rm N @ path:line:col -w NAME`), and
+  the server gives `terms` the comments alone as the file's text, so both find the
+  same words around it.
+- `terms index`, `terms where`, find references and the card's count read the
+  project's Markdown only, so far; comments come with P91. Until then `terms N`
+  reads a code file whole, so it lists a mark on a line that also holds code
+  (`let y = 3; // a popUp`) as no longer found, though the server still honours it.
 - The words of open entries count as well as settled ones. An open entry's card says
   it is open and shows the recommendation; a retired word's card names the term that
   replaced it. A card shows the term, its number, its idea, its other words and how
@@ -459,7 +483,7 @@ The reasons and the options weighed.
   that one. Completion offers decisions by title or id and inserts `[[adr:id]]`.
 - Claude is told about decision files in the markup prompt only when the project has
   some.
-- ADR 20261208-160201: References in code count only in comments, and are drawn as decorations
+- ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
 - ADR 20261208-160202: No CodeLens over code that cites an ADR, nor from git blame
 - ADR 20261208-160203: Claude cites the ADR it carries out in a code comment
 - In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get

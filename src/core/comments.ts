@@ -54,6 +54,11 @@ const SYNTAX: Record<string, Syntax> = {
   ...Object.fromEntries(["html", "xml", "svg", "vue", "svelte"].map((id) => [id, { line: [], block: [["<!--", "-->"]], strings: [] }])),
 };
 
+/** Whether the comments of LANGUAGE (a VS Code language id) are known. */
+export function knowsComments(language: string): boolean {
+  return Object.hasOwn(SYNTAX, language);
+}
+
 const blank = (part: string) => part.replace(/[^\r\n]/g, " ");
 
 /**

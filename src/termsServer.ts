@@ -5,7 +5,9 @@
 // cites (P68): document references, tickets and issues, file paths. In code, the
 // same references in its comments (P89), and a commit message read whole; in a
 // language it does not know, only the decisions it cites, anywhere (P36): hover
-// cards, go to definition, and their places for the client to colour. Kept free of VS Code,
+// cards, go to definition, and their places for the client to colour. Term words
+// in code comments too, code names split into their words (P29), coloured by the
+// client from the same request. Kept free of VS Code,
 // talking LSP over stdio, so another editor (Zed) can run it as it is:
 // `node dist/termsServer.cjs --stdio`.
 //
@@ -37,7 +39,8 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { binary } from "./core/commands.ts";
-import { commentsOnly } from "./core/comments.ts";
+import { findInNames, nameRules, type NameRules } from "./core/codeNames.ts";
+import { commentsOnly, knowsComments } from "./core/comments.ts";
 import { decisionKey, DocumentIndex } from "./core/documents.ts";
 import { DocumentStore, watchMarkdown } from "./core/documentStore.ts";
 import { FileResolver, scmInputFolder } from "./core/files.ts";
@@ -88,6 +91,24 @@ const isProse = (doc: TextDocument) => doc.languageId === "markdown";
 const COMMIT_MESSAGES = new Set(["git-commit", "scminput"]);
 
 /**
+ * What the term list's words are looked for in, in a document of LANGUAGE: all of
+ * Markdown, and the comments of code (P29), with `code` set so its code names are
+ * split; undefined for a commit message, and for a language whose comments are not known.
+ */
+function termText(text: string, language: string): { text: string; code: boolean } | undefined {
+  if (language === "markdown") return { text, code: false };
+  if (COMMIT_MESSAGES.has(language)) return undefined;
+  const comments = commentsOnly(text, language);
+  return comments === undefined ? undefined : { text: comments, code: true };
+}
+
+/** Sent when what a file that is not Markdown is coloured with changed: the references it resolves against, or the term list. */
+const CODE_TOKENS_CHANGED = "hitm/codeTokensChanged";
+
+/** Whether a document's words are read at all: Markdown, or code whose comments the server knows. */
+const readsTerms = (doc: TextDocument) => isProse(doc) || (!COMMIT_MESSAGES.has(doc.languageId) && knowsComments(doc.languageId));
+
+/**
  * The references a document cites, read as the panel reads a reply: Markdown and
  * a commit message whole, code in its comments, and in a language whose comments
  * are not known, the decisions it cites anywhere, whose form is specific enough.
@@ -130,6 +151,7 @@ class Project {
   entries: TermEntry[] = [];
   ruleList: ReturnType<typeof rules> = [];
   nearList: ReturnType<typeof nearRules> = [];
+  nameList: NameRules = nameRules([]);
   index = "";
   /** Bumped on every reload, so cached hits made with older words are dropped. */
   version = 0;
@@ -153,9 +175,13 @@ class Project {
     this.entries = parseTerms(list, local);
     this.ruleList = rules(this.entries);
     this.nearList = nearRules(this.ruleList);
+    this.nameList = nameRules(this.ruleList);
     this.index = index ?? "";
-    // The words changed, so the open documents are coloured again; not on the first read.
-    if (this.version++ && canRefreshTokens) void connection.languages.semanticTokens.refresh();
+    // The words changed, so the open documents are coloured again, code by its client; not on the first read.
+    if (this.version++) {
+      if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
+      void connection.sendNotification(CODE_TOKENS_CHANGED);
+    }
     for (const doc of documents.all()) {
       if (doc.uri.startsWith("file:") && this.contains(fileURLToPath(doc.uri))) void publish(doc);
     }
@@ -243,17 +269,23 @@ const cache = new Map<string, Reading>();
 
 const byPlace = (a: TermHit, b: TermHit) => a.line - b.line || a.start - b.start;
 
-function read(project: Project, uri: string, text: string, version: string | number): Reading {
-  const key = `${project.termsPath}:${project.version}:${version}`;
+/**
+ * The words of a document of LANGUAGE: in Markdown its prose; in code its comments,
+ * read as Markdown, and their code names, split (P29).
+ */
+function read(project: Project, uri: string, text: string, version: string | number, language = "markdown"): Reading {
+  const key = `${project.termsPath}:${project.version}:${language}:${version}`;
   const had = cache.get(uri);
   if (had?.key === key) return had;
   const path = project.pathOf(uri);
-  const found: Scan = scan(project.ruleList, text, path);
-  const near = findNear(project.nearList, found, path);
-  const hints = nearHints(near);
+  const source = termText(text, language);
+  const found: Scan = scan(project.ruleList, source?.text ?? "", path);
+  const named = source?.code ? findInNames(project.nameList, found, path) : { hits: [], near: [], rest: found.rest };
+  const near = [...findNear(project.nearList, { lines: found.lines, rest: named.rest }, path), ...named.near];
+  const hints = nearHints(near).sort(byPlace);
   const reading: Reading = {
     key,
-    hits: [...found.hits, ...inflectedUses(near)].sort(byPlace),
+    hits: [...found.hits, ...named.hits, ...inflectedUses(near)].sort(byPlace),
     hints,
     retiredInflections: hints.filter((h) => h.kind === "inflection"),
   };
@@ -261,12 +293,12 @@ function read(project: Project, uri: string, text: string, version: string | num
   return reading;
 }
 
-function hitsIn(project: Project, uri: string, text: string, version: string | number): TermHit[] {
-  return read(project, uri, text, version).hits;
+function hitsIn(project: Project, uri: string, text: string, version: string | number, language?: string): TermHit[] {
+  return read(project, uri, text, version, language).hits;
 }
 
-function hintsIn(project: Project, uri: string, text: string, version: string | number): NearHit[] {
-  return read(project, uri, text, version).hints;
+function hintsIn(project: Project, uri: string, text: string, version: string | number, language?: string): NearHit[] {
+  return read(project, uri, text, version, language).hints;
 }
 
 /** A file's text: the open document's, unsaved edits included, else what is on disk. */
@@ -286,9 +318,9 @@ function hash(text: string): number {
 
 async function hitUnder(uri: string, line: number, character: number): Promise<{ project: Project; hit: TermHit } | undefined> {
   const doc = documents.get(uri);
-  const project = doc && isProse(doc) && (await projectFor(uri));
+  const project = doc && readsTerms(doc) && (await projectFor(uri));
   if (!doc || !project) return undefined;
-  const hit = hitAt(hitsIn(project, uri, doc.getText(), doc.version), line, character);
+  const hit = hitAt(hitsIn(project, uri, doc.getText(), doc.version, doc.languageId), line, character);
   return hit && { project, hit };
 }
 
@@ -301,8 +333,8 @@ async function entryUnder(uri: string, line: number, character: number): Promise
   const found = await hitUnder(uri, line, character);
   if (found) return { project: found.project, entry: found.hit.entry };
   const doc = documents.get(uri);
-  const project = doc && isProse(doc) && (await projectFor(uri));
-  const hint = doc && project && hitAt(hintsIn(project, uri, doc.getText(), doc.version), line, character);
+  const project = doc && readsTerms(doc) && (await projectFor(uri));
+  const hint = doc && project && hitAt(hintsIn(project, uri, doc.getText(), doc.version, doc.languageId), line, character);
   return hint && project ? { project, entry: hint.entry } : undefined;
 }
 
@@ -323,24 +355,38 @@ const RETIRE_TOO = "hitm.terms.retireToo";
 /**
  * Flags each retired word in an open document of a project, and hints at near
  * matches with the faint Hint level, which the Problems panel leaves out; other
- * documents get none.
+ * documents get none. In code, its comments (P29); a retired word in a code name
+ * says the name is to be renamed, which is the language's own server's job.
  */
 async function publish(doc: TextDocument): Promise<void> {
-  if (!isProse(doc)) return;
+  if (!readsTerms(doc)) return;
   const project = await projectFor(doc.uri);
   const diagnostics: Diagnostic[] = [];
   if (project) {
     const text = doc.getText();
-    for (const h of retiredHits(hitsIn(project, doc.uri, text, doc.version))) {
-      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message: retiredMessage(h) });
+    for (const h of retiredHits(hitsIn(project, doc.uri, text, doc.version, doc.languageId))) {
+      const message = h.name ? retiredNameMessage(h, text) : retiredMessage(h);
+      diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message });
     }
-    for (const h of hintsIn(project, doc.uri, text, doc.version)) {
+    for (const h of hintsIn(project, doc.uri, text, doc.version, doc.languageId)) {
       // What a near match's card needs, so an editor can draw one (VS Code's client does).
       const data: NearData = { entry: cardEntry(h.entry), word: h.word, matched: h.matched, kind: h.kind };
       diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Hint, source: SOURCE, code: NEAR, message: nearMessage(h), data });
     }
   }
   void connection.sendDiagnostics({ uri: doc.uri, version: doc.version, diagnostics });
+}
+
+/** A retired word's diagnostic in a code name: `"popUp" has "pop-up", retired: rename it for "hover card" (T1)`. */
+function retiredNameMessage(h: TermHit, text: string): string {
+  const name = nameText(h, text);
+  return `"${name}" has "${h.word}", retired: rename it for "${h.entry.term}" (T${h.entry.id})`;
+}
+
+/** The code name a hit is in, as written in the document's TEXT. */
+function nameText(h: Pick<TermHit, "name">, text: string): string {
+  const n = h.name!;
+  return splitLines(text)[n.line].slice(n.start, n.end);
 }
 
 /** Where an entry is defined: its section in the glossary once a glossary sync has run, else its entry in the term list. */
@@ -418,15 +464,25 @@ function refToken({ found, at }: Resolved): Place & { type: number } {
 }
 
 /**
- * The references a file that is not Markdown cites, as tokens (P36, P89). They
- * are not semantic tokens: a provider for every file could take a language's own
- * colours away. VS Code's client draws them as it draws Markdown's references, and
- * asks again when `hitm/refsChanged` says what they resolve against changed.
+ * The references a file that is not Markdown cites (P36, P89), and the term words
+ * in its comments (P29), as tokens of the Markdown legend's types. They are not
+ * semantic tokens: a provider for every file could take a language's own colours
+ * away. VS Code's client draws them as decorations, in Markdown's colours, and
+ * asks again when CODE_TOKENS_CHANGED says they changed. A term word inside a
+ * reference takes the reference's colour, as in Markdown.
  */
-connection.onRequest("hitm/refTokens", async ({ uri }: { uri: string }): Promise<Array<Place & { type: number }>> => {
+connection.onRequest("hitm/codeTokens", async ({ uri }: { uri: string }): Promise<Array<Place & { type: number }>> => {
   const doc = documents.get(uri);
   if (!doc || isProse(doc)) return [];
-  return (await resolvedRefs(uri)).map(refToken);
+  const refs = await resolvedRefs(uri);
+  const tokens = refs.map(refToken);
+  // ADR 20261209-101043: term words in code count in comments, drawn as decorations, not semantic tokens.
+  const project = readsTerms(doc) ? await projectFor(uri) : undefined;
+  const covered = (h: TermHit) => refs.some(({ found: r }) => r.line === h.line && r.start < h.end && h.start < r.end);
+  for (const h of project ? hitsIn(project, uri, doc.getText(), doc.version, doc.languageId) : []) {
+    if (!covered(h)) tokens.push({ line: h.line, start: h.start, end: h.end, type: TOKEN_TYPES.indexOf(tokenType(h)) });
+  }
+  return tokens;
 });
 
 connection.onHover(async ({ textDocument, position }): Promise<Hover | null> => {
@@ -542,17 +598,21 @@ connection.onCodeAction(async ({ textDocument, context }) => {
   if (!doc || !project) return [];
   const text = doc.getText();
   const lines = splitLines(text);
-  const hits = hitsIn(project, doc.uri, text, doc.version);
+  const hits = hitsIn(project, doc.uri, text, doc.version, doc.languageId);
   const path = project.pathOf(doc.uri);
   const actions: CodeAction[] = [];
   for (const d of own) {
     if (d.code === NEAR) {
-      const hint = hitAt(hintsIn(project, doc.uri, text, doc.version), d.range.start.line, d.range.start.character);
-      if (hint) actions.push(...nearActions(doc, hint, d, lines, path));
+      const hint = hitAt(hintsIn(project, doc.uri, text, doc.version, doc.languageId), d.range.start.line, d.range.start.character);
+      if (hint) actions.push(...(hint.name ? nameActions(doc, hint, d, lines, path) : nearActions(doc, hint, d, lines, path)));
       continue;
     }
     const hit = hitAt(hits, d.range.start.line, d.range.start.character);
     if (!hit || !isRetired(hit.entry, hit.word)) continue;
+    if (hit.name) {
+      actions.push(...nameActions(doc, hit, d, lines, path));
+      continue;
+    }
     const term = replacement(hit.matched, hit.entry.term);
     actions.push({
       title: `Replace with "${term}"`,
@@ -572,6 +632,27 @@ connection.onCodeAction(async ({ textDocument, context }) => {
   }
   return actions;
 });
+
+/**
+ * The quick fix on a retired word in a code name (P29): "not this idea here", for
+ * the whole name, which `terms rm -w NAME` marks. No Replace: the name is renamed
+ * with the language's own server, everywhere it is used, not in one comment.
+ */
+function nameActions(doc: TextDocument, hit: TermHit, d: Diagnostic, lines: string[], path: string | undefined): CodeAction[] {
+  // ADR 20261209-101044: no Replace on a code name; not-here marks the whole name.
+  const name = hit.name;
+  if (!name || path === undefined) return [];
+  const text = lines[name.line].slice(name.start, name.end);
+  const title = `Not this idea here: "${oneLine(hit.matched)}" in "${text}" is not "${hit.word}"`;
+  return [
+    {
+      title,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [d],
+      command: { title, command: NOT_HERE, arguments: [doc.uri, hit.entry.id, name.line + 1, charColumn(lines[name.line], name.start), text] },
+    },
+  ];
+}
 
 /**
  * Quick fixes on a near match: replace it (with the term for a retired word, else
@@ -626,7 +707,10 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
     const project = await projectFor(uri);
     const path = project?.pathOf(uri);
     if (!project || path === undefined) return;
-    const text = documents.get(uri)?.getText();
+    // Code as the server reads it: its comments alone, at their places, so `terms`
+    // finds the word and the words around it as the server does (P29).
+    const doc = documents.get(uri);
+    const text = doc && (termText(doc.getText(), doc.languageId)?.text ?? doc.getText());
     const where = `${path}:${line}:${column}`;
     const argv = ["rm", String(id), "@", where, ...(near ? ["-w", near] : []), ...(text === undefined ? [] : ["--text", "-"])];
     const { error } = await run(argv, project.root, 10_000, text);
@@ -677,7 +761,7 @@ connection.onDidChangeConfiguration(() => {
   ticketSettings = undefined;
   settingsVersion++;
   if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
-  void connection.sendNotification("hitm/refsChanged");
+  void connection.sendNotification(CODE_TOKENS_CHANGED);
 });
 
 /**
@@ -705,7 +789,7 @@ class DocRoot {
       this.version++;
       // An item added or removed changes which references exist, and so their colours.
       if (canRefreshTokens) void connection.languages.semanticTokens.refresh();
-      void connection.sendNotification("hitm/refsChanged");
+      void connection.sendNotification(CODE_TOKENS_CHANGED);
     });
   }
 
