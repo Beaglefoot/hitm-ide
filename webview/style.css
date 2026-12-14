@@ -363,6 +363,12 @@ body.vscode-light, body.vscode-high-contrast-light {
   cursor: pointer;
 }
 #card button.file-link:hover { text-decoration: underline; }
+/* A term's code names (P93), in its words' colours, each opening its declaration. */
+#card button.code-name { padding: 0; font: inherit; font-family: var(--vscode-editor-font-family, monospace); background: none; cursor: pointer; }
+#card button.code-name.term { color: var(--term-term); }
+#card button.code-name.retired { color: var(--term-retired); }
+#card button.code-name.open { color: var(--term-open); }
+#card button.code-name:hover { text-decoration: underline; }
 #card button.word {
   padding: 0 6px;
   font-size: 11px;

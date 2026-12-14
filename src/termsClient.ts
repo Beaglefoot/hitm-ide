@@ -6,7 +6,9 @@
 // server does not know, the decisions it cites (P36): their cards and colours; and
 // the term words in its comments, code names split (P29), with their cards,
 // colours and diagnostics, and a quick fix that renames a code name with a retired
-// word through the language's own rename. Here
+// word through the language's own rename. On a term's card and in find references,
+// the names declared in the code that hold its words, from the language servers
+// (P93, src/codeNames.ts). Here
 // too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
@@ -51,7 +53,8 @@ import {
   type CardLook,
   type HoverPlace,
 } from "./core/hoverCard.ts";
-import { namePlaces } from "./core/codeNames.ts";
+import { codeNames, codeNamesWithin, HOVER_BUDGET_MS, nameLocations, registerCodeNames } from "./codeNames.ts";
+import { namePlaces, type CodeName } from "./core/codeNames.ts";
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
@@ -66,6 +69,8 @@ interface CardAt {
   word: string;
   matched: string;
   spread: Spread;
+  /** The project's folder, where its code names are looked for (P93). */
+  root: string;
 }
 
 /** What a near-match hint carries for its card. */
@@ -256,6 +261,8 @@ let running: LanguageClient | undefined;
 interface TermAnswer {
   definition: Location | null;
   references: Location[];
+  entry: TermEntry | null;
+  root: string | null;
 }
 
 /**
@@ -275,7 +282,29 @@ export async function showTerm(folder: string, id: number, references: boolean):
   await vscode.window.showTextDocument(definition.uri, { viewColumn: vscode.ViewColumn.One, selection: definition.range });
   if (!references) return;
   const places = answer.references.map((l) => client.protocol2CodeConverter.asLocation(l));
-  await vscode.commands.executeCommand("editor.action.showReferences", definition.uri, definition.range.start, places);
+  const names = answer.entry && answer.root ? await nameLocations(await codeNames(answer.root, answer.entry)) : [];
+  await vscode.commands.executeCommand("editor.action.showReferences", definition.uri, definition.range.start, [...places, ...names]);
+}
+
+/**
+ * The code names of term T<ID> of the project in FOLDER (P93), for the panel's
+ * cards, which can wait for them and draw the card again.
+ */
+export async function codeNamesOfTerm(folder: string, id: number): Promise<CodeName[]> {
+  const client = running;
+  if (!client) return [];
+  try {
+    const answer = await client.sendRequest<TermAnswer>("hitm/term", { folder, id, references: false });
+    return answer.entry && answer.root ? await codeNames(answer.root, answer.entry) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Opens a code name's declaration, from a link on a card. */
+async function openCodeName(path: string, line: number, character: number): Promise<void> {
+  const at = new vscode.Position(line, character);
+  await vscode.window.showTextDocument(vscode.Uri.file(path), { viewColumn: vscode.ViewColumn.One, selection: new vscode.Range(at, at) });
 }
 
 type TicketAt = Extract<RefAt, { kind: "ticket" }>;
@@ -420,6 +449,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
   };
 
   const images = cardImages(context);
+  registerCodeNames(context);
   /** The near-match hints of each document, by its URI, as the server last sent them. */
   const near = new Map<string, vscode.Diagnostic[]>();
   const look = vscode.window.createTextEditorDecorationType({
@@ -496,10 +526,21 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
         }
         const at = placeOf(document, position.line);
         const colours = editorThemes.termColors();
+        // The code names that came in time (P93); a hover cannot be drawn again, so the next one has the rest.
+        const names = await codeNamesWithin(card.root, card.entry, HOVER_BUDGET_MS);
         const value = isRetired(card.entry, card.word)
-          ? retiredHover(card.entry, card.matched, card.spread, colours, at, images)
-          : termHover(card.entry, card.spread, colours, at, images);
+          ? retiredHover(card.entry, card.matched, card.spread, colours, at, images, names)
+          : termHover(card.entry, card.spread, colours, at, images, names);
         return new vscode.Hover(cardMarkdown(value), plain.range);
+      },
+      // Find references on a term word: the places `terms where` counts, then the
+      // code names that hold its words (P93), which only this client can ask for.
+      async provideReferences(document, position, options, token, next) {
+        const found = (await next(document, position, options, token)) ?? [];
+        if (!running) return found;
+        const card = await running.sendRequest<CardAt | null>("hitm/cardAt", { uri: document.uri.toString(), line: position.line, character: position.character });
+        if (!card || token.isCancellationRequested) return found;
+        return [...found, ...(await nameLocations(await codeNames(card.root, card.entry)))];
       },
       // Reference tokens become decorations in the theme's colours; term tokens stay.
       async provideDocumentSemanticTokens(document, token, next) {
@@ -542,6 +583,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       showTicketGraph(context, key);
     }),
     vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
+    vscode.commands.registerCommand(HOVER_COMMANDS.openCodeName, (path: string, line: number, character: number) => openCodeName(path, line, character)),
     vscode.commands.registerCommand(RENAME_NAME, (uri: vscode.Uri, name: string, to: string) => renameName(uri, name, to)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
     look,

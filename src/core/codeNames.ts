@@ -5,10 +5,13 @@
 // the name's own style (`conversationPage` becomes `conversationPanel`), and the
 // editor may rename the name itself with the language's own rename. A name in
 // inline code is a mention and stays blanked.
+// The names declared in the code itself come from the language servers (P93):
+// the editor asks them, and reads the names they give with the same rules here.
 // Free of VS Code and the language server library, so tests run in Node.
 
+import type { TermEntry } from "./types.ts";
 import { findNear, nearRules, type NearHit, type NearRule } from "./nearMatch.ts";
-import { looksPlural, marked, pluralize, scanLine, wordRegExp, type Place, type Rule, type Scan, type TermHit } from "./termMatch.ts";
+import { isRetired, looksPlural, marked, pluralize, scanLine, wordRegExp, type Place, type Rule, type Scan, type TermHit } from "./termMatch.ts";
 
 const TOKEN = /[\p{L}\p{N}_]+/gu;
 /**
@@ -90,6 +93,12 @@ export interface NameScan {
   rest: string[];
 }
 
+/** The words of the entries in a code name read as words, SAID: exact ones, then inflections, never typos. */
+function wordsIn(named: NameRules, said: string): { exact: TermHit[]; inflected: NearHit[] } {
+  const exact = scanLine(named.rules, said);
+  return { exact: exact.hits, inflected: findNear(named.near, { rest: [exact.rest], lines: [said] }, undefined, false) };
+}
+
 /**
  * The words of the entries in the code names of a scan's REST, the prose that its
  * words left, line by line: exact ones, and inflections (`hoverCards`), never
@@ -110,8 +119,7 @@ export function findInNames(named: NameRules, { lines, rest }: Pick<Scan, "lines
       if (!said) continue;
       const name: Place = { line, start: m.index, end: m.index + m[0].length };
       out = out.slice(0, name.start) + " ".repeat(m[0].length) + out.slice(name.end);
-      const exact = scanLine(named.rules, said.text);
-      const inflected = findNear(named.near, { rest: [exact.rest], lines: [said.text] }, undefined, false);
+      const { exact, inflected } = wordsIn(named, said.text);
       const back = <H extends TermHit>(h: H): H => {
         const start = name.start + said.column(h.start);
         const end = name.start + said.column(h.end);
@@ -119,7 +127,7 @@ export function findInNames(named: NameRules, { lines, rest }: Pick<Scan, "lines
         return { ...h, line, start, end, matched: source.slice(start, end), word, name };
       };
       const unmarked = (h: TermHit) => path === undefined || !marked({ ...h, ...name }, path, lines, m[0]);
-      hits.push(...exact.hits.map(back).filter(unmarked));
+      hits.push(...exact.map(back).filter(unmarked));
       near.push(...inflected.map(back).filter(unmarked));
     }
     return out;
@@ -162,4 +170,79 @@ export function namePlaces(text: string, comments: string | undefined, name: str
   const whole = new RegExp(`(?<![\\p{L}\\p{N}_$])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_$])`, "gu");
   for (const m of text.matchAll(whole)) (comments.slice(m.index, m.index + name.length) === name ? out.comments : out.code).push(m.index);
   return out;
+}
+
+/**
+ * A declaration in the code whose name holds a word of an entry (P93), as a
+ * language server lists it among its workspace symbols. Only VS Code's client can
+ * ask for them, and the answer depends on what each server has loaded, so they are
+ * listed apart, never counted with the places `terms where` gives.
+ */
+export interface CodeName {
+  name: string;
+  /** The entry's word the name holds, as the entry writes it; a retired one when the entry retired it. */
+  word: string;
+  /** What the language calls it: class, function, variable… */
+  kind: string;
+  /** The file, absolute, and the declaration's place in it, 0-based. */
+  path: string;
+  line: number;
+  character: number;
+}
+
+/** The colour a card draws a code name in: an open entry's word, the entry's retired word, or the term. */
+export function nameKind(entry: TermEntry, name: Pick<CodeName, "word">): "term" | "retired" | "open" {
+  return entry.status === "open" ? "open" : isRetired(entry, name.word) ? "retired" : "term";
+}
+
+/** How many code names a card lists before "and N more". */
+export const CODE_NAMES_SHOWN = 5;
+
+/** The code names a card lists, and how many it leaves to Find references. */
+export function shownCodeNames(names: CodeName[] | undefined): { shown: CodeName[]; more: number } {
+  const all = names ?? [];
+  return { shown: all.slice(0, CODE_NAMES_SHOWN), more: Math.max(0, all.length - CODE_NAMES_SHOWN) };
+}
+
+/** "and 3 more" after the names a card lists; empty when it lists them all. */
+export function moreText(more: number): string {
+  return more ? `and ${more} more` : "";
+}
+
+/**
+ * What to ask the language servers' workspace symbols for, to find names that
+ * hold WORDS: each word run together (`hovercard`, which a camel-case name holds
+ * in any case) and joined by `_` (`hover_card`). A server matches loosely; the
+ * names it gives are read again with codeNameHit.
+ */
+export function symbolQueries(words: string[]): string[] {
+  const out = new Set<string>();
+  for (const word of words) {
+    const parts = wordAsSpoken(word.replace(/\*/g, ""))?.toLowerCase().split(" ");
+    if (!parts?.length) continue;
+    out.add(parts.join(""));
+    if (parts.length > 1) out.add(parts.join("_"));
+  }
+  return [...out];
+}
+
+/**
+ * The word of NAMED's entries that a symbol's NAME holds, read as the words it is
+ * made of, as in a comment; a name of one word (`Diagram`) too, which a comment
+ * reads as prose. A qualified name (`Panel.hoverCard`) is read a name at a time.
+ * An exact word before an inflection; undefined when it holds none.
+ */
+export function codeNameHit(named: NameRules, name: string): TermHit | undefined {
+  // ADR 20261209-110848: a code name is matched as its words, exact or inflected, never as a typo.
+  let inflected: TermHit | undefined;
+  for (const m of name.matchAll(TOKEN)) {
+    const said = spoken(m[0])?.text ?? m[0];
+    const found = wordsIn(named, said);
+    const hit = found.exact[0] ?? found.inflected[0];
+    if (!hit) continue;
+    const word = named.words.get(key(hit.entry.id, hit.word)) ?? hit.word;
+    if (found.exact[0]) return { ...hit, word };
+    inflected ??= { ...hit, word };
+  }
+  return inflected;
 }

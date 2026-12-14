@@ -29,6 +29,25 @@ test("a term's hover card reads as its panel card", () => {
   assert.equal(words(termHover({ ...card }, spread, colours, at)), words(termCard({ ...card, spread })));
 });
 
+test("a term's code names read alike on both cards: five, in their words' colours, then how many more (P93)", () => {
+  const names = ["hoverCard", "HoverCardView", "popUp", "renderHoverCard", "hover_card", "HOVER_CARDS", "popUps"].map((name, line) => ({
+    name,
+    word: /pop/i.test(name) ? "pop-up" : "hover card",
+    kind: "Function",
+    path: "/p/src/card.ts",
+    line,
+    character: 0,
+  }));
+  const hover = termHover({ ...card }, spread, colours, at, undefined, names);
+  const panel = termCard({ ...card, spread }, names);
+  assert.equal(words(hover), words(panel));
+  assert.match(words(panel), /Code names: hoverCard ?, HoverCardView ?, popUp ?, renderHoverCard ?, hover_card and 2 more/);
+  assert.match(hover, /<span style="color:#CCA700;">popUp<\/span>/);
+  assert.match(panel, /class="code-name retired"[^>]*>popUp</);
+  assert.equal(words(retiredHover(card, "pop-up", spread, colours, at, undefined, names)), words(retiredCard({ ...card, spread }, "pop-up", names)));
+  assert.doesNotMatch(termHover({ ...card }, spread, colours, at, undefined, []), /Code names/);
+});
+
 test("a retired word's and a near match's hover cards read as their panel cards", () => {
   assert.equal(words(retiredHover(card, "Pop-ups", spread, colours, at)), words(retiredCard({ ...card, spread }, "Pop-ups")));
   for (const hit of [

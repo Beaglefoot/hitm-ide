@@ -29,7 +29,7 @@ import { Conversations } from "./conversations.ts";
 import { activated, closed, lastActive, type Listed } from "./listed.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
-import { setCardLook, showTerm } from "./termsClient.ts";
+import { codeNamesOfTerm, setCardLook, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { issueContextOf, tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
@@ -698,6 +698,9 @@ export class ConversationPanel implements Listed {
         return;
       case "showTerm":
         await showTerm(this.cwd, m.id, m.references);
+        return;
+      case "codeNames":
+        this.post({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(this.cwd, m.id) });
         return;
       case "cardLook":
         setCardLook(m.look);

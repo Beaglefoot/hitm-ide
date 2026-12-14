@@ -3,7 +3,7 @@
 // brought in. Rows
 // show the same cards as the conversation; clicking one scrolls the panel to it.
 
-import { phaseTitle, type FromOutline, type OutlineItem, type OutlineMessage, type OutlinePhase, type TicketCard, type ToOutline } from "../src/core/types.ts";
+import { phaseTitle, type CodeNamesMessage, type FromOutline, type OutlineItem, type OutlineMessage, type OutlinePhase, type TicketCard, type ToOutline } from "../src/core/types.ts";
 import { applyTermColours, termKey, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook } from "./rows.ts";
@@ -109,7 +109,7 @@ const hover = new Hover({
       const s = state.sides.find((x) => `S${x.id}` === el.dataset.key);
       return s ? sideCard(s, { click: "Click to scroll to the passage.", button: "open" }) : "";
     }
-    return rowCard(el, { ...state, tickets });
+    return rowCard(el, { ...state, tickets, codeNames: hover.codeNames });
   },
   decision: (id) => state?.snapshot.decisions.find((d) => d.id === id),
   post: (m) => vscode.postMessage(m),
@@ -165,8 +165,8 @@ lists.addEventListener("focusin", () => {
   for (const r of Array.from(lists.querySelectorAll<HTMLElement>(".row"))) r.tabIndex = r === document.activeElement ? 0 : -1;
 });
 
-window.addEventListener("message", (event: MessageEvent<ToOutline>) => {
-  if (event.data.type !== "state") return;
+window.addEventListener("message", (event: MessageEvent<ToOutline | CodeNamesMessage>) => {
+  if (event.data.type === "codeNames") return hover.codeNamesCame(event.data.id, event.data.names);
   state = event.data;
   applyTermColours(state.termColors);
   tickets = new Map(state.tickets.map((t) => [t.key, t]));

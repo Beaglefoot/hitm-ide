@@ -3,7 +3,7 @@
 // card as in the conversation, at once; its buttons work the same way.
 
 import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
-import type { Decision, DocItem, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
+import type { CodeNamesMessage, Decision, DocItem, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
 import { applyTermColours, documentCard, termKey, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
 import { Hover, LIST_HOVER_DELAY } from "./hover.ts";
 import { row, rowCard, ticketLook, ticketUrlOf } from "./rows.ts";
@@ -195,7 +195,7 @@ function content(el: HTMLElement): string {
     const goto = el.dataset.entry ? `<div class="card-actions"><button type="button" class="secondary" data-action="goto-entry" data-entry="${escapeHtml(el.dataset.entry)}">Go to</button></div>` : "";
     return documentCard(item, (key) => decisionFiles.get(key)) + goto;
   }
-  return rowCard(el, { ...state, tickets, documents: (key) => decisionFiles.get(key) });
+  return rowCard(el, { ...state, tickets, documents: (key) => decisionFiles.get(key), codeNames: hover.codeNames });
 }
 
 const rowOf = (node: EventTarget | null) => (node as HTMLElement | null)?.closest?.<HTMLElement>(".row") ?? undefined;
@@ -292,8 +292,8 @@ lists.addEventListener("focusin", () => {
   for (const r of Array.from(lists.querySelectorAll<HTMLElement>(".row"))) r.tabIndex = r === document.activeElement ? 0 : -1;
 });
 
-window.addEventListener("message", (event: MessageEvent<ToSidebar>) => {
-  if (event.data.type !== "state") return;
+window.addEventListener("message", (event: MessageEvent<ToSidebar | CodeNamesMessage>) => {
+  if (event.data.type === "codeNames") return hover.codeNamesCame(event.data.id, event.data.names);
   applyTermColours(event.data.termColors);
   state = event.data;
   tickets = new Map(state.tickets.map((t) => [t.key, t]));

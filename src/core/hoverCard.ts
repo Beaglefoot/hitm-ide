@@ -8,6 +8,7 @@
 // VS Code's client draws these; other editors get the server's plain Markdown.
 // Free of VS Code, so tests run in Node.
 
+import { moreText, nameKind, shownCodeNames, type CodeName } from "./codeNames.ts";
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "./nearMatch.ts";
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText, type Spread } from "./termMatch.ts";
 import type { TermColors } from "./theme.ts";
@@ -23,6 +24,7 @@ export const HOVER_COMMANDS = {
   fetchTicket: "hitm.fetchTicket",
   listChildren: "hitm.listTicketChildren",
   ticketGraph: "hitm.showTicketGraph",
+  openCodeName: "hitm.openCodeName",
 } as const;
 
 /** Where the hover is: the document's folder, which names the project, and the document and line, for Retire it too. */
@@ -225,14 +227,34 @@ function nav(t: TermEntry, at: HoverPlace, images?: CardImages): string[] {
   ];
 }
 
-/** The lines after the idea: the other words, then how far they reach, in grey, close together as in the panel. */
-function tail(t: TermEntry, spread: Spread | undefined, withWords: boolean): string {
+/**
+ * The code names that hold the entry's words (P93): the first few, each in its
+ * word's colour and a link to its declaration, then how many more Find references
+ * lists.
+ */
+function codeNamesLine(t: TermEntry, names: CodeName[] | undefined, colours: TermColors): string {
+  const { shown, more } = shownCodeNames(names);
+  if (!shown.length) return "";
+  const link = (n: CodeName) => {
+    const colour = hex(colours[nameKind(t, n)]);
+    const href = `command:${HOVER_COMMANDS.openCodeName}?${encodeURIComponent(JSON.stringify([n.path, n.line, n.character]))}`;
+    const name = colour ? `<span style="color:${colour};">${html(n.name)}</span>` : html(n.name);
+    return `<a href="${html(href)}" title="${html(`${n.kind} in ${n.path}:${n.line + 1}`)}">${name}</a>`;
+  };
+  return muted(`Code names: ${shown.map(link).join(", ")}${more ? ` ${moreText(more)}` : ""}`);
+}
+
+/** The lines after the idea: the other words, how far they reach, then its code names, close together as in the panel. */
+function tail(t: TermEntry, spread: Spread | undefined, withWords: boolean, names: CodeName[] | undefined, colours: TermColors): string {
   const others = otherWords(t);
   const places = placesText(spread);
   return [
     ...(withWords && others.length ? [muted(`${otherWordsLabel(t)}: ${others.map(code).join(", ")}`)] : []),
     ...(places ? [muted(text(places))] : []),
-  ].join("<br>");
+    codeNamesLine(t, names, colours),
+  ]
+    .filter(Boolean)
+    .join("<br>");
 }
 
 /** The head: the number in bold and the pill, smaller as the panel's badge is; then, close under it, the title. */
@@ -244,24 +266,24 @@ const card = (blocks: string[]) => blocks.filter(Boolean).join("\n\n");
  * the buttons. An open entry has Settle… where the panel has its box, since a hover
  * has no text box.
  */
-export function termHover(t: TermEntry, spread: Spread | undefined, colours: TermColors, at: HoverPlace, images?: CardImages): string {
+export function termHover(t: TermEntry, spread: Spread | undefined, colours: TermColors, at: HoverPlace, images?: CardImages, names?: CodeName[]): string {
   const open = t.status === "open";
   const settle = open ? chip("Settle…", HOVER_COMMANDS.settle, [at.folder, t.id, t.rec, otherWords(t)], true, images) : "";
   return card([
     head(`T${t.id}`, pill(open ? OPEN_STATUS : t.status, open ? colours.open : colours.term, images), `**${text(t.term || t.rec)}**`),
     text(t.idea),
-    tail(t, spread, true),
+    tail(t, spread, true, names, colours),
     row([settle, ...nav(t, at, images)]),
   ]);
 }
 
 /** A retired word's card: the sentence the panel and the hover share, the idea, the term's words and reach, the buttons. */
-export function retiredHover(t: TermEntry, matched: string, spread: Spread | undefined, colours: TermColors, at: HoverPlace, images?: CardImages): string {
+export function retiredHover(t: TermEntry, matched: string, spread: Spread | undefined, colours: TermColors, at: HoverPlace, images?: CardImages, names?: CodeName[]): string {
   return card([
     head("", pill("retired word", colours.retired, images)),
     `${code(matched.replace(/\s+/g, " "))} is retired: use **${text(t.term)}** · T${t.id}`,
     text(t.idea),
-    tail(t, spread, true),
+    tail(t, spread, true, names, colours),
     row(nav(t, at, images)),
   ]);
 }

@@ -4,6 +4,7 @@
 
 import { DECISIONS_DIR, decisionKey, isDecisionKey } from "../src/core/documents.ts";
 import { settleChoices } from "../src/core/lists.ts";
+import { moreText, nameKind, shownCodeNames, type CodeName } from "../src/core/codeNames.ts";
 import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from "../src/core/nearMatch.ts";
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText } from "../src/core/termMatch.ts";
 import type { TermColors } from "../src/core/theme.ts";
@@ -42,24 +43,39 @@ function settleControls(t: TermEntry): string {
   );
 }
 
-/** The card's lines after the idea, as the editor's hover has them: the other words, then how far they reach. */
-function termTail(t: TermEntry, withWords: boolean): string {
+/**
+ * The code names that hold the entry's words (P93), as the editor's hover lists
+ * them: the first few, each in its word's colour, a click opening its declaration;
+ * then how many more Find references lists.
+ */
+function codeNamesLine(t: TermEntry, names: CodeName[] | undefined): string {
+  const { shown, more } = shownCodeNames(names);
+  if (!shown.length) return "";
+  const link = (n: CodeName) =>
+    `<button type="button" class="code-name ${nameKind(t, n)}" data-action="open-file" data-path="${escapeHtml(n.path)}" data-line="${n.line + 1}" ` +
+    `title="${escapeHtml(`${n.kind} in ${n.path}:${n.line + 1}`)}">${escapeHtml(n.name)}</button>`;
+  return `<p class="muted">Code names: ${shown.map(link).join(", ")}${more ? ` ${moreText(more)}` : ""}</p>`;
+}
+
+/** The card's lines after the idea, as the editor's hover has them: the other words, how far they reach, then its code names. */
+function termTail(t: TermEntry, withWords: boolean, names: CodeName[] | undefined): string {
   const others = otherWords(t);
   const places = placesText(t.spread);
   return (
     (withWords && others.length ? `<p class="muted">${otherWordsLabel(t)}: ${others.map((w) => `<code>${escapeHtml(w)}</code>`).join(", ")}</p>` : "") +
-    (places ? `<p class="muted">${escapeHtml(places)}</p>` : "")
+    (places ? `<p class="muted">${escapeHtml(places)}</p>` : "") +
+    codeNamesLine(t, names)
   );
 }
 
 /** A term's card, worded as the editor's hover: an open entry's adds the box to settle it, which lists its other words. */
-export function termCard(t: TermEntry): string {
+export function termCard(t: TermEntry, names?: CodeName[]): string {
   const open = t.status === "open";
   return (
     `<div class="card-head"><span class="card-key">T${t.id}</span><span class="badge term-${t.status}">${open ? OPEN_STATUS : t.status}</span></div>` +
     (open ? "" : `<div class="card-title">${escapeHtml(t.term)}</div>`) +
     `<p>${plain(t.idea)}</p>` +
-    (open ? settleControls(t) + termTail(t, false) : termTail(t, true)) +
+    (open ? settleControls(t) + termTail(t, false, names) : termTail(t, true, names)) +
     termNav(t)
   );
 }
@@ -104,12 +120,12 @@ export function hintCard(hit: Pick<NearHit, "entry" | "matched" | "word" | "kind
 }
 
 /** A retired word's card, worded as the editor's hover. */
-export function retiredCard(t: TermEntry, word: string): string {
+export function retiredCard(t: TermEntry, word: string, names?: CodeName[]): string {
   return (
     `<div class="card-head"><span class="badge retired">retired word</span></div>` +
     `<p><code>${escapeHtml(word.replace(/\s+/g, " "))}</code> is retired: use <strong>${escapeHtml(t.term)}</strong> · T${t.id}</p>` +
     `<p>${plain(t.idea)}</p>` +
-    termTail(t, true) +
+    termTail(t, true, names) +
     termNav(t)
   );
 }

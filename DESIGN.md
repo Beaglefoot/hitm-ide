@@ -411,12 +411,27 @@ server's job.
   recommendation), everywhere it is offered: `Not this idea here: "pop-up" is not
   "hover card" (T1) in this place`; the word alone does not say which idea.
 - Code names in the code itself, outside comments, come from the language servers
-  (P93): VS Code's client asks each for its workspace symbols with a term's words
-  and keeps the declarations whose names hold one, split as in comments. Only VS
-  Code's client can ask, and a server's answer depends on what it has loaded, so
-  they are a separate **Code names** list on the card and in find references,
-  never in the count `terms where` gives. They get no diagnostics, so the
+  (P93): VS Code's client asks each for its workspace symbols with a term's words,
+  each run together (`hovercard`) and joined by `_` (`hover_card`), and keeps the
+  declarations whose names hold one, split as in comments (exact matches and
+  inflections, never typos), a one-word name (`Diagram`) too. Only declarations
+  in the project's own files count, as the index takes them: what git lists, less
+  what it calls vendored or generated. Only VS Code's client can ask, and a
+  server's answer depends on what it has loaded, so they are listed apart from the
+  places, never in the count `terms where` gives. They get no diagnostics, so the
   language's own hover is not crowded.
+  - The card has a **Code names** line after the count: the first five, each in its
+    word's colour (a name with a retired word in amber, and those first) and a link
+    to its declaration, then `and N more`. The panel's cards (conversation, side
+    discussion, sidebar and outline) show the same line.
+  - A hover cannot be drawn again once shown, so the editor's hover waits for the
+    language servers 400 ms and shows what came in time. The answer is kept for
+    each term until a file changes on disk, by the editor or not (Claude, git, a
+    build), so the next hover has it. The panel's cards ask when they show and are drawn again when it comes.
+  - Find references (Shift+F12, and the card's button) lists them after the
+    places, in the same peek, grouped by file as VS Code groups every reference;
+    each at the name in its declaration. A name's uses are the language's own
+    Shift+F12 on it.
 - Renaming a term (P28) renames its code names too, each through its language's
   own rename from its declaration, then the name in comments as Rename does now.
   Everything opens in one Refactor Preview, where each name can be unticked, since

@@ -730,7 +730,8 @@ connection.onRequest("hitm/cardAt", async ({ uri, line, character }: { uri: stri
   const { project, hit } = found;
   const files = indexedFiles(project.index, hit.entry.words);
   const places = [...files.values()].reduce((a, b) => a + b, 0);
-  return { entry: cardEntry(hit.entry), word: hit.word, matched: hit.matched, spread: { places, files: files.size } };
+  // The project's folder too, where the client looks for the entry's code names (P93).
+  return { entry: cardEntry(hit.entry), word: hit.word, matched: hit.matched, spread: { places, files: files.size }, root: project.root };
 });
 
 /** What the panel asks of a term it shows (P84): the entry by its number in the project of FOLDER. */
@@ -745,11 +746,24 @@ interface TermRequest {
  * which is not a document: the same answers F12 and Shift+F12 give on its words
  * in a document.
  */
-connection.onRequest("hitm/term", async ({ folder, id, references: all }: TermRequest) => {
+/** The answer: the definition and, when asked, the references; the entry and its project's folder, for its code names (P93). */
+interface TermAnswer {
+  definition: Location | null;
+  references: Location[];
+  entry: TermEntry | null;
+  root: string | null;
+}
+
+connection.onRequest("hitm/term", async ({ folder, id, references: all }: TermRequest): Promise<TermAnswer> => {
   const project = await projectIn(folder);
   const entry = project?.entries.find((e) => e.id === id);
-  if (!project || !entry) return { definition: null, references: [] };
-  return { definition: (await definition(project, entry)) ?? null, references: all ? await references(project, entry, true) : [] };
+  if (!project || !entry) return { definition: null, references: [], entry: null, root: null };
+  return {
+    definition: (await definition(project, entry)) ?? null,
+    references: all ? await references(project, entry, true) : [],
+    entry: cardEntry(entry),
+    root: project.root,
+  };
 });
 
 /**

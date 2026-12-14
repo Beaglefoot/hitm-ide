@@ -1,5 +1,6 @@
 // Shapes shared by the extension host and the webview.
 
+import type { CodeName } from "./codeNames.ts";
 import type { CardLook } from "./hoverCard.ts";
 import type { EditorTheme, TermColors } from "./theme.ts";
 import type { CommandInfo, Completion } from "./complete.ts";
@@ -325,7 +326,11 @@ export type ToWebview =
   /** Files and folders matching what the composer asked for with `@`; id is the request's. */
   | { type: "fileCompletions"; id: number; items: Completion[] }
   /** A tool call in full, as the page asked; null when neither the session nor a transcript has it. */
-  | { type: "toolCall"; id: string; detail: ToolDetail | null };
+  | { type: "toolCall"; id: string; detail: ToolDetail | null }
+  | CodeNamesMessage;
+
+/** The code names that hold term T<id>'s words (P93), as the page asked, for its card. */
+export type CodeNamesMessage = { type: "codeNames"; id: number; names: CodeName[] };
 
 /** To the sidebar page: the open conversation's lists; open is false when no conversation is open. */
 export type ToSidebar = {
@@ -429,6 +434,8 @@ export type FromWebview =
   | { type: "cardLook"; look: CardLook }
   /** Go to definition, or with references Find references, for term T<id> (P84), as F12 and Shift+F12 in a document. */
   | { type: "showTerm"; id: number; references: boolean }
+  /** The code names of term T<id> (P93), for its card; the answer is ToWebview "codeNames". */
+  | { type: "codeNames"; id: number }
   /** A copy button: the extension writes the clipboard, which a webview may not. */
   | { type: "copy"; text: string }
   | { type: "resolveFiles"; names: string[] }

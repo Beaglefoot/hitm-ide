@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findInNames, nameParts, namePlaces, nameRules, renamed, spoken, wordAsSpoken } from "../src/core/codeNames.ts";
+import { codeNameHit, findInNames, moreText, nameParts, namePlaces, nameRules, renamed, shownCodeNames, spoken, symbolQueries, wordAsSpoken, type CodeName } from "../src/core/codeNames.ts";
 import { readFileSync } from "node:fs";
 import { lineComments } from "./lineComments.ts";
 import { countAgainTitle, markedHere, markPlace, near, notHereTitle, rules, scan } from "../src/core/termMatch.ts";
@@ -174,4 +174,29 @@ test("what a not-here mark names: a word by its word, a near match by its text, 
 test("count here again names the idea, as not this idea here does", () => {
   assert.equal(countAgainTitle("pop-up", card), 'Count here again: "pop-up" is "hover card" (T1) in this place');
   assert.equal(countAgainTitle("View", panel, "sidebarView"), 'Count here again: "View" in "sidebarView" is "panel" (T4) in this place');
+});
+
+// P93: the names declared in the code, as the language servers list them.
+
+test("the language servers are asked for each word run together and joined by underscores", () => {
+  assert.deepEqual(symbolQueries(["hover card", "hover-card", "pop-up", "panel", "view*", "C++"]), ["hovercard", "hover_card", "popup", "pop_up", "panel", "view"]);
+});
+
+test("a symbol's name holds a word as a comment's name does; one word on its own too; a qualified name a part at a time", () => {
+  const hit = (name: string) => codeNameHit(named, name)?.word;
+  assert.equal(hit("hoverCard"), "hover card");
+  assert.equal(hit("HOVER_CARDS"), "hover card");
+  assert.equal(hit("popUpView"), "pop-up");
+  assert.equal(hit("Panel"), "panel");
+  assert.equal(hit("Sidebar.popUps"), "pop-up");
+  assert.equal(hit("messageBoxes"), "message box");
+  assert.equal(hit("hovrCard"), undefined);
+});
+
+test("a card lists five code names, then how many more", () => {
+  const names = Array.from({ length: 7 }, (_, i): CodeName => ({ name: `hoverCard${i}`, word: "hover card", kind: "Function", path: "/p/a.ts", line: i, character: 0 }));
+  const { shown, more } = shownCodeNames(names);
+  assert.deepEqual([shown.length, more, moreText(more)], [5, 2, "and 2 more"]);
+  assert.deepEqual(shownCodeNames(undefined), { shown: [], more: 0 });
+  assert.equal(moreText(0), "");
 });

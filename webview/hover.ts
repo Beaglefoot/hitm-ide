@@ -4,6 +4,7 @@
 // here, so every page that shows cards behaves the same.
 
 import { answerCommand } from "../src/core/answer.ts";
+import type { CodeName } from "../src/core/codeNames.ts";
 import type { Decision, FromWebview } from "../src/core/types.ts";
 
 /**
@@ -27,9 +28,22 @@ export interface HoverPage {
   action?(action: string, button: HTMLElement): void;
 }
 
+/** The term a card is about, on a term word, a retired word or a term's row: its number. */
+function termOf(el: HTMLElement): number | undefined {
+  const { kind, key = "" } = el.dataset;
+  const m = /^T(\d+)$/.exec(key);
+  return m && (kind === "term" || kind === "retired") ? Number(m[1]) : undefined;
+}
+
 export class Hover {
   /** The element the card is showing, so it can be placed again when it grows. */
   shown?: HTMLElement;
+  /**
+   * Each term's code names (P93), by its number, as the extension last sent them.
+   * A term's card asks for them each time it shows, since a file may have changed
+   * them, and is drawn again when they come.
+   */
+  readonly codeNames = new Map<number, CodeName[]>();
   pinned?: HTMLElement;
   private timer?: ReturnType<typeof setTimeout>;
   /** A card waiting to show, for an area that shows cards after a pause. */
@@ -113,6 +127,15 @@ export class Hover {
     this.page.card.innerHTML = html;
     this.page.card.hidden = false;
     this.place(el);
+    const id = termOf(el);
+    if (id !== undefined) this.page.post({ type: "codeNames", id });
+  }
+
+  /** The code names of term T<ID> came: its card shows them, if it is showing. */
+  codeNamesCame(id: number, names: CodeName[]): void {
+    const had = JSON.stringify(this.codeNames.get(id) ?? []);
+    this.codeNames.set(id, names);
+    if (this.shown && termOf(this.shown) === id && had !== JSON.stringify(names)) this.refresh();
   }
 
   /** Shows the card again with fresh content, unless the user is typing in it. */

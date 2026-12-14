@@ -8,10 +8,10 @@
 import * as vscode from "vscode";
 import { adrRows, ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import { documents } from "./documents.ts";
-import type { FromSidebar, ToSidebar } from "./core/types.ts";
+import type { CodeNamesMessage, FromSidebar, ToSidebar } from "./core/types.ts";
 import { listedChanged } from "./listed.ts";
 import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
-import { showTerm } from "./termsClient.ts";
+import { codeNamesOfTerm, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -76,6 +76,9 @@ class SidebarView implements vscode.WebviewViewProvider {
         return;
       case "showTerm":
         if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
+        return;
+      case "codeNames":
+        if (panel) void this.view?.webview.postMessage({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(panel.snapshot.project, m.id) } satisfies CodeNamesMessage);
         return;
       case "openFile":
         // An ADR's row or a link in its card: the decision file, which has a full path.

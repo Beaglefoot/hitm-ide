@@ -815,11 +815,11 @@ function cardHtml(el: HTMLElement): string {
   if (kind === "activity") return activityCard();
   if (kind === "term") {
     const t = term(key);
-    return t ? termCard(t) : `<p>${escapeHtml(key)} is not in the term list.</p>`;
+    return t ? termCard(t, hover.codeNames.get(t.id)) : `<p>${escapeHtml(key)} is not in the term list.</p>`;
   }
   if (kind === "retired") {
     const t = term(key);
-    return t ? retiredCard(t, el.textContent ?? "") : "";
+    return t ? retiredCard(t, el.textContent ?? "", hover.codeNames.get(t.id)) : "";
   }
   if (kind === "hint") {
     const t = term(key);
@@ -1468,6 +1468,9 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "model":
       model = m.model;
       renderBar();
+      break;
+    case "codeNames":
+      hover.codeNamesCame(m.id, m.names);
       break;
     case "toolCall": {
       toolDetails.set(m.id, m.detail);

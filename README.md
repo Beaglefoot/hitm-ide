@@ -77,7 +77,11 @@ Go to definition, Find references and, on an open entry, **Settle…**. On a ret
 F12 opens the term's section in the glossary, or its entry in `.claude/terms.json`
 before the glossary is synced. Shift+F12 lists every place its words appear,
 inflected too, as `terms where` lists them. Words in
-code, inline code and `>` quotes are not counted, as `terms` reads them. Words with a
+code, inline code and `>` quotes are not counted, as `terms` reads them. The names
+declared in the code that hold a term's words (`hoverCard`, `pop_up`) come from the
+language servers' workspace symbols instead: the card lists the first five, each
+opening its declaration, and Shift+F12 lists them all after the places. They are
+not counted, since they depend on what each language server has loaded. Words with a
 card are coloured by kind: teal for a term, amber for a retired word, purple for a
 word of an open entry. To change one, add a rule for `hitmTerm`, `hitmRetiredWord`
 or `hitmOpenWord` under `editor.semanticTokenColorCustomizations`.
@@ -293,7 +297,12 @@ starts a fresh session with its own ledger.
   (`src/core/hoverCard.ts`), draws the reference tokens as decorations in the
   theme's link and error colours and term words in code in the term colours,
   adds Rename on a retired word in a code name (the language's own rename, then
-  the comments it left, found with `namePlaces`), runs a ticket card's buttons with the window's
+  the comments it left, found with `namePlaces`), and puts a term's code names on
+  its card and in find references: `src/codeNames.ts` asks the language servers'
+  workspace symbols for its words, keeps the declarations in the project's own
+  files whose names hold one (`codeNameHit`), and keeps the answer until a file
+  changes on disk; a hover waits for it a moment, and the panel's cards ask for it with
+  a `codeNames` message and are drawn again when it comes. It runs a ticket card's buttons with the window's
   `Tickets` (`src/tickets.ts`), and binds F12 to open a ticket in the browser, else
   go to the definition. It also offers decisions in the commit
   message box and links `ADR id` in the terminal, from the server's

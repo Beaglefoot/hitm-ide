@@ -6,10 +6,10 @@
 
 import * as vscode from "vscode";
 import { outline } from "./core/outline.ts";
-import { phaseTitle, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
+import { phaseTitle, type CodeNamesMessage, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
 import { listedChanged, type Listed } from "./listed.ts";
 import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
-import { showTerm } from "./termsClient.ts";
+import { codeNamesOfTerm, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -70,6 +70,9 @@ class OutlineView implements vscode.WebviewViewProvider {
         return;
       case "showTerm":
         if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
+        return;
+      case "codeNames":
+        if (panel) void this.view?.webview.postMessage({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(panel.snapshot.project, m.id) } satisfies CodeNamesMessage);
         return;
       case "send":
         // What a card sends: `/dec N …` or `/terms N …`, run against the conversation's ledger.
