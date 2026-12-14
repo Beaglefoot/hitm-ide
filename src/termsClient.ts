@@ -55,6 +55,7 @@ import {
 } from "./core/hoverCard.ts";
 import { codeNames, codeNamesWithin, HOVER_BUDGET_MS, nameLocations, registerCodeNames } from "./codeNames.ts";
 import { namePlaces, type CodeName } from "./core/codeNames.ts";
+import type { FileItems } from "./core/fileItems.ts";
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import type { TermEntry } from "./core/types.ts";
@@ -254,6 +255,9 @@ async function commentsOf(document: vscode.TextDocument): Promise<string | undef
   return comments ?? undefined;
 }
 
+/** Fires when the server starts, and when the term list or what it reads changed, so what was found in files may have too (its hitm/codeTokensChanged). */
+export const termsChanged = new vscode.EventEmitter<void>();
+
 /** The running client, for the panel's requests. */
 let running: LanguageClient | undefined;
 
@@ -298,6 +302,17 @@ export async function codeNamesOfTerm(folder: string, id: number): Promise<CodeN
     return answer.entry && answer.root ? await codeNames(answer.root, answer.entry) : [];
   } catch {
     return [];
+  }
+}
+
+/** What the open file at URI holds, for the Lists sidebar (P96); undefined before the server has it. */
+export async function fileItemsOf(uri: string): Promise<FileItems | undefined> {
+  const client = running;
+  if (!client) return undefined;
+  try {
+    return (await client.sendRequest<FileItems | null>("hitm/fileItems", { uri })) ?? undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -630,8 +645,15 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       clearTimeout(pending.get(uri));
       pending.set(uri, setTimeout(() => (pending.delete(uri), void colourCode(document)), 300));
     }),
-    client.onNotification("hitm/codeTokensChanged", colourVisible),
+    client.onNotification("hitm/codeTokensChanged", () => {
+      colourVisible();
+      termsChanged.fire();
+    }),
   );
   running = client;
-  void client.start().then(colourVisible, () => undefined);
+  // Once it runs, what was asked of it before (the sidebar's file, P96) is asked again.
+  void client.start().then(() => {
+    colourVisible();
+    termsChanged.fire();
+  }, () => undefined);
 }

@@ -189,6 +189,29 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   distance from the mentioned ones, that the conversation never cites itself; by key.
   Tickets the tracker said do not exist are left out.
 - ADR 20261208-160144: List rows have no buttons; a row's actions are in its card
+- The sidebar shows what is relevant to the tab with focus (P96), never two things
+  mixed: a conversation's tab (the main one, a side discussion's or a session open
+  read-only) shows that conversation's lists, as above; a file's tab shows only
+  what the file holds. Focus moving to the sidebar itself, or to a tab that is
+  neither, leaves what is shown; once the shown file has no tab left, the focused
+  file's tab, else the conversation. This replaces "Focus moving to an editor keeps
+  the list" of ADR 20261208-160128, until a new ADR does.
+- A file shows its name where a conversation's title goes, then its sections, in
+  the conversation's order: the ADRs it cites, one list, with no Not cited group
+  (that would be every other ADR, the same for any file); the terms it uses (by
+  their words, in prose or code comments, counted as `terms where` counts them),
+  in Open and Settled as the conversation's are, those with a retired word first
+  in Settled and flagged; the other document references; the tickets, Mentioned
+  (cited in the file) and Unmentioned (tickets with a record linked at any
+  distance from those, which the file never cites), as the conversation's are.
+  Each row says how many places the file has it, and a click goes to the first;
+  its card is the usual one, so Find references still reaches the whole project.
+  The terms server answers with `hitm/fileItems`, from its reading of the file, so
+  the lists agree with the card's count and Find references. A term word inside a
+  reference counts there too (`ADR` in `ADR 20261208-160128`), though the editor
+  colours it as the reference. Things that point at the file rather than sit in
+  it, such as the conversations that discussed it, wait for the transcript index
+  (P39).
 - Side discussions come last, after Tickets: an Open group, then Merged folded below,
   oldest first, each row only its number and the start of its quote ("S2: …"), as
   Decisions has. Clicking one opens it; its card has **Go to**, which scrolls the

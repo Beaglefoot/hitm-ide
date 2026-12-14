@@ -51,6 +51,7 @@ import { type RefAt, refMarkdown } from "./core/hoverCard.ts";
 import { readIssueContext } from "./core/issueFetch.ts";
 import { type IssueContext, isIssueKey, shortKey } from "./core/issues.ts";
 import { citedDecisions, DocumentReferences, type FoundRef } from "./core/markup.ts";
+import { fileItems, type FileItems } from "./core/fileItems.ts";
 import { parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.ts";
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
@@ -1135,6 +1136,21 @@ function inside(dir: string, path: string): boolean {
 function refTokenType(at: RefAt): (typeof REF_TOKEN_TYPES)[number] {
   return at.kind === "missing" ? "hitmMissingReference" : at.kind === "ticket" ? "hitmTicket" : "hitmReference";
 }
+
+/**
+ * What an open file holds, for the Lists sidebar's section on the focused file
+ * (P96): the terms whose words it uses, as the index counts them, and the ADRs,
+ * document references and tickets it cites. Null for a file the server does not have.
+ */
+connection.onRequest("hitm/fileItems", async ({ uri }: { uri: string }): Promise<FileItems | null> => {
+  const doc = documents.get(uri);
+  if (!doc) return null;
+  const project = readsTerms(doc) ? await projectFor(uri) : undefined;
+  const reading = project ? await read(project, uri, doc.getText(), doc.version, isProse(doc) ? "markdown" : doc.languageId) : undefined;
+  const hits = reading ? [...reading.hits, ...reading.retiredInflections].map((h) => ({ ...h, entry: cardEntry(h.entry) })) : [];
+  const refs = (await resolvedRefs(uri)).map(({ found, at }) => ({ line: found.line, start: found.start, at }));
+  return fileItems(hits, refs);
+});
 
 /** A reference resolved: what its card shows, and where F12 goes, for a document reference and a file. */
 interface Resolved {

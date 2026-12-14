@@ -3,15 +3,20 @@
 // conversation cites and its side discussions. It lists the conversation whose
 // panel was last active: the main one, or a session open read-only. Its hover cards
 // are the conversation's own; answers and settled terms run through that panel, so
-// in the main conversation they show as if typed there.
+// in the main conversation they show as if typed there. When a file's tab has the
+// focus instead, it shows what that file holds, and nothing of the conversation
+// (P96): its terms, ADRs, document references and tickets, as the terms server
+// reads them, counted as the index counts them.
 
+import { basename, dirname } from "node:path";
 import * as vscode from "vscode";
+import type { FileSection } from "./core/fileItems.ts";
 import { adrRows, ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import { documents } from "./documents.ts";
 import type { CodeNamesMessage, FromSidebar, ToSidebar } from "./core/types.ts";
-import { listedChanged } from "./listed.ts";
+import { conversationFocused, listedChanged } from "./listed.ts";
 import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
-import { codeNamesOfTerm, showTerm } from "./termsClient.ts";
+import { codeNamesOfTerm, fileItemsOf, showTerm, termsChanged } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -23,9 +28,70 @@ export const SIDEBAR_VIEW = "hitm.sidebar";
 class SidebarView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private readonly context: vscode.ExtensionContext;
+  /** The file shown, while a file's tab has the focus; undefined while a conversation's has it. */
+  file?: vscode.Uri;
+  /** Each post's number: a post whose file items come late is dropped for a newer one. */
+  private posts = 0;
+  private retry?: ReturnType<typeof setTimeout>;
+  /** The file already asked for again, so a file the server never has is not asked forever. */
+  private retried?: string;
 
   constructor(context: vscode.ExtensionContext) {
     this.context = context;
+  }
+
+  /**
+   * A file's tab got the focus: the sidebar shows that file. Focus moving to the
+   * sidebar itself, or to a tab that is neither a file nor a conversation, leaves
+   * what is shown.
+   */
+  focused(editor: vscode.TextEditor | undefined): void {
+    if (!editor || editor.document.uri.scheme !== "file") return;
+    if (editor.document.uri.toString() === this.file?.toString()) return;
+    this.file = editor.document.uri;
+    void this.post();
+  }
+
+  /** A conversation's tab got the focus: the sidebar shows its lists. */
+  conversationFocused(): void {
+    if (!this.file) return;
+    this.file = undefined;
+    void this.post();
+  }
+
+  /** A tab closed: once the shown file's last tab is gone, the focused file's, else the conversation. */
+  tabsChanged(): void {
+    if (!this.file) return;
+    const shown = this.file.toString();
+    const open = vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => t.input instanceof vscode.TabInputText && t.input.uri.toString() === shown));
+    if (open) return;
+    const active = vscode.window.activeTextEditor?.document.uri;
+    this.file = active?.scheme === "file" ? active : undefined;
+    void this.post();
+  }
+
+  /** What the file holds, from the terms server; null without a file. */
+  private async fileSection(): Promise<FileSection | null> {
+    const file = this.file;
+    if (!file) return null;
+    const items = await fileItemsOf(file.toString());
+    if (!items && this.retried !== file.toString()) {
+      // Just opened, or the server just started: it may not have the file yet. Once.
+      this.retried = file.toString();
+      clearTimeout(this.retry);
+      this.retry = setTimeout(() => void this.post(), 1000);
+    }
+    const held = items ?? { terms: [], documents: [], tickets: [] };
+    const unmentioned = unmentionedTickets(
+      tickets.all(),
+      held.tickets.map((t) => t.key),
+    );
+    return { path: file.fsPath, name: basename(file.fsPath), folder: dirname(file.fsPath), ...held, unmentioned };
+  }
+
+  /** The folder terms are asked in: the shown file's project, else the listed conversation's. */
+  private folder(): string | undefined {
+    return (this.file && dirname(this.file.fsPath)) ?? listedPanel()?.snapshot.project;
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -36,8 +102,11 @@ class SidebarView implements vscode.WebviewViewProvider {
     view.onDidDispose(() => (this.view = undefined));
   }
 
-  post(): void {
+  async post(): Promise<void> {
     if (!this.view) return;
+    const n = ++this.posts;
+    const file = await this.fileSection();
+    if (n !== this.posts || !this.view) return;
     const panel = listedPanel();
     const cited = panel ? ticketRows(tickets.all().values(), panel.sessions).map((r) => r.key) : [];
     const decisionFiles = documents.items.filter((i) => i.decision);
@@ -55,6 +124,7 @@ class SidebarView implements vscode.WebviewViewProvider {
       fetchCost: tickets.fetchCost(),
       ticketUrl: settings().ticketUrl,
       termColors: editorThemes.termColors(),
+      file,
     };
     void this.view.webview.postMessage(message);
   }
@@ -63,7 +133,7 @@ class SidebarView implements vscode.WebviewViewProvider {
     const panel = listedPanel();
     switch (m.type) {
       case "ready":
-        return this.post();
+        return void this.post();
       case "openConversation":
         ConversationPanel.show(this.context);
         return;
@@ -74,15 +144,20 @@ class SidebarView implements vscode.WebviewViewProvider {
       case "openSide":
         panel?.openSide(m.id);
         return;
-      case "showTerm":
-        if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
+      case "showTerm": {
+        const folder = this.folder();
+        if (folder) await showTerm(folder, m.id, m.references);
         return;
-      case "codeNames":
-        if (panel) void this.view?.webview.postMessage({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(panel.snapshot.project, m.id) } satisfies CodeNamesMessage);
+      }
+      case "codeNames": {
+        const folder = this.folder();
+        if (folder) void this.view?.webview.postMessage({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(folder, m.id) } satisfies CodeNamesMessage);
         return;
+      }
       case "openFile":
-        // An ADR's row or a link in its card: the decision file, which has a full path.
-        await openProjectFile(panel?.snapshot.project ?? "", m.path, m.line);
+        // An ADR's row or a link in its card: the decision file, which has a full
+        // path; a row of the file's section: the file, at the item's first place.
+        await openProjectFile(this.folder() ?? "", m.path, m.line);
         return;
       case "revealEntry":
         panel?.revealEntry(m.entryId);
@@ -127,15 +202,29 @@ class SidebarView implements vscode.WebviewViewProvider {
 
 export function registerSidebar(context: vscode.ExtensionContext): void {
   const sidebar = new SidebarView(context);
+  sidebar.focused(vscode.window.activeTextEditor);
+  // The file's items change as it is edited: asked again once typing pauses.
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  const edited = (doc: vscode.TextDocument) => {
+    if (doc.uri.toString() !== sidebar.file?.toString()) return;
+    clearTimeout(typing);
+    typing = setTimeout(() => void sidebar.post(), 500);
+  };
   context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((e) => sidebar.focused(e)),
+    conversationFocused.event(() => sidebar.conversationFocused()),
+    vscode.window.tabGroups.onDidChangeTabs(() => sidebar.tabsChanged()),
+    vscode.workspace.onDidChangeTextDocument((e) => edited(e.document)),
+    termsChanged.event(() => void sidebar.post()),
+    { dispose: () => clearTimeout(typing) },
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW, sidebar),
-    ConversationPanel.changed.event(() => sidebar.post()),
-    listedChanged.event(() => sidebar.post()),
-    tickets.onDidChange(() => sidebar.post()),
-    documents.onDidChange(() => sidebar.post()),
-    editorThemes.onDidChange(() => sidebar.post()),
+    ConversationPanel.changed.event(() => void sidebar.post()),
+    listedChanged.event(() => void sidebar.post()),
+    tickets.onDidChange(() => void sidebar.post()),
+    documents.onDidChange(() => void sidebar.post()),
+    editorThemes.onDidChange(() => void sidebar.post()),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("hitm")) sidebar.post();
+      if (e.affectsConfiguration("hitm")) void sidebar.post();
     }),
   );
 }

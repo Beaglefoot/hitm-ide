@@ -28,8 +28,12 @@ let last: Listed | undefined;
 /** Fires when the conversation the sidebar lists changes, or a session open read-only changes. */
 export const listedChanged = new vscode.EventEmitter<void>();
 
+/** Fires whenever a conversation's panel takes the focus, the one listed again too: the sidebar shows the conversation (P96). */
+export const conversationFocused = new vscode.EventEmitter<void>();
+
 /** A panel became active: the sidebar lists its conversation from now on. */
 export function activated(c: Listed): void {
+  conversationFocused.fire();
   if (last === c) return;
   last = c;
   listedChanged.fire();

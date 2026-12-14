@@ -30,6 +30,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P13: Outline of the conversation: phases of work, and the decisions, terms and tickets each message brought in ([outline](DESIGN.md#outline))
 - [x] P14: Open an existing session, CLI ones included, at a message ([index](DESIGN.md#index-and-navigation))
 - [x] P70: The sidebar and the outline follow the conversation whose panel was last active: the main one or a session open read-only ([panel](DESIGN.md#conversation-panel), [outline](DESIGN.md#outline))
+- [x] P96: The Lists sidebar follows the tab with focus: a file's tab shows what the file holds instead of the conversation's lists: the ADRs, terms (Open and Settled, retired words first, flagged), document references and tickets (Mentioned and Unmentioned), each counted; a click goes to the first place ([sidebar](DESIGN.md#conversation-panel))
 - [x] P53: Thinking indicator in the conversation, shown while Claude thinks
 - [x] P54: In the composer, `@` completes files and other references; `/` completes skills and commands ([panel](DESIGN.md#conversation-panel))
 - [x] P72: References in the composer show as references while typed, coloured behind the text; `@dir/` links show the folder in the Explorer ([panel](DESIGN.md#conversation-panel))

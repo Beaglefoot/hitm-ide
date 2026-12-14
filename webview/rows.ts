@@ -7,13 +7,13 @@ import { decisionCard, escapeHtml, termCard } from "./cards.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
 
 export function row(
-  attrs: { kind: string; key: string; path: string; depth?: number; cited?: boolean; entry?: string },
+  attrs: { kind: string; key: string; path: string; depth?: number; cited?: boolean; entry?: string; line?: number },
   parts: { twisty?: string; icon: string; label: string; desc?: string; error?: boolean },
 ): string {
   const pad = attrs.depth ? ` style="padding-left:${8 + attrs.depth * 14}px"` : "";
   return (
     `<div class="row ref" tabindex="-1" data-kind="${attrs.kind}" data-key="${escapeHtml(attrs.key)}" data-path="${escapeHtml(attrs.path)}"` +
-    `${attrs.cited ? ` data-cited="1"` : ""}${attrs.entry ? ` data-entry="${escapeHtml(attrs.entry)}"` : ""}${pad}>` +
+    `${attrs.cited ? ` data-cited="1"` : ""}${attrs.entry ? ` data-entry="${escapeHtml(attrs.entry)}"` : ""}${attrs.line ? ` data-line="${attrs.line}"` : ""}${pad}>` +
     `<span class="twisty">${parts.twisty ?? ""}</span>` +
     `<span class="icon ${parts.icon}"></span>` +
     `<span class="label">${parts.label}</span>` +

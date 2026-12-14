@@ -1,7 +1,10 @@
 // The sidebar page: the listed conversation's decisions, the project's ADRs, its
-// terms, the tickets the conversation cites and its side discussions, in folding sections. Hovering a row shows the same
-// card as in the conversation, at once; its buttons work the same way.
+// terms, the tickets the conversation cites and its side discussions, in folding
+// sections; or, while a file's tab has the focus, what that file holds instead
+// (P96). Hovering a row shows the same card as in the conversation, at once; its
+// buttons work the same way.
 
+import { placesHere, type FileDocument, type FileSection, type FileTerm, type FileTicket } from "../src/core/fileItems.ts";
 import { decisionRows, sideRows, termRows } from "../src/core/lists.ts";
 import type { CodeNamesMessage, Decision, DocItem, FromSidebar, SideInfo, TermEntry, TicketCard, ToSidebar } from "../src/core/types.ts";
 import { applyTermColours, documentCard, termKey, escapeHtml, excerpt, plain, sideCard } from "./cards.ts";
@@ -94,6 +97,83 @@ function ticketRow(key: string, path: string, cited: boolean): string {
   return row({ kind: "ticket", key, path, cited }, { ...ticketLook(t), label: `<span class="key">${escapeHtml(t?.label ?? key)}</span>` });
 }
 
+/** A term the focused file uses: its name, flagged when the file has a word it retired; a click goes to the first place. */
+function fileTermRow(f: FileTerm): string {
+  const t = f.entry;
+  const open = t.status === "open";
+  return row(
+    { kind: "term", key: `T${t.id}`, path: `file:T${t.id}`, line: f.line },
+    {
+      icon: open ? "term-open" : "term-settled",
+      label: escapeHtml(open ? t.rec || t.idea : t.term) + (f.retired ? ` <span class="retired-here">retired word</span>` : ""),
+      desc: placesHere(f.places),
+    },
+  );
+}
+
+/** An ADR or another document reference the focused file cites. */
+function fileDocumentRow(f: FileDocument): string {
+  const d = f.item.decision;
+  return row(
+    { kind: d ? "adr" : "document", key: f.item.key, path: `file:${f.item.key}`, line: f.line },
+    {
+      icon: d ? (d.replaced ? "status-todo stub" : "status-done") : "none",
+      label: `<span class="key">${escapeHtml(d ? `ADR ${d.id}` : f.item.key)}</span> ${escapeHtml(f.item.text)}`,
+      desc: placesHere(f.places),
+    },
+  );
+}
+
+function fileTicketRow(f: FileTicket): string {
+  const t = tickets.get(f.key);
+  const look = ticketLook(t);
+  return row(
+    { kind: "ticket", key: f.key, path: `file:${f.key}`, line: f.line },
+    { ...look, label: `<span class="key">${escapeHtml(t?.label ?? f.key)}</span>`, desc: `${placesHere(f.places)} · ${look.desc}` },
+  );
+}
+
+/**
+ * What the focused file holds, alone (P96): its name where a conversation's title
+ * goes, then the ADRs it cites; the terms it uses, Open and Settled as the
+ * conversation's are, those with a retired word first in Settled; the other
+ * document references; and the tickets, Mentioned and Unmentioned as the
+ * conversation's are.
+ */
+function fileLists(f: FileSection): string {
+  const adrs = f.documents.filter((d) => d.item.decision);
+  const docs = f.documents.filter((d) => !d.item.decision);
+  const open = f.terms.filter((t) => t.entry.status === "open");
+  const settled = f.terms.filter((t) => t.entry.status !== "open");
+  const unmentioned = f.unmentioned.map((k) => ticketRow(k, `file:~${k}`, false));
+  const sections = [
+    adrs.length ? section("file-adrs", "ADRs", adrs.map(fileDocumentRow).join(""), "") : "",
+    f.terms.length
+      ? section(
+          "file-terms",
+          "Terms",
+          group("file-open-terms", "Open", open.length, open.map(fileTermRow).join("")) +
+            group("file-settled", "Settled", settled.length, settled.map(fileTermRow).join("")),
+          "",
+        )
+      : "",
+    docs.length ? section("file-documents", "Documents", docs.map(fileDocumentRow).join(""), "") : "",
+    f.tickets.length
+      ? section(
+          "file-tickets",
+          "Tickets",
+          group("file-mentioned", "Mentioned", f.tickets.length, f.tickets.map(fileTicketRow).join("")) +
+            group("file-unmentioned", "Unmentioned", unmentioned.length, unmentioned.join("")),
+          "",
+        )
+      : "",
+  ].join("");
+  return (
+    `<div class="list-title" title="${escapeHtml(f.path)}">${escapeHtml(f.name)}</div>` +
+    (sections || `<p class="empty">No terms or references in this file.</p>`)
+  );
+}
+
 function group(id: string, title: string, count: number, body: string): string {
   if (!count) return "";
   const shut = folded.has(id);
@@ -115,6 +195,13 @@ function section(id: string, title: string, body: string, empty: string): string
 
 function render(): void {
   if (!state) return;
+  const focusPath = (document.activeElement as HTMLElement | null)?.dataset?.path;
+  // A file's tab has the focus: the file alone, nothing of the conversation.
+  if (state.file) {
+    lists.innerHTML = fileLists(state.file);
+    keepPlace(focusPath);
+    return;
+  }
   if (!state.open) {
     hover.close();
     lists.innerHTML =
@@ -122,7 +209,6 @@ function render(): void {
       `<button type="button" data-do="open-conversation">Open conversation</button></div>`;
     return;
   }
-  const focusPath = (document.activeElement as HTMLElement | null)?.dataset?.path;
   const d = decisionRows(state.snapshot);
   const t = termRows(state.snapshot);
   const s = sideRows(state.sides);
@@ -170,7 +256,11 @@ function render(): void {
       group("open-sides", "Open", s.open.length, s.open.map(sideRow).join("")) + group("merged", "Merged", s.merged.length, s.merged.map(sideRow).join("")),
       "No side discussions yet. Select text in a reply and press Discuss.",
     );
-  // Keep focus and an open card on the same row after the lists are redrawn.
+  keepPlace(focusPath);
+}
+
+/** Keeps focus and an open card on the same row after the lists are redrawn; FOCUSPATH is the row that had the focus. */
+function keepPlace(focusPath: string | undefined): void {
   const find = (path?: string) => (path ? lists.querySelector<HTMLElement>(`.row[data-path="${CSS.escape(path)}"]`) ?? undefined : undefined);
   find(focusPath)?.focus();
   const again = find(hover.shown?.dataset.path);
@@ -189,13 +279,22 @@ function content(el: HTMLElement): string {
     const s = state.sides.find((x) => `S${x.id}` === el.dataset.key);
     return s ? sideCard(s, { click: "Click to open it.", button: "goto" }) : "";
   }
+  const inFile = (key: string) => state?.file?.documents.find((d) => d.item.key === key)?.item;
+  const lookup = (key: string) => decisionFiles.get(key) ?? inFile(key);
+  if (el.dataset.kind === "document") {
+    const item = inFile(el.dataset.key ?? "");
+    return item ? documentCard(item, lookup) : "";
+  }
   if (el.dataset.kind === "adr") {
-    const item = decisionFiles.get(el.dataset.key ?? "");
+    const item = lookup(el.dataset.key ?? "");
     if (!item) return "";
     const goto = el.dataset.entry ? `<div class="card-actions"><button type="button" class="secondary" data-action="goto-entry" data-entry="${escapeHtml(el.dataset.entry)}">Go to</button></div>` : "";
-    return documentCard(item, (key) => decisionFiles.get(key)) + goto;
+    return documentCard(item, lookup) + goto;
   }
-  return rowCard(el, { ...state, tickets, documents: (key) => decisionFiles.get(key), codeNames: hover.codeNames });
+  // A term the file uses that the conversation's list does not have, as when no conversation is open.
+  const known = new Set(state.snapshot.terms.map((t) => t.id));
+  const terms = [...state.snapshot.terms, ...(state.file?.terms ?? []).map((f) => f.entry).filter((t) => !known.has(t.id))];
+  return rowCard(el, { ...state, snapshot: { ...state.snapshot, terms }, tickets, documents: lookup, codeNames: hover.codeNames });
 }
 
 const rowOf = (node: EventTarget | null) => (node as HTMLElement | null)?.closest?.<HTMLElement>(".row") ?? undefined;
@@ -236,6 +335,11 @@ function activate(el: HTMLElement): void {
   const { kind, key = "" } = el.dataset;
   const pinnedHere = hover.pinned === el;
   if (hover.pinned) hover.close();
+  // A row of the focused file's section: the file, at the item's first place.
+  if (el.dataset.line && state?.file) {
+    vscode.postMessage({ type: "openFile", path: state.file.path, line: Number(el.dataset.line) });
+    return;
+  }
   if (kind === "term") {
     if (!pinnedHere) hover.togglePin(el);
     return;

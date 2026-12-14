@@ -138,6 +138,15 @@ in the conversation), so moving the pointer across text or a list does not open 
 Up and Down move between rows, Enter acts.
 Answering and settling run `/dec N …` and `/terms N …` in the panel, as if typed.
 
+The sidebar follows the tab with focus. While a file's tab has it, the sidebar
+shows that file alone, under its name: the ADRs it cites, the terms it uses
+(Open, then Settled with those using a retired word first, flagged), its other
+document references, and its tickets (Mentioned, then Unmentioned: tickets
+linked from those that the file never cites), each with how often. Click a row to go to its first place in the
+file; its card is the usual one, so Find references still covers the project.
+Back on a conversation's tab, its lists return. Clicking into the sidebar, or
+into a tab that is neither, keeps what is shown.
+
 ## Outline
 
 While the conversation is the active tab, **Conversation Outline** shows in the

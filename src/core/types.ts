@@ -1,6 +1,7 @@
 // Shapes shared by the extension host and the webview.
 
 import type { CodeName } from "./codeNames.ts";
+import type { FileSection } from "./fileItems.ts";
 import type { CardLook } from "./hoverCard.ts";
 import type { EditorTheme, TermColors } from "./theme.ts";
 import type { CommandInfo, Completion } from "./complete.ts";
@@ -353,6 +354,8 @@ export type ToSidebar = {
   ticketUrl: string;
   /** The colours term words take in the editor. */
   termColors: TermColors;
+  /** The file whose tab has the focus, and what it holds (P96); null while a conversation's tab has it, whose lists show then. */
+  file: FileSection | null;
 };
 
 /** From the sidebar page: what its cards send, as in the conversation, and its own rows' actions. */
