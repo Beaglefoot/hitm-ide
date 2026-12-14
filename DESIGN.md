@@ -163,7 +163,7 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   it, and a new conversation starts on the setting again. Each side discussion panel
   shows and switches its own. A session open read-only and a merged side discussion
   show no model, since they take no messages.
-- ADR 20261208-160128: The sidebar is one webview with folding sections
+- ADR 20261214-142007: The sidebar is one webview with folding sections, and shows what the tab with focus is about
 - Decisions: an Open group, oldest first, each row only its number and question
   ("D3: …"); a Decided group folded below, the same, as Terms has Open and Settled. Answering is in the card, as in the
   conversation: Agree and the answer box, or **Change answer** once decided. Both run
@@ -194,8 +194,7 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
   read-only) shows that conversation's lists, as above; a file's tab shows only
   what the file holds. Focus moving to the sidebar itself, or to a tab that is
   neither, leaves what is shown; once the shown file has no tab left, the focused
-  file's tab, else the conversation. This replaces "Focus moving to an editor keeps
-  the list" of ADR 20261208-160128, until a new ADR does.
+  file's tab, else the conversation.
 - A file shows its name where a conversation's title goes, then its sections, in
   the conversation's order: the ADRs it cites, one list, with no Not cited group
   (that would be every other ADR, the same for any file); the terms it uses (by

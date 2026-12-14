@@ -1,6 +1,6 @@
 ---
 id: 20261208-160128
-status: active
+status: replaced by 20261214-142007
 date: 2026-11-18
 topic: conversation-panel
 ---

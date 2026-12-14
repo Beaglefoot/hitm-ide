@@ -196,7 +196,7 @@ function section(id: string, title: string, body: string, empty: string): string
 function render(): void {
   if (!state) return;
   const focusPath = (document.activeElement as HTMLElement | null)?.dataset?.path;
-  // A file's tab has the focus: the file alone, nothing of the conversation.
+  // ADR 20261214-142007: a file's tab has the focus, so the file alone, nothing of the conversation.
   if (state.file) {
     lists.innerHTML = fileLists(state.file);
     keepPlace(focusPath);
