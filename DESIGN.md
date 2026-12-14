@@ -760,3 +760,28 @@ one says it was shrunk, and a click shows it at full size, scrolling sideways. A
 Keep the terms server and the panel page editor-neutral. Zed extensions cannot draw
 panels or webviews today; they can use language servers, so the terms server works
 there as is.
+
+## Development
+
+Building HITM, some checks need a person: a card, a colour, a panel drawn again.
+The `/manual-test` skill (`.claude/skills/manual-test/SKILL.md`) leaves the person
+only those: Claude runs the checks, makes the test files, starts the development
+window with what to test already open, and writes a guide where each step is
+looked at or clicked.
+
+- The development window opens the repository through `.vscode/dev.code-workspace`,
+  from F5 and from Claude's `code --new-window --extensionDevelopmentPath=REPO
+  REPO/.vscode/dev.code-workspace` alike. VS Code will not open a plain folder in a
+  second window, but it does open a workspace file that names it, so the window has
+  the project as its folder: HITM starts on its own, and the Explorer and search
+  work.
+- Claude writes `.claude/manual-test.json` (git ignores it): the files to open,
+  each at a line and column, and the sessions to open read-only, each at a
+  message. A development build opens them when it starts, the first file in front;
+  a normal one never reads the file. Past sessions are used rather than new
+  messages, so a test costs no turn.
+- When the file changes, the window reloads, so a fix Claude builds comes up with
+  the same tabs; `{"close": true}` closes the window when the test is over.
+- While the window is open, `.claude/manual-test.window` holds its extension
+  host's process id, so Claude knows whether to start a window or rewrite the
+  setup.

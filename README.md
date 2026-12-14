@@ -229,7 +229,9 @@ npm install && npm run build
 ```
 
 Then press F5 in VS Code (the "Run extension" configuration), and in the new window
-run **HITM: Open conversation** from the command palette. **HITM: New conversation**
+run **HITM: Open conversation** from the command palette. The window opens this
+repository through `.vscode/dev.code-workspace`, since VS Code will not open the
+folder itself in a second window. **HITM: New conversation**
 starts a fresh session with its own ledger.
 
 ## How it fits together
@@ -373,3 +375,12 @@ starts a fresh session with its own ledger.
 ```bash
 npm run typecheck && npm test
 ```
+
+What only a person can check (a card, a colour, a panel redrawn), try in the dev
+window. `/manual-test [P93]` has Claude run the checks above, make the test files
+the case needs, build, and start the dev window with the files and past sessions
+to test already open (`.claude/manual-test.json`, which a development build reads;
+the window reloads when Claude rewrites it after a fix). Its guide leaves you only
+looking and clicking. Claude makes the changes the guide asks for when you say so,
+and closes the window and deletes its test files when you are done
+(`.claude/skills/manual-test/SKILL.md`, `src/manualTest.ts`).

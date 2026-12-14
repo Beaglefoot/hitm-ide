@@ -133,3 +133,7 @@ direct needs are listed; the list stays after the item is done.
 ## [Portability](DESIGN.md#portability)
 
 - [ ] P52: Keep the terms server and the panel page editor-neutral, so Zed can follow (needs: P26)
+
+## [Development](DESIGN.md#development)
+
+- [x] P95: `/manual-test`: Claude checks what it can, makes the test files, and starts the development window with the files and sessions to test open (`.claude/manual-test.json`, reloaded when it changes, closed when the test is over); the guide leaves the user only looking and clicking ([development](DESIGN.md#development))

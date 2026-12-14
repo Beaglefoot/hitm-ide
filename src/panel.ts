@@ -44,9 +44,10 @@ const MAX_ENTRIES = 400;
 const LABEL_BATCH = 20;
 
 /**
- * The folder Claude works in: the window's first folder, else HITM_PROJECT. The
- * launch config sets HITM_PROJECT because VS Code will not open a folder in the
- * development window while another window has it open.
+ * The folder Claude works in: the window's first folder, else HITM_PROJECT. VS
+ * Code will not open a folder in the development window while another window has
+ * it open, so the launch config opens .vscode/dev.code-workspace, which it does
+ * open, and sets HITM_PROJECT for a window started without it.
  */
 function workspaceDir(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? (process.env.HITM_PROJECT || undefined);
