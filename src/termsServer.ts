@@ -505,7 +505,7 @@ async function publish(doc: TextDocument): Promise<void> {
     const { hits, hints } = await read(project, doc.uri, text, doc.version, doc.languageId);
     // A newer version is published by its own change.
     if (documents.get(doc.uri)?.version !== doc.version) return;
-    // ADR 20261208-160158: an ADR is never rewritten, so a retired word in one is not flagged.
+    // ADR 20261216-172619: an ADR is never rewritten, so a retired word in one is not flagged.
     const path = project.pathOf(doc.uri);
     const adr = path !== undefined && isDecisionFile(path);
     for (const h of adr ? [] : retiredHits(hits)) {
@@ -844,15 +844,15 @@ connection.onRequest("hitm/renameEdit", async ({ folder, id, to }: { folder: str
     const path = project.pathOf(uri);
     return path !== undefined && !isDecisionFile(path);
   };
-  // P97: the files and folders named after the term.
+  // ADR 20261216-172554: the files and folders named after the term are renamed too.
   const paths = await projectFiles(project.root);
   const { moves, taken } = fileMoves(paths, project.nameList, entry.term, name);
   const known = knownPaths(paths);
-  // ADR 20261208-160158: an ADR is never rewritten, so its places are left.
+  // ADR 20261216-172618: an ADR is never rewritten, so its places are left.
   for (const { uri, text, hits } of await placesOf(project, entry)) {
     if (!own(uri)) continue;
     const lines = splitLines(text);
-    // A word naming a file that keeps its name stays as it is, so it still names that file.
+    // ADR 20261216-172620: a word naming a file that keeps its name stays, so it still names that file.
     const edits = renameEdits(lines, hits, entry, name).filter((e) => !namesKeptFile(lines[e.line] ?? "", e, known, moves));
     files.set(uri, { uri, edits });
     if (/\.(md|markdown)$/i.test(uri)) markdown.set(uri, text);
@@ -869,7 +869,7 @@ connection.onRequest("hitm/renameEdit", async ({ folder, id, to }: { folder: str
     file.edits.push(...labels);
     files.set(uri, file);
   }
-  // P97: the paths to the renamed files and folders written in Markdown and in imports.
+  // ADR 20261216-172608: the paths to the renamed files and folders written in Markdown.
   if (moves.length) {
     const names = [...new Set(moves.map((m) => m.from.split("/").pop()!))];
     const add = (uri: string, edits: RenameEdit[]) => {
@@ -882,7 +882,7 @@ connection.onRequest("hitm/renameEdit", async ({ folder, id, to }: { folder: str
       const file = await textOf(path);
       if (file) add(file.uri, pathEdits(file.text, project.pathOf(file.uri) ?? "", known, moves));
     }
-    // A file that moves to a renamed folder: no language renames the paths that import it.
+    // ADR 20261216-172602: a file that moves to a renamed folder: no language renames the paths that import it.
     const folders = [...new Set(moves.filter((m) => m.folder).map((m) => m.from.split("/").pop()!))];
     for (const path of await filesHolding(project.root, folders, false, ["*", ":!*.md", ":!*.markdown"])) {
       const file = await textOf(path);

@@ -270,7 +270,7 @@ async function renameTerm(folder: string, id: number, to: string): Promise<void>
       `This folder is in Restricted Mode, where some languages (TypeScript among them) do not run: their code names that hold "${entry.term}" are not in this rename. Trust the folder to have them renamed.`,
     );
   }
-  // P97: a file whose new name is taken keeps its name; said before the preview, so it can be sorted out first.
+  // ADR 20261216-172621: a file whose new name is taken keeps its name; said before the preview, so it can be sorted out first.
   if (answer.taken?.length && !(await goOnWithout(answer.taken))) {
     renameLog("cancelled: a new name is taken");
     return;
@@ -294,7 +294,7 @@ async function renameTerm(folder: string, id: number, to: string): Promise<void>
       built.add(uri, new vscode.Range(e.line, e.start, e.line, e.end), e.text, { label: groupLabel(e.group, entry.term), needsConfirmation: true });
     }
   }
-  // P97: the files last, so every edit before names a file where it is now. A folder is
+  // ADR 20261216-172554: the files last, so every edit before names a file where it is now. A folder is
   // not renamed as one: each of its files moves to the renamed folder, so no edit names
   // a file under a folder another edit moved.
   for (const m of moves) {
@@ -427,6 +427,7 @@ async function renameCodeNames(built: RenameBuilder, root: string, entry: TermEn
  * file no import names is just moved.
  */
 async function renameImports(built: RenameBuilder, root: string, moves: Move[]): Promise<string[]> {
+  // ADR 20261216-172601: a moved file's imports follow by the language's own rename of an import of it.
   const left: string[] = [];
   for (const m of moves) {
     if (m.folder) continue;

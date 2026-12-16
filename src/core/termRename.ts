@@ -143,7 +143,7 @@ export const IMPORTS_LABEL = "Imports of renamed files, by the language's own re
 
 /** Whether PATH, relative to the project with `/`, is an ADR's file. */
 export function isDecisionFile(path: string): boolean {
-  // ADR 20261208-160158: an ADR is never rewritten, so a term rename leaves its name and its text.
+  // ADR 20261216-172618: a term rename leaves an ADR's name and text, as an ADR is never rewritten.
   return path.replace(/\\/g, "/").startsWith(DECISIONS_DIR);
 }
 
@@ -199,6 +199,7 @@ export interface Taken {
  * are left as they are.
  */
 export function fileMoves(paths: string[], named: NameRules, term: string, to: string): { moves: FileMove[]; taken: Taken[] } {
+  // ADR 20261216-172554: each file moves straight to its final path, a renamed folder's too.
   const known = knownPaths(paths);
   const lower = new Set([...known].map((p) => p.toLowerCase()));
   // Each file's or folder's new name, by its path.
@@ -372,7 +373,7 @@ export function pathEdits(text: string, doc: string, known: Set<string>, moves: 
     if (fence) {
       if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = "";
       else {
-        // A command in a fence names files from the project's root, as a shell there would.
+        // ADR 20261216-172609: a whole word in a fence that names a moved file from the project's root.
         for (const m of line.matchAll(FENCE_WORD)) {
           const p = CODE_PATH.exec(m[0]);
           if (p) write(m.index + p.indices![1]![0], p[1], "fence");
@@ -421,6 +422,7 @@ const QUOTED = /(["'`])(\.{1,2}\/[^"'`\n]*)\1/g;
  * project's files and folders.
  */
 export function importPathEdits(text: string, file: string, known: Set<string>, moves: FileMove[]): RenameEdit[] {
+  // ADR 20261216-172602: no language renames an import into a renamed folder, so HITM writes it.
   const out: RenameEdit[] = [];
   if (!moves.some((m) => m.folder)) return out;
   const stems = new Map<string, string[]>();

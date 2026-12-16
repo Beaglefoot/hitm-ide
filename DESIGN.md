@@ -202,6 +202,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-143742: The terms server and `terms` read a file alike, so every count agrees
 - ADR 20261208-160151: The terms language server is TypeScript in this repository, and editor-neutral
 - ADR 20261208-160153: Retired words are diagnostics in open documents, with the terms server's own quick fixes
+- ADR 20261216-172619: A retired word in an ADR gets no diagnostic
 - ADR 20261208-160152: Term words are coloured by kind, the same in the editor and in the panel
 - ADR 20261208-160155: The editor's hover card is drawn as the panel's card, from the same functions
 - ADR 20261216-143741: A hint in a sent message offers only Retire it too, run through the panel
@@ -218,6 +219,14 @@ in one step; ADRs are left as they are.
 - ADR 20261216-135425: A term rename always opens the Refactor Preview, with every group ticked but the other forms
 - ADR 20261216-143744: A term rename starts with F2 or Rename… on a settled term, and writes each place in its own case and number
 - ADR 20261216-143745: A term rename starts the language extensions it needs, and changes the term list only once applied
+- ADR 20261216-172618: A term rename leaves ADRs as they are, their names and their text
+- ADR 20261216-172554: A term rename also renames the files and folders named after the term, in each name's own style
+- ADR 20261216-172621: A file whose new name is taken keeps its name, said in a modal before the preview
+- ADR 20261216-172601: Imports follow a renamed file through the language's own rename of an import of it, in the same preview
+- ADR 20261216-172602: HITM writes the quoted import paths to a file that moves into a renamed folder
+- ADR 20261216-172608: Markdown links and paths in inline code to a renamed file are rewritten, in their own group
+- ADR 20261216-172609: Paths in code fences are rewritten where a whole word names a moved file from the project's root
+- ADR 20261216-172620: A word in a comment that names a file keeping its name is not renamed
 - ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
 
 ## Decisions
