@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bareName, findInNames, isName, nameRules, renamedName } from "../src/core/codeNames.ts";
 import { findNear, inflectedUses, nearRules, type NearHit } from "../src/core/nearMatch.ts";
 import { rules, scan, splitLines, type TermHit } from "../src/core/termMatch.ts";
-import { diagramEdits, fileMoves, importPathEdits, knownPaths, movedPath, namesKeptFile, pathEdits, plainForm, renameEdits, renamedFileName, renamedWord, renameProblem } from "../src/core/termRename.ts";
+import { diagramEdits, fileMoves, importPathEdits, knownPaths, movedPath, namesKeptFile, pathEdits, plainForm, renameEdits, renamedFileName, renamedWord, renameProblem, takesAn } from "../src/core/termRename.ts";
 import type { TermEntry } from "../src/core/types.ts";
 import { lineComments } from "./lineComments.ts";
 
@@ -20,10 +20,13 @@ function placesIn(text: string): TermHit[] {
   return [...found.hits, ...inflectedUses(near)];
 }
 
-const apply = (text: string, edits: Array<{ line: number; start: number; end: number; text: string }>) => {
+type Edit = { line: number; start: number; end: number; text: string; from?: { line: number; start: number } };
+const apply = (text: string, edits: Edit[]) => {
   const lines = splitLines(text);
   for (const e of [...edits].sort((a, b) => b.line - a.line || b.start - a.start)) {
-    lines[e.line] = lines[e.line].slice(0, e.start) + e.text + lines[e.line].slice(e.end);
+    const from = e.from ?? e;
+    const written = lines[from.line].slice(0, from.start) + e.text + lines[e.line].slice(e.end);
+    lines.splice(from.line, e.line - from.line + 1, ...written.split("\n"));
   }
   return lines.join("\n");
 };
@@ -46,7 +49,36 @@ test("a rename writes the term and its inflections, not retired words", () => {
   const text = "A hover card, two Hover cards and a pop-up.\nHOVER CARD here; `hover card` is a mention.";
   const edits = renameEdits(splitLines(text), placesIn(text), card, "info card");
   assert.deepEqual(edits.map((e) => e.group), ["places", "places", "places"]);
-  assert.equal(apply(text, edits), "A info card, two Info cards and a pop-up.\nINFO CARD here; `hover card` is a mention.");
+  assert.equal(apply(text, edits), "An info card, two Info cards and a pop-up.\nINFO CARD here; `hover card` is a mention.");
+});
+
+// P98: the article before a place suits the new term.
+
+test("takesAn goes by sound where spelling says otherwise", () => {
+  for (const w of ["info card", "hour log", "honest broker", "MCP server", "SQL view", "X server", "8-ball", "unused flag", "unimplemented stub", "update"]) assert.ok(takesAn(w), w);
+  for (const w of ["hover card", "user", "unit", "unique key", "utility", "one-off", "European", "URL", "UI", "card", "1x"]) assert.ok(!takesAn(w), w);
+});
+
+test("a rename writes the article before a place to suit the new term", () => {
+  const rename = (text: string, to: string) => apply(text, renameEdits(splitLines(text), placesIn(text), card, to));
+  assert.equal(rename("A hover card and a hover card.", "info card"), "An info card and an info card.");
+  assert.equal(rename("A HOVER CARD.", "info card"), "AN INFO CARD.");
+  assert.equal(rename("Two hover cards, a new hover card, the hover card.", "info card"), "Two info cards, a new info card, the info card.");
+  assert.equal(rename("Wrapped at a\nhover card here.", "info card"), "Wrapped at an\ninfo card here.");
+  assert.equal(rename("An hover card, a hover card.", "user card"), "A user card, a user card.");
+  assert.equal(rename("A hover card.", "help card"), "A help card.");
+  assert.equal(rename("`a` hover card\n# Title a\nhover card", "info card"), "`a` info card\n# Title a\ninfo card");
+  const edits = renameEdits(splitLines("Wrapped at a\nhover card."), placesIn("Wrapped at a\nhover card."), card, "info card");
+  assert.deepEqual(edits.map((e) => [e.from, e.line, e.start, e.group]), [[{ line: 0, start: 11 }, 1, 0, "places"]]);
+});
+
+test("the article before a code name in a comment follows the line's comment", () => {
+  const text = "// make a hoverCard, or a\n// hover card, not a myHoverCard\nconst x = 1;";
+  const named = nameRules(ruleList);
+  const found = scan(ruleList, lineComments(text, "//"));
+  const inNames = findInNames(named, found);
+  const hits = [...found.hits, ...inNames.hits, ...inflectedUses(inNames.near)];
+  assert.equal(apply(text, renameEdits(splitLines(text), hits, card, "info card")), "// make an infoCard, or an\n// info card, not a myInfoCard\nconst x = 1;");
 });
 
 test("a code name in a comment is renamed whole, in its style", () => {

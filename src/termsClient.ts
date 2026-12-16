@@ -291,7 +291,9 @@ async function renameTerm(folder: string, id: number, to: string): Promise<void>
   for (const file of answer.files) {
     const uri = vscode.Uri.parse(file.uri);
     for (const e of file.edits) {
-      built.add(uri, new vscode.Range(e.line, e.start, e.line, e.end), e.text, { label: groupLabel(e.group, entry.term), needsConfirmation: true });
+      // ADR 20261216-174711: an edit that takes in the article before its place starts at the article, maybe on the line before.
+      const from = e.from ?? e;
+      built.add(uri, new vscode.Range(from.line, from.start, e.line, e.end), e.text, { label: groupLabel(e.group, entry.term), needsConfirmation: true });
     }
   }
   // ADR 20261216-172554: the files last, so every edit before names a file where it is now. A folder is

@@ -10,6 +10,8 @@
 // rewritten; the client adds their imports by each language's own rename, and the
 // quoted import paths to a file that moves to a renamed folder are written here, as
 // no language renames those. ADRs are left as they are, their names and their text.
+// The article before a place becomes `a` or `an` to suit the new term (P98), in the
+// same edit as the place, so the two are ticked together.
 // Free of VS Code and the language server library, so tests run in Node.
 
 import { posix } from "node:path";
@@ -30,6 +32,12 @@ export type RenameGroup = "places" | "inflections" | "diagrams" | "paths" | "imp
 export interface RenameEdit extends Place {
   text: string;
   group: RenameGroup;
+  /**
+   * Where the edit starts when it takes in the article before the place (P98), on
+   * the place's line or the one before; TEXT then holds the article too. LINE,
+   * START and END stay the place's own.
+   */
+  from?: { line: number; start: number };
 }
 
 /** Each group's heading in the Refactor Preview. */
@@ -79,12 +87,77 @@ export function renameEdits(lines: string[], hits: TermHit[], entry: TermEntry, 
       if (names.has(key)) continue;
       names.add(key);
       const name = (lines[h.name.line] ?? "").slice(h.name.start, h.name.end);
-      out.push({ ...h.name, text: renamed(name, h.start - h.name.start, h.end - h.name.start, to), group: "places" });
+      const edit: RenameEdit = { ...h.name, text: renamed(name, h.start - h.name.start, h.end - h.name.start, to), group: "places" };
+      // The article is the name's only when the name starts with the term: `a hoverCard`, not `a myHoverCard`.
+      out.push(h.start === h.name.start && !looksPlural(name) ? withArticle(lines, edit, to, name) : edit);
       continue;
     }
-    out.push({ line: h.line, start: h.start, end: h.end, text: renamedWord(h.matched, entry.term, to), group: plainForm(h.matched, entry.term) ? "places" : "inflections" });
+    const plain = plainForm(h.matched, entry.term);
+    const edit: RenameEdit = { line: h.line, start: h.start, end: h.end, text: renamedWord(h.matched, entry.term, to), group: plain ? "places" : "inflections" };
+    out.push(plain && !looksPlural(h.matched) ? withArticle(lines, edit, to, h.matched) : edit);
   }
   return out;
+}
+
+/**
+ * Whether TEXT takes `an` rather than `a` (P98): by its first letter, but by sound
+ * where English spelling says otherwise (`an hour`, `a user`, `a one`, `a
+ * European`), and a word in capitals is read by its letters' names (`an MCP
+ * server`, `a URL`); a number that starts with 8 is `an`.
+ */
+export function takesAn(text: string): boolean {
+  // ADR 20261216-174711: `a` or `an` by the new term's sound, its capitals read as letters.
+  const word = /^[^\p{L}\p{N}]*([\p{L}\p{N}]+)/u.exec(text)?.[1] ?? "";
+  if (!word) return false;
+  if (/^\p{N}/u.test(word)) return word.startsWith("8") || /^1[18]$/.test(word);
+  if (word === word.toUpperCase() && word !== word.toLowerCase()) return "AEFHILMNORSX".includes(word[0]);
+  const w = word.toLowerCase();
+  if (/^(hour|honest|honou?r|heir)/.test(w)) return true;
+  if (/^(one|once)(?!\p{L})/u.test(w) || /^(eu|ewe)/.test(w)) return false;
+  // A `u` said "you": a consonant and a vowel after it (`user`, `unit`, `utility`),
+  // but not the prefix `un` before a vowel (`unused`), nor `up` (`upon`); `uni` is
+  // "you" (`unique`) unless it is `un` before `im` or `in` (`unimplemented`).
+  if (/^uni(?![mn])/.test(w)) return false;
+  if (/^u(?!n|p)[b-df-hj-np-tv-z][aeiouy]/.test(w)) return false;
+  return /^[aeiou]/.test(w);
+}
+
+/** A line's lead: a comment's or a quote's marker, if any, and the spaces around it. */
+const LEAD = /^\s*(\/\/+!?|\/?\*+|#+|--|;+|%+|>+)?\s*/;
+/** `a` or `an` ending TEXT, after a space or the line's lead, then the spaces before the place. */
+const ARTICLE_END = /(?:^|[^\p{L}\p{N}_`'’\-/.])(an?)([ \t]*)$/iu;
+
+/** A lead's marker, with a block comment's opening line counted as its other lines (`/**`, ` *`). */
+const markerOf = (line: string) => (LEAD.exec(line)?.[1] ?? "").replace(/^\/(?=\*)/, "").replace(/^\*+/, "*");
+
+/**
+ * EDIT taking in the article before its place when the new term TO needs the
+ * other one (P98): `a hover card` becomes `an info card`. The article is the word
+ * just before the place, on its line or ending the line before when both lines
+ * have the same lead (prose, or the same comment or quote); its case follows what
+ * was written, with MATCHED, the place as written (`A HOVER CARD` becomes `AN INFO
+ * CARD`).
+ */
+function withArticle(lines: string[], edit: RenameEdit, to: string, matched: string): RenameEdit {
+  // ADR 20261216-174711: the article just before the place, or ending the line before, goes into the place's own edit.
+  const line = lines[edit.line] ?? "";
+  const before = line.slice(0, edit.start);
+  let at: { line: number; start: number; article: string } | undefined;
+  const here = ARTICLE_END.exec(before);
+  if (here?.[2]) at = { line: edit.line, start: edit.start - here[1].length - here[2].length, article: here[1] };
+  else if (!here && edit.line > 0 && LEAD.exec(before)?.[0] === before) {
+    const prev = lines[edit.line - 1] ?? "";
+    const m = ARTICLE_END.exec(prev);
+    const start = m ? m.index + m[0].length - m[1].length - m[2].length : 0;
+    if (m && LEAD.exec(prev)![0].length <= start && markerOf(prev) === markerOf(line)) at = { line: edit.line - 1, start, article: m[1] };
+  }
+  if (!at) return edit;
+  const an = takesAn(to);
+  if ((at.article.length === 2) === an) return edit;
+  const capitals = at.article.length === 2 ? at.article === "AN" : at.article === "A" && matched === matched.toUpperCase() && matched !== matched.toLowerCase();
+  const article = capitals ? (an ? "AN" : "A") : at.article[0] === "A" ? (an ? "An" : "A") : an ? "an" : "a";
+  const gap = at.line === edit.line ? before.slice(at.start + at.article.length) : `${(lines[at.line] ?? "").slice(at.start + at.article.length)}\n${before}`;
+  return { ...edit, from: { line: at.line, start: at.start }, text: article + gap + edit.text };
 }
 
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/;

@@ -218,6 +218,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-135424: A term rename gathers every edit, code names included, in one Refactor Preview
 - ADR 20261216-135425: A term rename always opens the Refactor Preview, with every group ticked but the other forms
 - ADR 20261216-143744: A term rename starts with F2 or Rename… on a settled term, and writes each place in its own case and number
+- ADR 20261216-174711: A term rename writes the article before each place to suit the new term, by sound, in the same edit as the place
 - ADR 20261216-143745: A term rename starts the language extensions it needs, and changes the term list only once applied
 - ADR 20261216-172618: A term rename leaves ADRs as they are, their names and their text
 - ADR 20261216-172554: A term rename also renames the files and folders named after the term, in each name's own style
