@@ -9,7 +9,8 @@
 // word through the language's own rename. On a term's card and in find references,
 // the names declared in the code that hold its words, from the language servers
 // (P93, src/codeNames.ts). A term is renamed here (P28), on F2 and from its card,
-// its code names too, through one Refactor Preview. Here
+// its code names too, and the files named after it with their imports (P97),
+// through one Refactor Preview. Here
 // too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
@@ -32,7 +33,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { rmdir } from "node:fs/promises";
+import { basename, dirname, extname, join, relative } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind, type Location, type ServerOptions } from "vscode-languageclient/node";
 import { binary } from "./core/commands.ts";
@@ -59,7 +61,7 @@ import { bareName, isName, namePlaces, nameRules, renamedName, type CodeName } f
 import type { FileItems } from "./core/fileItems.ts";
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, rules, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
-import { groupLabel, type RenameEdit } from "./core/termRename.ts";
+import { filesLabel, groupLabel, IMPORTS_LABEL, isDecisionFile, stemOf, type RenameEdit } from "./core/termRename.ts";
 import { termIndex } from "./termIndex.ts";
 import type { TermEntry } from "./core/types.ts";
 import { neighbours, type TicketRecord } from "./core/tickets.ts";
@@ -183,8 +185,20 @@ interface RenameTarget {
 interface RenameAnswer {
   problem?: string;
   files: Array<{ uri: string; edits: RenameEdit[] }>;
+  /** The files to move, to their final paths, then the folders named after the term, deepest first; by URI (P97). */
+  moves?: Move[];
+  /** Those not moved, as another has the new name; relative to the root. */
+  /** The files and folders left with their names, as the names they would get are taken. */
+  taken?: Array<{ from: string; to: string }>;
   entry: TermEntry | null;
   root: string | null;
+}
+
+/** A file a rename moves, or a folder it renames, whose files move one by one; by URI. */
+interface Move {
+  from: string;
+  to: string;
+  folder: boolean;
 }
 
 /** Edits gathered for one Refactor Preview, each place written once. */
@@ -206,6 +220,13 @@ class RenameBuilder {
     this.labels.add(metadata.label);
     this.files.add(uri.toString());
   }
+
+  /** Renames FROM to TO: added after every text edit, which names files as they are now. */
+  move(from: vscode.Uri, to: vscode.Uri, metadata: vscode.WorkspaceEditEntryMetadata): void {
+    this.edit.renameFile(from, to, { overwrite: false }, metadata);
+    this.labels.add(metadata.label);
+    this.files.add(from.toString());
+  }
 }
 
 /**
@@ -217,6 +238,19 @@ class RenameBuilder {
  * `terms rename` makes TO the term and the old one retired. The index waits until
  * then, so a glossary sync does not see the glossary renamed before the list.
  */
+/** Asks, in a modal, whether to rename without the files and folders TAKEN leaves with their names; Cancel stops the rename. */
+async function goOnWithout(taken: Array<{ from: string; to: string }>): Promise<boolean> {
+  const one = taken.length === 1;
+  const message = one
+    ? `${taken[0].from} keeps its name: ${taken[0].to} is taken.`
+    : `${taken.length} files or folders keep their names, as their new names are taken.`;
+  const detail = one
+    ? "Rename or remove it first, or rename the rest without it."
+    : `${taken.map((t) => `${t.from}: ${t.to} is taken`).join("\n")}\n\nRename or remove them first, or rename the rest without them.`;
+  const go = one ? "Continue without it" : "Continue without them";
+  return (await vscode.window.showWarningMessage(message, { modal: true, detail }, go)) === go;
+}
+
 async function renameTerm(folder: string, id: number, to: string): Promise<void> {
   const client = running;
   if (!client) return;
@@ -236,12 +270,23 @@ async function renameTerm(folder: string, id: number, to: string): Promise<void>
       `This folder is in Restricted Mode, where some languages (TypeScript among them) do not run: their code names that hold "${entry.term}" are not in this rename. Trust the folder to have them renamed.`,
     );
   }
+  // P97: a file whose new name is taken keeps its name; said before the preview, so it can be sorted out first.
+  if (answer.taken?.length && !(await goOnWithout(answer.taken))) {
+    renameLog("cancelled: a new name is taken");
+    return;
+  }
   // ADR 20261216-135424: every edit is computed on the files as they are, then applied together from one preview.
   const built = new RenameBuilder();
   // ADR 20261209-110849: a code name is renamed by its language's own rename, from its declaration.
   const failed = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Renaming the code names of "${entry.term}"` }, () =>
     renameCodeNames(built, root, entry, name),
   );
+  const moves = answer.moves ?? [];
+  const importsLeft = moves.length
+    ? await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Renaming the imports of the files named after "${entry.term}"` }, () =>
+        renameImports(built, root, moves),
+      )
+    : [];
   // ADR 20261216-135425: always the preview, which VS Code opens only for edits that need confirmation.
   for (const file of answer.files) {
     const uri = vscode.Uri.parse(file.uri);
@@ -249,6 +294,16 @@ async function renameTerm(folder: string, id: number, to: string): Promise<void>
       built.add(uri, new vscode.Range(e.line, e.start, e.line, e.end), e.text, { label: groupLabel(e.group, entry.term), needsConfirmation: true });
     }
   }
+  // P97: the files last, so every edit before names a file where it is now. A folder is
+  // not renamed as one: each of its files moves to the renamed folder, so no edit names
+  // a file under a folder another edit moved.
+  for (const m of moves) {
+    if (m.folder) continue;
+    const from = vscode.Uri.parse(m.from);
+    const to = vscode.Uri.parse(m.to);
+    built.move(from, to, { label: filesLabel(entry.term), description: `${relative(root, from.fsPath)} → ${relative(root, to.fsPath)}`, needsConfirmation: true });
+  }
+  for (const t of answer.taken ?? []) renameLog(`${t.from}: not renamed, ${t.to} is taken`);
   renameLog(`T${id} "${entry.term}" → "${name}": ${[...built.labels].join("; ")} in ${built.files.size} files`);
   const release = await termIndex.hold();
   const hint = vscode.window.setStatusBarMessage(`$(info) Rename "${entry.term}": tick the changes to make, then Apply`);
@@ -260,10 +315,12 @@ async function renameTerm(folder: string, id: number, to: string): Promise<void>
       const applied = await applying;
       renameLog(applied ? "applied" : "discarded");
       if (!applied) return;
+      await removeEmptied(root, moves);
     }
     const { error } = await client.sendRequest<{ error: string }>("hitm/renamed", { folder: root, id, to: name });
     if (error) void vscode.window.showErrorMessage(`terms rename: ${error}`);
     else if (failed.length) void vscode.window.showWarningMessage(`The language could not rename ${failed.map((n) => `"${n}"`).join(", ")}: they keep "${entry.term}".`);
+    if (importsLeft.length) void vscode.window.showWarningMessage(`The language could not rename the imports of ${importsLeft.join("; ")}: update them by hand.`);
   } finally {
     hint.dispose();
     release();
@@ -359,6 +416,134 @@ async function renameCodeNames(built: RenameBuilder, root: string, entry: TermEn
     for (const [uri, edits] of found.entries()) for (const e of edits) built.add(uri, e.range, e.newText, metadata);
   }
   return failed;
+}
+
+/**
+ * Adds, for each file MOVES renames, the imports of it its language's own rename
+ * writes: the language renames an import of the file as a file, and gives the
+ * edits to every import of it (TypeScript's does, from a quoted path). The file
+ * itself is moved by the builder. Returns the files whose imports were found but
+ * the language would not rename, with where they are imported, for a message; a
+ * file no import names is just moved.
+ */
+async function renameImports(built: RenameBuilder, root: string, moves: Move[]): Promise<string[]> {
+  const left: string[] = [];
+  for (const m of moves) {
+    if (m.folder) continue;
+    const from = vscode.Uri.parse(m.from).fsPath;
+    const toPath = vscode.Uri.parse(m.to).fsPath;
+    const toName = basename(toPath);
+    const sites = await importSites(root, from);
+    if (!sites.length) continue;
+    // A language renames a file within its folder: the server writes the quoted paths to
+    // one that moves to a renamed folder, and an import written another way is named.
+    if (dirname(toPath) !== dirname(from)) {
+      const other = sites.filter((s) => !s.quoted);
+      if (other.length) {
+        left.push(`${relative(root, from)} (in ${[...new Set(other.map((s) => relative(root, s.uri.fsPath)))].join(", ")})`);
+        renameLog(`imports of ${left.at(-1)}: not a quoted path, left`);
+      }
+      continue;
+    }
+    let done = false;
+    for (const site of sites) {
+      let found: vscode.WorkspaceEdit | undefined;
+      // A quoted path names the file with its extension, which the language keeps; a module name, without.
+      const newName = site.quoted ? toName : stemOf(toName);
+      try {
+        found = await vscode.commands.executeCommand<vscode.WorkspaceEdit>("vscode.executeDocumentRenameProvider", site.uri, site.position, newName);
+      } catch (e) {
+        renameLog(`imports of ${relative(root, from)} from ${relative(root, site.uri.fsPath)}:${site.position.line + 1}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      if (!found?.size) continue;
+      renameLog(`imports of ${relative(root, from)}: ${[...found.entries()].map(([u, es]) => `${es.length} in ${relative(root, u.fsPath)}`).join(", ")}`);
+      const metadata = { label: IMPORTS_LABEL, description: `${basename(from)} → ${toName}`, needsConfirmation: true };
+      for (const [uri, edits] of found.entries()) for (const e of edits) built.add(uri, e.range, e.newText, metadata);
+      done = true;
+      break;
+    }
+    if (!done) {
+      left.push(`${relative(root, from)} (in ${[...new Set(sites.map((s) => relative(root, s.uri.fsPath)))].join(", ")})`);
+      renameLog(`imports of ${left.at(-1)}: the language did not rename them`);
+    }
+  }
+  return left;
+}
+
+/** Removes the folders MOVES renamed once their files moved out, the deepest first; one that still holds a file stays. */
+async function removeEmptied(root: string, moves: Move[]): Promise<void> {
+  for (const m of moves) {
+    if (!m.folder) continue;
+    const path = vscode.Uri.parse(m.from).fsPath;
+    try {
+      await rmdir(path);
+      renameLog(`removed the emptied folder ${relative(root, path)}`);
+    } catch {
+      renameLog(`kept ${relative(root, path)}: it still holds files git does not list`);
+    }
+  }
+}
+
+
+/** A place in the code that imports a file: in a quoted relative path, or a module name on an import line. */
+interface ImportSite {
+  uri: vscode.Uri;
+  position: vscode.Position;
+  quoted: boolean;
+}
+
+/**
+ * The places in the project's code that import the file at PATH: a quoted path
+ * relative to the importing file that leads to it, with or without its extension
+ * (`"./hoverCard"`, `'../core/hoverCard.ts'`), at its name; else the file's name
+ * as a word on a line that imports (`from core.hover_card import X`), in a file
+ * of its own kind. Quoted ones first. Markdown and ADRs are not code.
+ */
+async function importSites(root: string, path: string): Promise<ImportSite[]> {
+  const name = stemOf(basename(path));
+  const listed = await new Promise<string>((resolve) =>
+    execFile("git", ["-C", root, "grep", "-n", "-I", "-F", "--untracked", "-z", "-w", "-e", name, "--", ".", ":!*.md", ":!*.markdown"], { timeout: 30_000, maxBuffer: 64 << 20 }, (err, out) =>
+      resolve(err ? "" : out),
+    ),
+  );
+  const lines = new Map<string, number[]>();
+  for (const row of listed.split("\n")) {
+    const [file, line] = row.split("\0");
+    if (!file || !line || isDecisionFile(file)) continue;
+    const at = join(root, file);
+    if (at === path) continue;
+    lines.set(at, [...(lines.get(at) ?? []), Number(line) - 1]);
+  }
+  const quoted: ImportSite[] = [];
+  const named: ImportSite[] = [];
+  const word = new RegExp(`(?<![\\p{L}\\p{N}_$])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_$])`, "u");
+  const leads = (spec: string, from: string) => {
+    if (!spec.startsWith(".")) return false;
+    const to = join(dirname(from), spec);
+    return to === path || stemOf(to) === stemOf(path) || to === stemOf(path);
+  };
+  for (const [file, numbers] of lines) {
+    let document: vscode.TextDocument;
+    try {
+      document = await vscode.workspace.openTextDocument(file);
+    } catch {
+      continue;
+    }
+    for (const n of numbers) {
+      if (n >= document.lineCount) continue;
+      const text = document.lineAt(n).text;
+      let found = false;
+      for (const m of text.matchAll(/(["'`])([^"'`]+)\1/g)) {
+        if (!leads(m[2], file)) continue;
+        quoted.push({ uri: document.uri, position: new vscode.Position(n, m.index + 1 + m[2].lastIndexOf("/") + 1), quoted: true });
+        found = true;
+      }
+      // A module name is looked for only in files of the moved file's own kind: elsewhere it is a word.
+      const w = !found && extname(file) === extname(path) && /\b(import|from|require|use|include|mod)\b/.test(text) ? word.exec(text) : null;
+      if (w) named.push({ uri: document.uri, position: new vscode.Position(n, w.index), quoted: false });
+    }
+  }
+  return [...quoted, ...named];
 }
 
 /** Rename… on a settled term's card: asks for the new term, then renames it as F2 does. */

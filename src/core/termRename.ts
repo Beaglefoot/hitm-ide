@@ -5,9 +5,16 @@
 // skips, as its label. VS Code's client adds the code names in the code, renamed
 // by each language's own rename, and shows them all in one Refactor Preview; once
 // it is applied, `terms rename` makes the new term the entry's, the old one retired.
+// The files and folders whose names hold the term are renamed too, in the name's
+// style (P97), and the paths to them written in Markdown links and inline code are
+// rewritten; the client adds their imports by each language's own rename, and the
+// quoted import paths to a file that moves to a renamed folder are written here, as
+// no language renames those. ADRs are left as they are, their names and their text.
 // Free of VS Code and the language server library, so tests run in Node.
 
-import { renamed } from "./codeNames.ts";
+import { posix } from "node:path";
+import { renamed, renamedName, type NameRules } from "./codeNames.ts";
+import { DECISIONS_DIR } from "./documents.ts";
 import { WIKI_IN_DIAGRAM } from "./diagram.ts";
 import { looksPlural, pluralize, type Place, type TermHit } from "./termMatch.ts";
 import type { TermEntry } from "./types.ts";
@@ -17,7 +24,7 @@ import type { TermEntry } from "./types.ts";
  * case and number; an inflection the rename cannot write (`наборы фич`), to check
  * by hand; a diagram's label.
  */
-export type RenameGroup = "places" | "inflections" | "diagrams";
+export type RenameGroup = "places" | "inflections" | "diagrams" | "paths" | "imports";
 
 /** One place to write: where, what, and its group in the preview. */
 export interface RenameEdit extends Place {
@@ -29,6 +36,8 @@ export interface RenameEdit extends Place {
 export function groupLabel(group: RenameGroup, term: string): string {
   if (group === "inflections") return `Other forms of "${term}": tick the ones to change`;
   if (group === "diagrams") return "Diagram labels";
+  if (group === "paths") return "Paths to renamed files, in Markdown";
+  if (group === "imports") return IMPORTS_LABEL;
   return `Places of "${term}"`;
 }
 
@@ -122,4 +131,321 @@ export function renameProblem(entries: TermEntry[], entry: TermEntry, to: string
   const other = entries.find((e) => e.id !== entry.id && e.words.some((w) => w.toLowerCase() === name.toLowerCase()));
   if (other) return `"${name}" is a word of T${other.id} (${other.status}).`;
   return undefined;
+}
+
+/** The Refactor Preview's group for the files and folders a rename moves (P97). */
+export function filesLabel(term: string): string {
+  return `Files and folders named after "${term}"`;
+}
+
+/** The Refactor Preview's group for the imports each language's own rename updates. */
+export const IMPORTS_LABEL = "Imports of renamed files, by the language's own rename";
+
+/** Whether PATH, relative to the project with `/`, is an ADR's file. */
+export function isDecisionFile(path: string): boolean {
+  // ADR 20261208-160158: an ADR is never rewritten, so a term rename leaves its name and its text.
+  return path.replace(/\\/g, "/").startsWith(DECISIONS_DIR);
+}
+
+/**
+ * NAME, a file's or a folder's, with the parts that hold TERM (a word of NAMED's
+ * entries, exact or inflected) written as TO in the name's style, as a code name
+ * is: `hoverCard.ts` becomes `infoCard.ts`, `hover_cards.py` `info_cards.py`,
+ * `hover-card.md` `info-card.md`. Each part between dots is read, a file's last
+ * (its extension) aside; undefined when none holds TERM.
+ */
+export function renamedFileName(named: NameRules, name: string, term: string, to: string, folder: boolean): string | undefined {
+  const lead = name.startsWith(".") ? "." : "";
+  const pieces = name.slice(lead.length).split(".");
+  const read = folder || pieces.length === 1 ? pieces.length : pieces.length - 1;
+  let changed = false;
+  for (let i = 0; i < read; i++) {
+    // A name in kebab case is read, and written, as one with `_`.
+    const kebab = /[\p{L}\p{N}]-[\p{L}\p{N}]/u.test(pieces[i]) && !pieces[i].includes("_");
+    const asName = kebab ? pieces[i].replace(/-/g, "_") : pieces[i];
+    const out = renamedName(named, asName, term, to);
+    if (!out || out === asName) continue;
+    pieces[i] = kebab ? out.replace(/_/g, "-") : out;
+    changed = true;
+  }
+  const out = lead + pieces.join(".");
+  return changed && out && !/[\\/]/.test(out) ? out : undefined;
+}
+
+/**
+ * A file a rename moves, by paths relative to the project with `/`, to where it
+ * ends up; or a folder whose name holds the term (`folder`), to its new name. Only
+ * files are moved: a folder's files are each moved to the renamed folder, so no
+ * edit names a file under a folder an earlier edit moved, and the emptied folder
+ * is removed after.
+ */
+export interface FileMove {
+  from: string;
+  to: string;
+  folder: boolean;
+}
+
+/** A file or folder left with its name, FROM, as the name it would get, TO, is taken. */
+export interface Taken {
+  from: string;
+  to: string;
+}
+
+/**
+ * The moves of the files among PATHS (the project's files, relative to it) whose
+ * names or folders' names hold TERM, renamed to hold TO, by file; then the
+ * folders renamed, the deepest first. A file or folder whose new name another
+ * has already, or gets first, is TAKEN, with that name, and not renamed. ADRs
+ * are left as they are.
+ */
+export function fileMoves(paths: string[], named: NameRules, term: string, to: string): { moves: FileMove[]; taken: Taken[] } {
+  const known = knownPaths(paths);
+  const lower = new Set([...known].map((p) => p.toLowerCase()));
+  // Each file's or folder's new name, by its path.
+  const names = new Map<string, string>();
+  const taken: Taken[] = [];
+  const files: FileMove[] = [];
+  for (const path of paths) {
+    if (isDecisionFile(path)) continue;
+    const segs = path.split("/");
+    segs.forEach((seg, i) => {
+      const from = segs.slice(0, i + 1).join("/");
+      if (names.has(from) || taken.some((t) => t.from === from)) return;
+      const name = renamedFileName(named, seg, term, to, i < segs.length - 1);
+      if (!name) return;
+      const target = [...segs.slice(0, i), name].join("/");
+      // A case-insensitive file system takes `Hover.ts` and `hover.ts` for one file.
+      if (lower.has(target.toLowerCase()) && target.toLowerCase() !== from.toLowerCase()) {
+        taken.push({ from, to: target });
+        return;
+      }
+      lower.add(target.toLowerCase());
+      names.set(from, name);
+    });
+    const moved = segs.map((seg, i) => names.get(segs.slice(0, i + 1).join("/")) ?? seg).join("/");
+    if (moved !== path) files.push({ from: path, to: moved, folder: false });
+  }
+  const folders: FileMove[] = [];
+  for (const [from, name] of names) {
+    if (!known.has(from) || paths.includes(from)) continue;
+    folders.push({ from, to: [...from.split("/").slice(0, -1), name].join("/"), folder: true });
+  }
+  const depth = (m: FileMove) => m.from.split("/").length;
+  files.sort((a, b) => a.from.localeCompare(b.from));
+  folders.sort((a, b) => depth(b) - depth(a) || a.from.localeCompare(b.from));
+  return { moves: [...files, ...folders], taken };
+}
+
+/** PATHS and every folder they are in. */
+export function knownPaths(paths: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of paths) {
+    const segs = p.split("/");
+    for (let i = 1; i <= segs.length; i++) out.add(segs.slice(0, i).join("/"));
+  }
+  return out;
+}
+
+/** Where PATH, a file or a folder, is once MOVES are made; undefined when it stays. */
+export function movedPath(path: string, moves: FileMove[]): string | undefined {
+  const file = moves.find((m) => !m.folder && m.from === path);
+  if (file) return file.to;
+  const segs = path.split("/");
+  const out = [...segs];
+  let changed = false;
+  for (const m of moves) {
+    if (!m.folder) continue;
+    const from = m.from.split("/");
+    if (from.length > segs.length || from.some((s, i) => s !== segs[i])) continue;
+    out[from.length - 1] = m.to.split("/")[from.length - 1];
+    changed = true;
+  }
+  return changed ? out.join("/") : undefined;
+}
+
+/** The characters around a file name in a comment or prose: not spaces, quotes or brackets. */
+const NAME_CHAR = /[^\s"'`()<>[\]{},;|&=]/;
+
+/**
+ * Whether EDIT, a place on LINE, is in a word that names a project file or folder
+ * (`hoverCards.ts`, `src/hover-card/`) that keeps its name, unmoved or because its
+ * new name is taken: renaming it there would name a file that does not exist.
+ * KNOWN holds the project's files and folders.
+ */
+export function namesKeptFile(line: string, edit: RenameEdit, known: Set<string>, moves: FileMove[]): boolean {
+  let start = edit.start;
+  let end = edit.end;
+  while (start > 0 && NAME_CHAR.test(line[start - 1])) start--;
+  while (end < line.length && NAME_CHAR.test(line[end])) end++;
+  const word = line
+    .slice(start, end)
+    .replace(/(?::\d+(?::\d+)?|#L\d+)$/, "")
+    .replace(/[.:]+$/, "")
+    .replace(/^\.?\/+/, "")
+    .replace(/\/$/, "");
+  if (!/\/|\.[\p{L}\p{N}]+$/u.test(word)) return false;
+  const named = [...known].filter((k) => k === word || k.endsWith(`/${word}`));
+  return named.length > 0 && named.every((k) => movedPath(k, moves) === undefined);
+}
+
+const decode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/**
+ * WRITTEN, a path that resolves to RESOLVED, written again to name MOVED: the
+ * parts it names from its end (not `.` or `..`) are replaced, in their own
+ * encoding, so a relative path stays relative. Undefined when nothing changes.
+ */
+function rewrittenPath(written: string, resolved: string, moved: string): string | undefined {
+  const trail = written.endsWith("/") ? "/" : "";
+  const w = (trail ? written.slice(0, -1) : written).split("/");
+  const o = resolved.split("/");
+  const n = moved.split("/");
+  let k = o.length - 1;
+  for (let i = w.length - 1; i >= 0 && k >= 0; i--, k--) {
+    if (w[i] === "" || w[i] === "." || w[i] === "..") break;
+    if (decode(w[i]) !== o[k]) return undefined;
+    if (o[k] !== n[k]) w[i] = w[i] === o[k] ? n[k] : encodeURIComponent(n[k]);
+  }
+  const out = w.join("/") + trail;
+  return out === written ? undefined : out;
+}
+
+/**
+ * The project file or folder WRITTEN names, from the Markdown file DOC (both
+ * relative to the project): a path from the project's root when it starts with
+ * `/`, else from DOC's folder; in inline code, from the root first. Only one
+ * KNOWN has.
+ */
+function resolvePath(written: string, doc: string, known: Set<string>, kind: PathKind): string | undefined {
+  const path = decode(written).replace(/\/$/, "");
+  if (!path || /^[a-z][a-z0-9+.-]*:/i.test(path)) return undefined;
+  const relative = posix.join(posix.dirname(doc), path);
+  const tries = path.startsWith("/") ? [path.slice(1)] : kind === "fence" ? [path] : kind === "code" ? [path, relative] : [relative];
+  return tries.map((p) => posix.normalize(p)).find((p) => !p.startsWith("..") && known.has(p));
+}
+
+/** Where a path is written in Markdown: a link's target, inline code, or a word in a code fence. */
+type PathKind = "link" | "code" | "fence";
+
+const LINK = /\]\(\s*(<[^>\n]*>|[^)\s]+)/dg;
+const DEFINITION = /^ {0,3}\[[^\]]+\]:\s*(<[^>\n]*>|\S+)/d;
+const CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/dg;
+/** A path in inline code: with a `/` or an extension, maybe a line after it (`src/a.ts:12`). */
+const CODE_PATH = /^\s*([^\s`:#]*(?:\/|\.[\p{L}\p{N}]+)[^\s`:#]*?)(?::\d+(?::\d+)?|#L\d+)?\s*$/du;
+/** A whole word in a code fence: between spaces, quotes, brackets or shell operators. */
+const FENCE_WORD = /(?<![^\s"'`()<>[\]{},;|&=])[^\s"'`()<>[\]{},;|&=]+/g;
+
+/**
+ * The edits that write, in the Markdown TEXT of the file DOC, the new path of
+ * each file or folder MOVES renames where a link points to it or inline code
+ * names it as a path: in its own form, relative or from the root, with its
+ * anchor or line kept. In a code fence, a whole word that names one from the
+ * project's root (`cat src/hoverCard.ts`). KNOWN holds the project's files and
+ * folders, so only paths to them change. None in an ADR.
+ */
+export function pathEdits(text: string, doc: string, known: Set<string>, moves: FileMove[]): RenameEdit[] {
+  const out: RenameEdit[] = [];
+  if (!moves.length || isDecisionFile(doc)) return out;
+  let fence = "";
+  text.split(/\r\n|\r|\n/).forEach((line, n) => {
+    const taken: Array<[number, number]> = [];
+    const spans: Array<[number, number]> = [];
+    const write = (start: number, written: string, kind: PathKind) => {
+      const end = start + written.length;
+      if (taken.some(([s, e]) => s < end && start < e)) return;
+      // A link written inside inline code is code, not a link.
+      if (kind === "link" && spans.some(([s, e]) => s <= start && end <= e)) return;
+      const resolved = resolvePath(written, doc, known, kind);
+      const moved = resolved && movedPath(resolved, moves);
+      const text = moved && rewrittenPath(written, resolved, moved);
+      if (!text) return;
+      taken.push([start, end]);
+      out.push({ line: n, start, end, text, group: "paths" });
+    };
+    const f = FENCE.exec(line);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = "";
+      else {
+        // A command in a fence names files from the project's root, as a shell there would.
+        for (const m of line.matchAll(FENCE_WORD)) {
+          const p = CODE_PATH.exec(m[0]);
+          if (p) write(m.index + p.indices![1]![0], p[1], "fence");
+        }
+      }
+      return;
+    }
+    if (f) {
+      fence = f[1];
+      return;
+    }
+    // A link's target, its anchor or query aside.
+    const target = (at: number, raw: string) => {
+      const inner = raw.startsWith("<") ? raw.slice(1, -1) : raw;
+      write(at + (raw.startsWith("<") ? 1 : 0), inner.split(/[?#]/)[0], "link");
+    };
+    for (const m of line.matchAll(CODE_SPAN)) {
+      spans.push(m.indices![0] as [number, number]);
+      const p = CODE_PATH.exec(m[2]);
+      if (p) write(m.indices![2]![0] + p.indices![1]![0], p[1], "code");
+    }
+    for (const m of line.matchAll(LINK)) target(m.indices![1]![0], m[1]);
+    const d = DEFINITION.exec(line);
+    if (d) target(d.indices![1]![0], d[1]);
+  });
+  return out.sort((a, b) => a.line - b.line || a.start - b.start);
+}
+
+/** A file's name or path without its last extension; a dot that starts a name or is in a folder's is none. */
+export function stemOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > name.lastIndexOf("/") + 1 ? name.slice(0, dot) : name;
+}
+
+const QUOTED = /(["'`])(\.{1,2}\/[^"'`\n]*)\1/g;
+
+/**
+ * The edits that write, in the code TEXT of the file FILE, the new path of each
+ * file MOVES takes to a renamed folder, where a quoted relative path names it
+ * (`"./hover-card/index"`, `'../hover-card/hover-card-text.ts'`), or names a
+ * renamed folder itself: no language renames those, as its rename keeps a file in
+ * its folder. Each part is written as the move renames it, the extension as it
+ * was written (none, `.js` for a `.ts` file); a folder's rename keeps every path
+ * as deep, so a relative path stays right from FILE's new place too. A file that
+ * stays in its folder is left to its language's own rename. KNOWN holds the
+ * project's files and folders.
+ */
+export function importPathEdits(text: string, file: string, known: Set<string>, moves: FileMove[]): RenameEdit[] {
+  const out: RenameEdit[] = [];
+  if (!moves.some((m) => m.folder)) return out;
+  const stems = new Map<string, string[]>();
+  for (const k of known) stems.set(stemOf(k), [...(stems.get(stemOf(k)) ?? []), k]);
+  text.split(/\r\n|\r|\n/).forEach((line, n) => {
+    for (const m of line.matchAll(QUOTED)) {
+      const spec = m[2];
+      const written = posix.normalize(posix.join(posix.dirname(file), spec)).replace(/\/$/, "");
+      if (written.startsWith("..")) continue;
+      // The file or folder it names: as written, or written without its extension or with another (`.js` for `.ts`).
+      const target = known.has(written) ? written : [...(stems.get(written) ?? []), ...(stems.get(stemOf(written)) ?? [])][0];
+      if (!target) continue;
+      const moved = movedPath(target, moves);
+      if (!moved) continue;
+      const isFile = !moves.some((f) => f.folder && f.from === target) && moves.some((f) => !f.folder && f.from === target);
+      if (isFile && posix.dirname(moved) === posix.dirname(target)) continue;
+      // The new path in the form written: the last part's ending after the old name's stem is kept.
+      let newWritten = moved;
+      if (isFile && written !== target) {
+        const ending = posix.basename(written).slice(posix.basename(stemOf(target)).length);
+        newWritten = posix.join(posix.dirname(moved), posix.basename(stemOf(moved)) + ending);
+      }
+      const text = rewrittenPath(spec, written, newWritten);
+      if (text) out.push({ line: n, start: m.index + 1, end: m.index + 1 + spec.length, text, group: "imports" });
+    }
+  });
+  return out;
 }

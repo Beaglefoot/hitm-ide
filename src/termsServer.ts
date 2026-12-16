@@ -57,7 +57,7 @@ import { parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
-import { diagramEdits, renameEdits, renameProblem, type RenameEdit } from "./core/termRename.ts";
+import { diagramEdits, fileMoves, importPathEdits, isDecisionFile, knownPaths, namesKeptFile, pathEdits, renameEdits, renameProblem, type FileMove, type RenameEdit, type Taken } from "./core/termRename.ts";
 import {
   charColumn,
   entryInGlossary,
@@ -505,12 +505,16 @@ async function publish(doc: TextDocument): Promise<void> {
     const { hits, hints } = await read(project, doc.uri, text, doc.version, doc.languageId);
     // A newer version is published by its own change.
     if (documents.get(doc.uri)?.version !== doc.version) return;
-    for (const h of retiredHits(hits)) {
+    // ADR 20261208-160158: an ADR is never rewritten, so a retired word in one is not flagged.
+    const path = project.pathOf(doc.uri);
+    const adr = path !== undefined && isDecisionFile(path);
+    for (const h of adr ? [] : retiredHits(hits)) {
       const fix = h.name && nameFix(h, lines);
       const message = fix ? retiredNameMessage(h, fix.name) : retiredMessage(h);
       diagnostics.push({ range: range(h), severity: DiagnosticSeverity.Warning, source: SOURCE, code: RETIRED, message, ...(fix ? { data: { rename: fix } } : {}) });
     }
     for (const h of hints) {
+      if (adr && isRetired(h.entry, h.word)) continue;
       // What a near match's card needs, so an editor can draw one (VS Code's client does).
       const fix = h.name && isRetired(h.entry, h.word) ? nameFix(h, lines) : undefined;
       const data: NearData = { entry: cardEntry(h.entry), word: h.word, matched: h.matched, kind: h.kind, ...(fix ? { rename: fix } : {}) };
@@ -819,6 +823,10 @@ interface FileRename {
 interface RenameAnswer {
   problem?: string;
   files: FileRename[];
+  /** The files to move, to their final paths, then the folders named after the term, deepest first; by URI (P97). */
+  moves?: Array<{ from: string; to: string; folder: boolean }>;
+  /** Files and folders named after the term that are not moved, as another has the new name; relative to the root. */
+  taken?: Taken[];
   entry: TermEntry | null;
   root: string | null;
 }
@@ -832,14 +840,27 @@ connection.onRequest("hitm/renameEdit", async ({ folder, id, to }: { folder: str
   if (problem) return { problem, files: [], entry: cardEntry(entry), root: project.root };
   const files = new Map<string, FileRename>();
   const markdown = new Map<string, string>();
+  const own = (uri: string) => {
+    const path = project.pathOf(uri);
+    return path !== undefined && !isDecisionFile(path);
+  };
+  // P97: the files and folders named after the term.
+  const paths = await projectFiles(project.root);
+  const { moves, taken } = fileMoves(paths, project.nameList, entry.term, name);
+  const known = knownPaths(paths);
+  // ADR 20261208-160158: an ADR is never rewritten, so its places are left.
   for (const { uri, text, hits } of await placesOf(project, entry)) {
-    files.set(uri, { uri, edits: renameEdits(splitLines(text), hits, entry, name) });
+    if (!own(uri)) continue;
+    const lines = splitLines(text);
+    // A word naming a file that keeps its name stays as it is, so it still names that file.
+    const edits = renameEdits(lines, hits, entry, name).filter((e) => !namesKeptFile(lines[e.line] ?? "", e, known, moves));
+    files.set(uri, { uri, edits });
     if (/\.(md|markdown)$/i.test(uri)) markdown.set(uri, text);
   }
   // ADR 20261208-160112: a diagram cites a term as [[term]] in a label, which prose reading skips.
-  for (const path of await filesCiting(project.root, entry.term)) {
+  for (const path of await filesHolding(project.root, [`[[${entry.term}`], true)) {
     const file = await textOf(path);
-    if (file) markdown.set(file.uri, file.text);
+    if (file && own(file.uri)) markdown.set(file.uri, file.text);
   }
   for (const [uri, text] of markdown) {
     const labels = diagramEdits(text, entry.term, name);
@@ -848,18 +869,56 @@ connection.onRequest("hitm/renameEdit", async ({ folder, id, to }: { folder: str
     file.edits.push(...labels);
     files.set(uri, file);
   }
-  return { files: [...files.values()].filter((f) => f.edits.length), entry: cardEntry(entry), root: project.root };
+  // P97: the paths to the renamed files and folders written in Markdown and in imports.
+  if (moves.length) {
+    const names = [...new Set(moves.map((m) => m.from.split("/").pop()!))];
+    const add = (uri: string, edits: RenameEdit[]) => {
+      if (!edits.length) return;
+      // A path is written first, so a place in it is not written over it.
+      const had = files.get(uri);
+      files.set(uri, { uri, edits: [...edits, ...(had?.edits ?? [])] });
+    };
+    for (const path of await filesHolding(project.root, names, false)) {
+      const file = await textOf(path);
+      if (file) add(file.uri, pathEdits(file.text, project.pathOf(file.uri) ?? "", known, moves));
+    }
+    // A file that moves to a renamed folder: no language renames the paths that import it.
+    const folders = [...new Set(moves.filter((m) => m.folder).map((m) => m.from.split("/").pop()!))];
+    for (const path of await filesHolding(project.root, folders, false, ["*", ":!*.md", ":!*.markdown"])) {
+      const file = await textOf(path);
+      const at = file && project.pathOf(file.uri);
+      if (file && at !== undefined && !isDecisionFile(at)) add(file.uri, importPathEdits(file.text, at, known, moves));
+    }
+  }
+  const uri = (p: string) => pathToFileURL(join(project.root, p)).href;
+  return {
+    files: [...files.values()].filter((f) => f.edits.length),
+    moves: moves.map((m: FileMove) => ({ from: uri(m.from), to: uri(m.to), folder: m.folder })),
+    taken,
+    entry: cardEntry(entry),
+    root: project.root,
+  };
 });
 
-/** The project's Markdown files that hold `[[TERM`, as git finds them, tracked or not ignored; none outside git. */
-function filesCiting(root: string, term: string): Promise<string[]> {
+/** The project's own files, relative to ROOT with `/`, as git lists them: tracked, or new and not ignored. */
+function projectFiles(root: string): Promise<string[]> {
   return new Promise((resolve) => {
-    const args = ["-C", root, "grep", "-l", "-i", "-F", "--untracked", "-z", "-e", `[[${term}`, "--", "*.md", "*.markdown"];
+    const args = ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+    execFile("git", args, { timeout: 30_000, maxBuffer: 256 << 20 }, (err, out) => resolve(err ? [] : out.split("\0").filter(Boolean)));
+  });
+}
+
+/** The project's files in PATHSPECS (Markdown unless given) that hold one of TEXTS, as git finds them, tracked or not ignored; none outside git. */
+function filesHolding(root: string, texts: string[], ignoreCase: boolean, pathspecs = ["*.md", "*.markdown"]): Promise<string[]> {
+  if (!texts.length) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const args = ["-C", root, "grep", "-l", "-I", ...(ignoreCase ? ["-i"] : []), "-F", "--untracked", "-z", ...texts.flatMap((t) => ["-e", t]), "--", ...pathspecs];
     execFile("git", args, { timeout: 30_000, maxBuffer: 16 << 20 }, (err, out) => {
       resolve(err ? [] : out.split("\0").filter(Boolean).map((p) => join(root, p)));
     });
   });
 }
+
 
 /** Once the client applied a rename: `terms rename` makes TO the term, the old one retired. */
 // ADR 20261216-135417: the old term becomes a retired word of the entry, so missed places are flagged.

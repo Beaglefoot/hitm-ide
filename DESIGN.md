@@ -186,7 +186,8 @@ too, or say the word is not this idea here, a not-here mark kept in the term lis
 the whole team. The last two make the checker more exact over time, each a click, not
 a chat turn. In code, term words count in comments only, with the code names in them
 read as their words; names in the code itself come from the language servers. A term
-is renamed across documents, comments, diagrams and code names in one step.
+is renamed across documents, comments, diagrams, code names and the names of files
+in one step; ADRs are left as they are.
 
 **Decided**
 - ADR 20261208-160116: The term list is keyed by term, and T numbers stay local

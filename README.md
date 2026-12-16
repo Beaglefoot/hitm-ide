@@ -86,7 +86,8 @@ card are coloured by kind: teal for a term, amber for a retired word, purple for
 word of an open entry. To change one, add a rule for `hitmTerm`, `hitmRetiredWord`
 or `hitmOpenWord` under `editor.semanticTokenColorCustomizations`.
 
-In an open Markdown file a retired word gets a diagnostic, a squiggly underline.
+In an open Markdown file a retired word gets a diagnostic, a squiggly underline,
+except in an ADR, which is never rewritten.
 Ctrl+. offers **Replace** with the term, or **Not this idea here** when the word
 means something else in that place. A near match gets a hint instead, which the
 Problems panel leaves out: a faint dotted underline across the match, as in the
@@ -317,8 +318,15 @@ starts a fresh session with its own ledger.
   a `codeNames` message and are drawn again when it comes. It renames a term (P28)
   on F2 and from the card's Rename…: the server's `hitm/renameEdit` gives the
   places, written by `src/core/termRename.ts` (the term in the text's case and
-  number, a code name in a comment in its style, a diagram's `[[term]]` label);
-  the client adds each code name's own rename (`renamedName`), applies all of it
+  number, a code name in a comment in its style but not a word that names a file
+  keeping its name (`namesKeptFile`), a diagram's `[[term]]` label), leaving ADRs
+  as they are, and the files and folders named after the term (`fileMoves`, P97)
+  with the paths to them in Markdown links, inline code and code fences
+  (`pathEdits`) and the quoted import paths to a file that moves to a renamed
+  folder (`importPathEdits`); the client adds each code name's own rename
+  (`renamedName`) and the imports of each file that stays in its folder, by the
+  language's own rename of an import of it (`renameImports`), moves the files last (a renamed folder's files one by one,
+  removing the emptied folder after), applies all of it
   through one Refactor Preview (every edit marked `needsConfirmation`, which
   alone opens it; `tickPreview` then ticks each group but the other forms with
   the preview's own commands), then `hitm/renamed` runs `terms rename`. Before
