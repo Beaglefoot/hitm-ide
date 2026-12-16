@@ -6,9 +6,10 @@ file each; this file says how each part works and cites the ADRs it builds on.
 Decisions are first settled in a session's ledger (`dec`), then promoted to an ADR;
 the originals of the earliest are in session `cdf890cd` (`dec -s cdf890cd`).
 
-Each section ends with **Decided** (settled, build on it): the ADRs it builds on, each
-cited as `ADR id: title`, and the settled details of how it works. Where there is one,
-**Open** follows (ask the user before building it).
+Each section says in a paragraph how its part works, then lists under **Decided**
+(settled, build on it) the ADRs it builds on, each cited as `ADR id: title`; the
+details of how it works are in those ADRs. Where there is one, **Open** follows (ask
+the user before building it).
 
 ## Goal
 
@@ -116,172 +117,43 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 
 ## Conversation panel
 
-- Only the user's messages are numbered (M1, M2, ...); Claude sees the number as a
-  `[M7]` prefix. The badge cites the message; `[[M7]]` scrolls to it.
-- History is kept per project folder in VS Code's global state, so it survives
-  restarts and windows with no folder.
-- Permission prompts are VS Code dialogs; Claude's AskUserQuestion becomes quick picks.
-- `/dec` and `/terms` run in the panel: output shows at once and costs no tokens, and
-  Claude reads it with the next message. `sync` and `scan` go to Claude with the
-  skill's text, its shell step already run. Other slash commands go as typed, with no
-  message number (Claude Code would not read them as commands otherwise).
-- A decision is answered from its hover card as well as with `/dec N` (see
-  **Decided** below).
-- The HITM activity bar container lists the open conversation's decisions, the
-  project's terms, the tickets the conversation cites and its side discussions (see
-  **Decided** below).
-- Replies show a finished paragraph at a time (see **Decided** below).
-- An outline of the conversation in the Explorer (see [Outline](#outline)).
-- **Open session** opens an existing session, CLI ones included (see
-  [Index and navigation](#index-and-navigation)).
-- In the composer, `@` completes files, folders and references, and `/` skills and
-  commands (see **Decided** below).
-- A tool call's row expands to the whole call and what it returned, for review (see
-  **Decided** below).
-- Copy buttons on the user's messages, on replies and on code fences (see **Decided**
-  below).
+The panel is where the user talks with Claude. The user's messages are numbered;
+Claude's replies show a finished paragraph at a time, with references as links and
+hover cards, code fences coloured, and each tool call one row that expands for
+review. History is kept per project folder in VS Code's global state, so it survives
+restarts and windows with no folder. Permission prompts are VS Code dialogs, and
+Claude's AskUserQuestion becomes quick picks. In the composer, `@` and `/` complete
+references and commands, and `/dec` and `/terms` run in the panel itself. The top bar
+shows what the session has going on and the model it runs on. The HITM sidebar lists
+what the tab with focus is about; the conversation's outline is in the Explorer (see
+[Outline](#outline)), and **Open session** opens an existing session, CLI ones
+included (see [Index and navigation](#index-and-navigation)).
 
 **Decided**
-- ADR 20261208-160123: A decision is answered from its hover card, as `/dec N` would answer it
-- A hover card shows once the pointer rests on a reference for 500 ms, or on a
-  sidebar or outline row for 750 ms: longer than VS Code's own 300 ms, so moving
-  across text or a list does not flash cards; the keyboard shows them at once.
-- A hover card stays open while the pointer is over it, and typing in it pins it. A
-  click anywhere else, or leaving the page, lets go of a pinned card, unless it holds
-  an answer typed and not yet sent.
-- ADR 20261208-160124: The panel shows what is going on without live counters
-- Each panel's spinner counts its own session: the main panel the main discussion,
-  a side discussion panel that side discussion.
-- The model in use shows at the right end of the top bar, with the spinner to its
-  left, so the spinner coming and going does not move it. It is the model the
-  session reports when it starts, not the `hitm.model` setting, which may be empty
-  and leave the choice to the user's Claude Code default. Before the first message,
-  it is the model the session will start on, read from Claude Code's list of models.
-  A click opens a quick pick of the models Claude Code offers; picking one switches
-  this conversation's model from the next message on, without restarting the
-  session. The pick is kept with the conversation, so a resumed session starts on
-  it, and a new conversation starts on the setting again. Each side discussion panel
-  shows and switches its own. A session open read-only and a merged side discussion
-  show no model, since they take no messages.
-- ADR 20261214-142007: The sidebar is one webview with folding sections, and shows what the tab with focus is about
-- Decisions: an Open group, oldest first, each row only its number and question
-  ("D3: …"); a Decided group folded below, the same, as Terms has Open and Settled. Answering is in the card, as in the
-  conversation: Agree and the answer box, or **Change answer** once decided. Both run
-  `/dec N …` through the panel. Clicking a decision scrolls the panel to where Claude
-  raised it: the first reply that cites it, else its `dec add` call.
-- ADRs, after Decisions, shown only when the project has decision files. Cited: the
-  ones the user's messages and Claude's replies in the listed conversation cite
-  (`[[adr:id]]` or `ADR id`, not in code), newest citation first. Not cited, folded
-  below: the rest, active ones first, each newest first. A row shows `ADR <id>` and
-  the title; its dot is filled green while it stands, dashed once replaced. Clicking
-  one opens its file; its card is the decision's card, with **Go to** on a cited
-  one, which scrolls the panel to the message that last cites it.
-- Terms: open proposals, then settled terms folded below. A row shows only the term
-  (for an open one, the recommended word). An open term is settled from its card, in
-  the sidebar and the conversation alike: a box filled with the recommended term, which
-  can be edited, the other words as buttons that fill it, and **Settle** (or Enter),
-  which runs `/terms N <term>`. A settled term's card shows its retired words.
-- Row dots: hollow yellow for open, filled green for decided and settled, so done
-  reads the same in both lists; a ticket's dot is its status category, dashed for a
-  stub.
-- Tickets has two groups. Mentioned: the keys cited in this conversation and its
-  side discussions, newest first. Unmentioned: tickets with a record, linked at any
-  distance from the mentioned ones, that the conversation never cites itself; by key.
-  Tickets the tracker said do not exist are left out.
-- ADR 20261208-160144: List rows have no buttons; a row's actions are in its card
-- The sidebar shows what is relevant to the tab with focus (P96), never two things
-  mixed: a conversation's tab (the main one, a side discussion's or a session open
-  read-only) shows that conversation's lists, as above; a file's tab shows only
-  what the file holds. Focus moving to the sidebar itself, or to a tab that is
-  neither, leaves what is shown; once the shown file has no tab left, the focused
-  file's tab, else the conversation.
-- A file shows its name where a conversation's title goes, then its sections, in
-  the conversation's order: the ADRs it cites, one list, with no Not cited group
-  (that would be every other ADR, the same for any file); the terms it uses (by
-  their words, in prose or code comments, counted as `terms where` counts them),
-  in Open and Settled as the conversation's are, those with a retired word first
-  in Settled and flagged; the other document references; the tickets, Mentioned
-  (cited in the file) and Unmentioned (tickets with a record linked at any
-  distance from those, which the file never cites), as the conversation's are.
-  Each row says how many places the file has it, and a click goes to the first;
-  its card is the usual one, so Find references still reaches the whole project.
-  The terms server answers with `hitm/fileItems`, from its reading of the file, so
-  the lists agree with the card's count and Find references. A term word inside a
-  reference counts there too (`ADR` in `ADR 20261208-160128`), though the editor
-  colours it as the reference. Things that point at the file rather than sit in
-  it, such as the conversations that discussed it, wait for the transcript index
-  (P39).
-- Side discussions come last, after Tickets: an Open group, then Merged folded below,
-  oldest first, each row only its number and the start of its quote ("S2: …"), as
-  Decisions has. Clicking one opens it; its card has **Go to**, which scrolls the
-  panel to the passage, as a mentioned ticket's card has Go to. In a session open
-  read-only, opening one says to continue the session first.
-- A hover card closes when the list under it scrolls, in the sidebar and the outline
-  as in the conversation panel, unless something is being typed in it.
-- ADR 20261208-160129: Every hover card is drawn by the same code
-- ADR 20261208-160156: The composer has the focus when a panel comes to the front
-- Up and Down in the composer step through what the user sent in this panel, like a
-  shell: messages and slash commands, a repeat in a row kept once. Up works only with
-  the caret on the first line and Down only on the last, so the keys still move
-  within a message of several lines. What was typed before the first Up comes back
-  after Down past the newest; typing in a recalled message makes it the new draft.
-- After a turn, Claude Code's guess at the next message (the SDK's prompt
-  suggestions) shows as grey text in the empty composer, with "(Tab to use)". Tab puts
-  it in the box to edit; typing, sending or a new turn drops it. Enter on the empty
-  composer never sends it. Side discussions get them too, each from its own session.
-  Claude Code decides when to offer one (not on the first turn, not in plan mode) and
-  its `promptSuggestionEnabled` setting turns them off; the panel has no setting of its own.
-- ADR 20261208-160130: Ctrl+C and Esc stop the turn
-- The user's messages show as a band of their own colour from the panel's left edge
-  to its right, as Claude Code marks them; the text stays in the reply column.
+- ADR 20261216-143136: Only the user's messages are numbered, and each shows as a band across the panel
 - ADR 20261208-160131: A reply shows a finished paragraph at a time
 - ADR 20261208-160132: Code fences are coloured by Shiki with the editor's own theme
 - ADR 20261208-160141: Copy buttons show on hover, and a reply is copied by the turn
-- Each of the user's messages has a copy button, beside its badge, which copies it
-  as typed, without the `[M7]` prefix or what it carried from side discussions.
-- Each code fence has a copy button in its top-right corner, outside the part that
-  scrolls sideways, which copies only the code, without the fence lines. The command
-  in an expanded tool row is a fence too, so it has one.
-- Side discussions and sessions open read-only have the same buttons, and so do
-  replies in a merged side discussion.
+- ADR 20261216-143143: Each of the user's messages and each code fence has its own copy button, in every panel
 - ADR 20261208-160136: A tool call is one line that expands to Claude Code's own record of it
-- An edit or a write expands to a diff, as in Claude Code: changed lines on VS Code's
-  diff colours, numbered as Claude Code numbers them (a removed line by the old file,
-  the rest by the new), with three unchanged lines around each change and the code
-  coloured in the file's language. A write that made a file shows its content as code
-  coloured by its language, marked as a new file, not as a block of added lines. Its
-  row keeps the file and adds the lines it added and removed (`+12 −3`), so the size
-  of a change shows without expanding. The result text, which only says the file was
-  changed, is left out unless the call failed.
-- The whole output shows, in a box that scrolls past about 20 lines: no "show more"
-  step. Colour codes are taken out.
+- ADR 20261216-143144: An expanded edit is a numbered diff as Claude Code draws it, and output shows whole in a box that scrolls
+- ADR 20261208-160129: Every hover card is drawn by the same code
+- ADR 20261216-143138: A hover card waits 500 ms on text and 750 ms on a list row, and stays while the pointer or typing holds it
+- ADR 20261208-160123: A decision is answered from its hover card, as `/dec N` would answer it
+- ADR 20261208-160124: The panel shows what is going on without live counters
+- ADR 20261216-143139: The top bar shows the model the session runs on, and a click switches it for this conversation
+- ADR 20261214-142007: The sidebar is one webview with folding sections, and shows what the tab with focus is about
+- ADR 20261216-143140: The sidebar lists open items first with the done ones folded below, and a row shows only its number and text
+- ADR 20261208-160144: List rows have no buttons; a row's actions are in its card
+- ADR 20261208-160156: The composer has the focus when a panel comes to the front
+- ADR 20261208-160130: Ctrl+C and Esc stop the turn
+- ADR 20261216-143137: `/dec` and `/terms` run in the panel without a turn, and other slash commands go to Claude as typed
 - ADR 20261208-160137: The `/` list comes from a Claude Code process started only to ask for it
-- `@`, at the start or after a space, lists in one list, best match first: files,
-  folders, decisions, terms, tickets, messages and side discussions. A file inserts
-  `@path` (quoted when it has a space), which Claude Code expands into the file as in
-  the CLI. A folder inserts `@dir/` and goes on to list what is in it. A reference
-  inserts its `[[…]]` form: `[[D3]]`, `[[M5]]`, `[[S1]]`; a settled term by name
-  (`[[hover card]]`), an open one by number (`[[T6]]`). A ticket inserts its key.
-- The files are the project's git file list (tracked and untracked, not ignored), as
-  for file links; outside git, `@` offers no files. A match in a file's name comes
-  before one in its path, and letters typed with gaps match only within the name:
-  across a whole path they match nearly anything.
-- A reference matches by its key (D3, PLT-12), and a term by its name and retired
-  words; the text of a question, message or passage counts only where the typed
-  letters appear together, and below a key. With nothing typed after `@`: open
-  decisions and terms and the last five messages, then the top level of the project,
-  then the rest.
-- While the list shows, Up and Down move in it, and so do Ctrl+N and Ctrl+P, as in
-  Emacs and shells (Ctrl on every platform, so Cmd+N and Cmd+P keep their meaning on
-  macOS). Enter and Tab take a row, and a click takes one. Esc closes it without stopping Claude, and it stays closed until the next
-  `@` or `/`. Side discussions get the same lists.
-- References in the composer show as references while the message is typed, picked
-  from the list or typed by hand: a tint in the link colour behind `[[D3]]`, `[[hover
-  card]]`, `PLT-12`, and `@path` once the file or folder is found; a reference to
-  nothing gets the red wavy underline instead. Hover cards and clicks come only once
-  the message is sent. Terms are not found by spelling there, so ordinary typing is
-  not marked.
+- ADR 20261216-143145: `@` completes files, folders and the conversation's references in one list, ranked by key and name
 - ADR 20261208-160138: The composer stays a plain text box, with references drawn on a layer beneath
+- ADR 20261216-143146: References show as references in the composer while typed, with cards only once sent
+- ADR 20261216-143141: Up and Down in the composer step through what was sent in this panel, like a shell
+- ADR 20261216-143142: Claude Code's guess at the next message shows as grey text in the empty composer, taken with Tab
 
 ## Outline
 

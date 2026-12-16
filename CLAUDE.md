@@ -19,8 +19,10 @@ decisions, tickets, messages and files become symbols with hover cards and links
   are per session, so a new session cannot read an earlier one's `dec N`: when a
   decision that shapes the product is decided, propose promoting it. Once the user
   promotes it (`dec promote N`), cite the new ADR in the DESIGN.md section it shapes,
-  with an `ADR id: title` line under **Decided**. Settled details that are not a
-  decision go into the section as text.
+  with an `ADR id: title` line under **Decided**. Settled details of how a feature
+  works go into its ADR too, never into DESIGN.md as text: a new ADR for a new
+  choice, a replacing one (`--replaces`) for a change. A section's paragraph changes
+  only when the shape of its part does.
 - When a feature is done, check it off in PLAN.md and update DESIGN.md if what was
   built differs from what it says. Where it differs from an ADR, that is a new
   decision: settle it with the user and promote it with `--replaces`. Add new work to PLAN.md under its topic, with the next free P number and
