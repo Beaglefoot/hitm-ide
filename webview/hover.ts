@@ -253,6 +253,9 @@ export class Hover {
     } else if (action === "term-definition" || action === "term-references") {
       this.close();
       this.page.post({ type: "showTerm", id: Number(button.dataset.id), references: action === "term-references" });
+    } else if (action === "rename-term") {
+      this.close();
+      this.page.post({ type: "renameTerm", id: Number(button.dataset.id) });
     } else if (action === "retire-too") {
       // As `/terms alias N -w WORD` typed in the composer would; the word needs no quotes.
       this.page.post({ type: "send", text: `/terms alias ${button.dataset.id} -w ${button.dataset.word ?? ""}` });

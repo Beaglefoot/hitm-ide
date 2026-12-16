@@ -136,6 +136,23 @@ export function findInNames(named: NameRules, { lines, rest }: Pick<Scan, "lines
 }
 
 /**
+ * NAME, a declared code name, with the part that holds TERM (a word of NAMED's
+ * entries, exact or inflected) written as TO in the name's style, as a rename of
+ * the term renames it (P28); undefined when NAME does not hold TERM.
+ */
+export function renamedName(named: NameRules, name: string, term: string, to: string): string | undefined {
+  for (const m of name.matchAll(TOKEN)) {
+    const said = spoken(m[0]);
+    const { exact, inflected } = wordsIn(named, said?.text ?? m[0]);
+    const hit = [...exact, ...inflected].find((h) => (named.words.get(key(h.entry.id, h.word)) ?? h.word).toLowerCase() === term.toLowerCase());
+    if (!hit) continue;
+    const column = said ? said.column : (at: number) => at;
+    return renamed(name, m.index + column(hit.start), m.index + column(hit.end), to);
+  }
+  return undefined;
+}
+
+/**
  * NAME with its parts from START to END (columns in it) written as TERM, in the
  * name's style: words joined by `_` in a name that has them, upper case when the
  * replaced parts are; else camel case, a capital first when the replaced part
@@ -245,4 +262,18 @@ export function codeNameHit(named: NameRules, name: string): TermHit | undefined
     inflected ??= { ...hit, word };
   }
   return inflected;
+}
+
+/**
+ * A code name as its language's rename takes it: a language may list a function
+ * with its parentheses (`renderHoverCards()`) or a name with its owner
+ * (`Panel.hoverCard`), and the rename, at the name, takes the name alone.
+ */
+export function bareName(name: string): string {
+  return name.replace(/\s*\(.*$/s, "").split(".").pop() ?? "";
+}
+
+/** Whether TEXT can be a code name, as a rename's new name must be. */
+export function isName(text: string): boolean {
+  return /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(text);
 }

@@ -270,7 +270,8 @@ starts a fresh session with its own ledger.
   files do.
 - `src/termIndex.ts` runs `terms index` when the panel opens a project and when its
   files or term list change; `src/core/termIndex.ts` runs the tool and reads back
-  the glossary conflicts the index keeps. `src/glossaryConflicts.ts` shows them as
+  the glossary conflicts the index keeps. A term rename holds it back until the
+  term list is renamed too (`hold`). `src/glossaryConflicts.ts` shows them as
   diagnostics on `GLOSSARY.md`, with quick fixes that run
   `terms glossary sync --take`.
 - `src/termsServer.ts` is the terms language server, run by Node over stdio
@@ -313,7 +314,18 @@ starts a fresh session with its own ledger.
   workspace symbols for its words, keeps the declarations in the project's own
   files whose names hold one (`codeNameHit`), and keeps the answer until a file
   changes on disk; a hover waits for it a moment, and the panel's cards ask for it with
-  a `codeNames` message and are drawn again when it comes. It runs a ticket card's buttons with the window's
+  a `codeNames` message and are drawn again when it comes. It renames a term (P28)
+  on F2 and from the card's Rename…: the server's `hitm/renameEdit` gives the
+  places, written by `src/core/termRename.ts` (the term in the text's case and
+  number, a code name in a comment in its style, a diagram's `[[term]]` label);
+  the client adds each code name's own rename (`renamedName`), applies all of it
+  through one Refactor Preview (every edit marked `needsConfirmation`, which
+  alone opens it; `tickPreview` then ticks each group but the other forms with
+  the preview's own commands), then `hitm/renamed` runs `terms rename`. Before
+  asking for code names, `wakeLanguages` (`src/codeNames.ts`) starts the
+  language extensions of the project's kinds of file. Each step goes to the HITM
+  terms output, prefixed `[rename]`. The
+  server offers rename only to a client that says it renames terms. It runs a ticket card's buttons with the window's
   `Tickets` (`src/tickets.ts`), and binds F12 to open a ticket in the browser, else
   go to the definition. It also offers decisions in the commit
   message box and links `ADR id` in the terminal, from the server's

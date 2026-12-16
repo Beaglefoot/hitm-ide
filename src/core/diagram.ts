@@ -20,7 +20,7 @@ const MARKS = /[\u2061-\u2064]/g;
  * [[…]] in a diagram's source. Not directly after a word: A[[Load]] is Mermaid's own
  * subroutine box, with "Load" as its label.
  */
-const WIKI_IN_DIAGRAM = /(?<![\p{L}\p{N}_])\[\[([^\[\]\n]{1,80})\]\]/gu;
+export const WIKI_IN_DIAGRAM = /(?<![\p{L}\p{N}_])\[\[([^\[\]\n]{1,80})\]\]/gu;
 
 /** Characters that end or change a label in Mermaid's syntax, as Mermaid's entity codes. */
 function mermaidText(text: string): string {

@@ -20,7 +20,7 @@ import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
 import { readTranscript, toolCall } from "./toolCalls.ts";
-import { setCardLook, showTerm } from "./termsClient.ts";
+import { askRenameTerm, setCardLook, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -312,6 +312,9 @@ class SessionView implements Listed {
         return;
       case "showTerm":
         await showTerm(this.cwd, m.id, m.references);
+        return;
+      case "renameTerm":
+        await askRenameTerm(this.cwd, m.id);
         return;
       case "cardLook":
         setCardLook(m.look);

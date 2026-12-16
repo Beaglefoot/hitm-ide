@@ -437,6 +437,8 @@ export type FromWebview =
   | { type: "cardLook"; look: CardLook }
   /** Go to definition, or with references Find references, for term T<id> (P84), as F12 and Shift+F12 in a document. */
   | { type: "showTerm"; id: number; references: boolean }
+  /** Rename… on a settled term's card (P28): asks for the new term, then renames it as F2 does. */
+  | { type: "renameTerm"; id: number }
   /** The code names of term T<id> (P93), for its card; the answer is ToWebview "codeNames". */
   | { type: "codeNames"; id: number }
   /** A copy button: the extension writes the clipboard, which a webview may not. */

@@ -29,6 +29,14 @@ test("a term's hover card reads as its panel card", () => {
   assert.equal(words(termHover({ ...card }, spread, colours, at)), words(termCard({ ...card, spread })));
 });
 
+test("a settled term's cards have Rename…, a retired word's and an open entry's do not (P28)", () => {
+  assert.ok(words(termHover(card, spread, colours, at)).endsWith("Find references Rename…"));
+  assert.ok(words(termCard(card)).endsWith("Find references Rename…"));
+  assert.ok(!words(retiredHover(card, "pop-up", spread, colours, at)).includes("Rename"));
+  assert.ok(!words(retiredCard(card, "pop-up")).includes("Rename"));
+  assert.ok(!words(termCard(open)).includes("Rename"));
+});
+
 test("a term's code names read alike on both cards: five, in their words' colours, then how many more (P93)", () => {
   const names = ["hoverCard", "HoverCardView", "popUp", "renderHoverCard", "hover_card", "HOVER_CARDS", "popUps"].map((name, line) => ({
     name,

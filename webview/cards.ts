@@ -76,7 +76,7 @@ export function termCard(t: TermEntry, names?: CodeName[]): string {
     (open ? "" : `<div class="card-title">${escapeHtml(t.term)}</div>`) +
     `<p>${plain(t.idea)}</p>` +
     (open ? settleControls(t) + termTail(t, false, names) : termTail(t, true, names)) +
-    termNav(t)
+    termNav(t, true)
   );
 }
 
@@ -271,12 +271,14 @@ export function applyTermColours(colours: TermColors): void {
   }
 }
 
-/** Go to definition and Find references for a term (P84), the same answers F12 and Shift+F12 give in a document. */
-function termNav(t: TermEntry): string {
+/** Go to definition and Find references for a term (P84), the same answers F12 and Shift+F12 give in a document; on the term's own card, Rename… (P28). */
+function termNav(t: TermEntry, renames = false): string {
   return (
     `<div class="card-actions">` +
     `<button type="button" class="secondary" data-action="term-definition" data-id="${t.id}" title="F12 on a focused term">Go to definition</button>` +
     `<button type="button" class="secondary" data-action="term-references" data-id="${t.id}" title="Shift+F12 on a focused term">Find references</button>` +
+    // P28: a settled term is renamed from its card, as F2 on one of its places in a file does.
+    (renames && t.status === "settled" ? `<button type="button" class="secondary" data-action="rename-term" data-id="${t.id}" title="F2 on the term in a file">Rename…</button>` : "") +
     `</div>`
   );
 }

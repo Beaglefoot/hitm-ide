@@ -11,7 +11,7 @@
 // has it.
 
 import { execFile } from "node:child_process";
-import { isAbsolute, relative, sep } from "node:path";
+import { extname, isAbsolute, join, relative, sep } from "node:path";
 import * as vscode from "vscode";
 import { codeNameHit, nameRules, symbolQueries, type CodeName } from "./core/codeNames.ts";
 import { isRetired, rules } from "./core/termMatch.ts";
@@ -46,6 +46,46 @@ export function codeNames(root: string, entry: TermEntry): Promise<CodeName[]> {
     cache.set(key, found);
   }
   return found;
+}
+
+/** File kinds that are never code, not opened to wake a language. */
+const NOT_CODE = new Set([".md", ".markdown", ".txt", ".json", ".lock", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".pdf", ".zip", ".gz", ".woff", ".woff2", ".ttf", ".mp4", ".wasm"]);
+
+/**
+ * Starts the language servers of the project at ROOT that are not running, so a
+ * rename finds every code name (P28): a language's extension starts only once one
+ * of its files is open, and a tab restored behind another is not. Opens one of the
+ * project's own files of each kind, without showing it, then activates the
+ * extensions that wait for those languages; the answers kept so far are forgotten.
+ * Returns the extensions it started.
+ */
+export async function wakeLanguages(root: string): Promise<string[]> {
+  const own = await ownFiles(root);
+  if (!own) return [];
+  const byKind = new Map<string, string>();
+  for (const path of own) {
+    const kind = extname(path).toLowerCase();
+    if (kind && !NOT_CODE.has(kind) && !byKind.has(kind)) byKind.set(kind, path);
+  }
+  const languages = new Set<string>();
+  for (const path of [...byKind.values()].slice(0, 30)) {
+    try {
+      languages.add((await vscode.workspace.openTextDocument(vscode.Uri.file(join(root, path)))).languageId);
+    } catch {
+      // Not text, or gone.
+    }
+  }
+  languages.delete("plaintext");
+  const waiting = vscode.extensions.all.filter((x) => {
+    const events: unknown = x.packageJSON?.activationEvents;
+    return !x.isActive && Array.isArray(events) && events.some((e) => typeof e === "string" && languages.has(e.replace(/^onLanguage:/, "")) && e.startsWith("onLanguage:"));
+  });
+  const started = Promise.allSettled(waiting.map((x) => Promise.resolve(x.activate())));
+  await Promise.race([started, new Promise((r) => setTimeout(r, 15_000))]);
+  // An extension may register its providers a moment after it starts.
+  if (waiting.length) await new Promise((r) => setTimeout(r, 1000));
+  forget();
+  return waiting.map((x) => x.id);
 }
 
 /** The code names, if the language servers give them within MS; undefined when they do not. */

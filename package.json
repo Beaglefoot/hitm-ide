@@ -18,7 +18,8 @@
     "onView:hitm.sidebar",
     "onView:hitm.outline",
     "onLanguage:markdown",
-    "workspaceContains:**/docs/decisions/*.md"
+    "workspaceContains:**/docs/decisions/*.md",
+    "workspaceContains:.claude/manual-test.json"
   ],
   "contributes": {
     "commands": [

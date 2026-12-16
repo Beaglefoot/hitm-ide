@@ -454,11 +454,52 @@ server's job.
     places, in the same peek, grouped by file as VS Code groups every reference;
     each at the name in its declaration. A name's uses are the language's own
     Shift+F12 on it.
-- Renaming a term (P28) renames its code names too, each through its language's
-  own rename from its declaration, then the name in comments as Rename does now.
-  Everything opens in one Refactor Preview, where each name can be unticked, since
-  a language's rename leaves strings, stored fields and other repositories alone;
-  the names are renamed one at a time, as each rename moves the places after it.
+- ADR 20261216-135417: A renamed term's old name becomes a retired word of its entry
+- ADR 20261216-135424: A term rename gathers every edit, code names included, in one Refactor Preview
+- ADR 20261216-135425: A term rename always opens the Refactor Preview, with every group ticked but the other forms
+- Renaming a term (P28) starts with F2 on the term or an inflection of it, in a
+  document or a comment, or with **Rename…** on a settled term's card (the editor's
+  hover and the panel's). F2 on the term in a Markdown heading renames the term,
+  not the heading. F2 on a retired word says it is retired and that Replace
+  writes the term; an open entry is settled first.
+  - It writes the term and its inflections only, wherever find references lists
+    them: Markdown, code comments, the glossary. Retired words keep their
+    diagnostics, whose Replace then writes the new term. Each place keeps its case
+    and number (`Hover cards` becomes `Info cards`, `HOVER CARD` becomes `INFO
+    CARD`); another inflection (`наборы фич`) gets the new term as written, in its
+    own group of the preview, unticked, to tick the ones to change. A code name in a comment is
+    written in its style (`hoverCard` becomes `infoCard`). A diagram's `[[hover
+    card]]` label in a ```mermaid fence, which prose reading skips, is found in
+    the project's Markdown and renamed too. Inline code is a mention and stays.
+  - Its code names are renamed too, each through its language's own rename from
+    its declaration (VS Code's client only); a name the language cannot rename is
+    named in a message. Every rename is computed on the files as they are and all
+    of it opens in one Refactor Preview, grouped as places, other forms, diagram
+    labels and code names, where each can be unticked, since a language's rename
+    leaves strings, stored fields and other repositories alone; what is kept is
+    applied at once. VS Code opens the preview only for edits it is told need
+    confirmation, leaves those unticked, and takes no button from an extension
+    there; so every edit needs confirmation, and once the preview opens HITM
+    ticks each group but the other forms through the preview's own commands
+    (grouped by type, a group's row ticks the group). Should that fail, the
+    boxes are ticked by hand, as the status bar says while the preview is open.
+  - A language's code names are found only while its extension runs, which
+    VS Code starts once one of its files is open in an editor: the rename first
+    opens one of the project's files of each kind and starts the extensions that
+    wait for them. In Restricted Mode some (TypeScript's among them) do not run
+    at all, and the rename says their code names are left. A name is renamed as
+    the language takes it, without the signature or owner its symbol may show
+    (`renderHoverCards()`).
+  - Once applied, `terms rename N TERM` makes the new term the entry's and the
+    old one a retired word, so a place the rename left is flagged. It writes the
+    new term into ideas and into the words around not-here marks, as the files
+    now read, and moves the glossary sync's base, so the next sync expects the
+    glossary renamed and only adds the old term to its retired words. The term
+    index waits until then: a sync between the files and the list would take the
+    renamed glossary entry for a new term.
+  - Only VS Code's client renames code names and the term list, so the server
+    offers rename only to a client that says it does; another editor gets none
+    until P52.
 - A code file's comments come from `terms comments`, which reads them with
   Pygments' lexer for the file's name (bundled with `terms`, so nothing is
   installed), else for the editor's language id: comments and docstrings, their

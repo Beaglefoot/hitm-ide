@@ -9,7 +9,7 @@ import { outline } from "./core/outline.ts";
 import { phaseTitle, type CodeNamesMessage, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
 import { listedChanged, type Listed } from "./listed.ts";
 import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
-import { codeNamesOfTerm, showTerm } from "./termsClient.ts";
+import { askRenameTerm, codeNamesOfTerm, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -70,6 +70,9 @@ class OutlineView implements vscode.WebviewViewProvider {
         return;
       case "showTerm":
         if (panel) await showTerm(panel.snapshot.project, m.id, m.references);
+        return;
+      case "renameTerm":
+        if (panel) await askRenameTerm(panel.snapshot.project, m.id);
         return;
       case "codeNames":
         if (panel) void this.view?.webview.postMessage({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(panel.snapshot.project, m.id) } satisfies CodeNamesMessage);

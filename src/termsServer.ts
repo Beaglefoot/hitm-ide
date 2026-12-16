@@ -35,6 +35,7 @@ import {
   MarkupKind,
   type Range,
   ProposedFeatures,
+  ResponseError,
   SemanticTokensRegistrationType,
   TextDocuments,
   TextDocumentSyncKind,
@@ -56,6 +57,7 @@ import { parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
+import { diagramEdits, renameEdits, renameProblem, type RenameEdit } from "./core/termRename.ts";
 import {
   charColumn,
   entryInGlossary,
@@ -568,7 +570,9 @@ let canRefreshTokens = false;
 let tokensLater = false;
 const TOKENS_LEGEND = { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenModifiers: [] };
 
-connection.onInitialize(({ capabilities, workspaceFolders }) => {
+connection.onInitialize(({ capabilities, workspaceFolders, initializationOptions }) => {
+  // Renaming a term (P28) also renames its code names and the term list, which only VS Code's client does.
+  const renamesTerms = !!(initializationOptions as { renamesTerms?: boolean } | undefined)?.renamesTerms;
   canRefreshTokens = !!capabilities.workspace?.semanticTokens?.refreshSupport;
   tokensLater = !!capabilities.textDocument?.semanticTokens?.dynamicRegistration;
   canConfigure = !!capabilities.workspace?.configuration;
@@ -582,6 +586,7 @@ connection.onInitialize(({ capabilities, workspaceFolders }) => {
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
+      ...(renamesTerms ? { renameProvider: { prepareProvider: true } } : {}),
       ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
       documentLinkProvider: {},
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
@@ -667,14 +672,13 @@ connection.onReferences(async ({ textDocument, position, context }) => {
 });
 
 /**
- * Every place in the project's Markdown and code comments where ENTRY's words
- * appear, inflected too, as `terms where` lists them; its definition first when
- * asked, unless it is one.
+ * Each file where ENTRY's words appear, with its text and the places: every place
+ * the index counts, inflections of retired words too, as `terms where` lists them.
+ * It brings the index up to date first, then reads the files the index names and
+ * the project's open files, since an unsaved edit may have added or removed some.
  */
-async function references(project: Project, entry: TermEntry, withDefinition: boolean): Promise<Location[]> {
+async function placesOf(project: Project, entry: TermEntry): Promise<Array<{ uri: string; text: string; hits: TermHit[] }>> {
   await project.refreshIndex();
-  // The files the index found the entry's words in, and every open file of the
-  // project, since an unsaved edit may have added or removed some.
   const paths = new Set([...indexedFiles(project.index, entry.words).keys()].map((p) => join(project.root, p)));
   const open = new Map<string, string>();
   for (const doc of documents.all()) {
@@ -685,17 +689,26 @@ async function references(project: Project, entry: TermEntry, withDefinition: bo
       open.set(path, doc.languageId);
     }
   }
-  // Every place the index counts: inflections of retired words too, as `terms where` lists them.
-  const out: Location[] = [];
+  const out: Array<{ uri: string; text: string; hits: TermHit[] }> = [];
   for (const path of [...paths].sort()) {
     const file = await textOf(path);
     if (!file) continue;
     // A file on disk is read by its name, Markdown or the comments of code, as the index read it.
     const { hits, retiredInflections } = await read(project, file.uri, file.text, file.version, open.get(path));
-    for (const h of [...hits, ...retiredInflections].sort(byPlace)) {
-      if (h.entry.id === entry.id) out.push(location(file.uri, h));
-    }
+    const own = [...hits, ...retiredInflections].filter((h) => h.entry.id === entry.id).sort(byPlace);
+    if (own.length) out.push({ uri: file.uri, text: file.text, hits: own });
   }
+  return out;
+}
+
+/**
+ * Every place in the project's Markdown and code comments where ENTRY's words
+ * appear, inflected too, as `terms where` lists them; its definition first when
+ * asked, unless it is one.
+ */
+async function references(project: Project, entry: TermEntry, withDefinition: boolean): Promise<Location[]> {
+  const out: Location[] = [];
+  for (const { uri, hits } of await placesOf(project, entry)) out.push(...hits.map((h) => location(uri, h)));
   if (withDefinition) {
     const def = await definition(project, entry);
     if (def && !out.some((l) => l.uri === def.uri && l.range.start.line === def.range.start.line && l.range.start.character === def.range.start.character)) {
@@ -765,6 +778,97 @@ connection.onRequest("hitm/term", async ({ folder, id, references: all }: TermRe
     entry: cardEntry(entry),
     root: project.root,
   };
+});
+
+// ---- Renaming a term (P28) ----
+
+/**
+ * F2 on a word: the term, or an inflection of it, renames the term, starting from
+ * the term as the list writes it. A retired word is not renamed: its Replace writes
+ * the term. Elsewhere it is not this server's, so the language's own rename may take it.
+ */
+connection.onPrepareRename(async ({ textDocument, position }) => {
+  const found = await hitUnder(textDocument.uri, position.line, position.character);
+  if (!found) return null;
+  const { hit } = found;
+  const e = hit.entry;
+  if (e.status !== "settled") throw new ResponseError(0, `T${e.id} is open: settle it before renaming it.`);
+  if (isRetired(e, hit.word)) {
+    throw new ResponseError(0, `"${oneLine(hit.matched)}" is retired: Replace writes "${e.term}" (T${e.id}) here; rename the term from one of its places.`);
+  }
+  return { range: range(hit), placeholder: e.term };
+});
+
+/** VS Code's client renames a term itself (hitm/renameEdit, then hitm/renamed), with its code names. */
+connection.onRenameRequest(() => null);
+
+/** The term at a place F2 renames, for VS Code's client: the entry and its project. */
+connection.onRequest("hitm/renameTarget", async ({ uri, line, character }: { uri: string; line: number; character: number }) => {
+  const found = await hitUnder(uri, line, character);
+  if (!found || found.hit.entry.status !== "settled" || isRetired(found.hit.entry, found.hit.word)) return null;
+  return { folder: found.project.root, id: found.hit.entry.id };
+});
+
+/** One file's edits for a rename. */
+interface FileRename {
+  uri: string;
+  edits: RenameEdit[];
+}
+
+/** What a rename of term ID in FOLDER's project to TO writes, or why it cannot be. */
+interface RenameAnswer {
+  problem?: string;
+  files: FileRename[];
+  entry: TermEntry | null;
+  root: string | null;
+}
+
+connection.onRequest("hitm/renameEdit", async ({ folder, id, to }: { folder: string; id: number; to: string }): Promise<RenameAnswer> => {
+  const project = await projectIn(folder);
+  const entry = project?.entries.find((e) => e.id === id);
+  if (!project || !entry) return { problem: `T${id} is not in this project's term list.`, files: [], entry: null, root: null };
+  const name = to.replace(/\s+/g, " ").trim();
+  const problem = renameProblem(project.entries, entry, name);
+  if (problem) return { problem, files: [], entry: cardEntry(entry), root: project.root };
+  const files = new Map<string, FileRename>();
+  const markdown = new Map<string, string>();
+  for (const { uri, text, hits } of await placesOf(project, entry)) {
+    files.set(uri, { uri, edits: renameEdits(splitLines(text), hits, entry, name) });
+    if (/\.(md|markdown)$/i.test(uri)) markdown.set(uri, text);
+  }
+  // ADR 20261208-160112: a diagram cites a term as [[term]] in a label, which prose reading skips.
+  for (const path of await filesCiting(project.root, entry.term)) {
+    const file = await textOf(path);
+    if (file) markdown.set(file.uri, file.text);
+  }
+  for (const [uri, text] of markdown) {
+    const labels = diagramEdits(text, entry.term, name);
+    if (!labels.length) continue;
+    const file = files.get(uri) ?? { uri, edits: [] };
+    file.edits.push(...labels);
+    files.set(uri, file);
+  }
+  return { files: [...files.values()].filter((f) => f.edits.length), entry: cardEntry(entry), root: project.root };
+});
+
+/** The project's Markdown files that hold `[[TERM`, as git finds them, tracked or not ignored; none outside git. */
+function filesCiting(root: string, term: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    const args = ["-C", root, "grep", "-l", "-i", "-F", "--untracked", "-z", "-e", `[[${term}`, "--", "*.md", "*.markdown"];
+    execFile("git", args, { timeout: 30_000, maxBuffer: 16 << 20 }, (err, out) => {
+      resolve(err ? [] : out.split("\0").filter(Boolean).map((p) => join(root, p)));
+    });
+  });
+}
+
+/** Once the client applied a rename: `terms rename` makes TO the term, the old one retired. */
+// ADR 20261216-135417: the old term becomes a retired word of the entry, so missed places are flagged.
+connection.onRequest("hitm/renamed", async ({ folder, id, to }: { folder: string; id: number; to: string }): Promise<{ error: string }> => {
+  const project = await projectIn(folder);
+  if (!project) return { error: `no term list for ${folder}` };
+  const { error } = await run(["rename", String(id), to.replace(/\s+/g, " ").trim()], project.root, 30_000);
+  await project.load();
+  return { error };
 });
 
 /**

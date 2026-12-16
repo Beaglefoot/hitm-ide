@@ -20,6 +20,7 @@ export class TermIndex {
   private stopWatching?: () => void;
   private running?: Promise<void>;
   private again = false;
+  private held = 0;
   private status?: vscode.StatusBarItem;
   private state: GlossaryState = NO_GLOSSARY;
   private readonly emitter = new vscode.EventEmitter<void>();
@@ -65,10 +66,30 @@ export class TermIndex {
     this.emitter.dispose();
   }
 
+  /**
+   * Holds the index back until the returned function is called, once a run under
+   * way has finished: a rename of a term (P28) writes the files, then the term
+   * list, and a glossary sync between the two would take the renamed glossary
+   * entry for a new term.
+   */
+  async hold(): Promise<() => void> {
+    this.held++;
+    await this.running;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--this.held === 0 && this.again) {
+        this.again = false;
+        this.update();
+      }
+    };
+  }
+
   /** Runs the index now: one run at a time, and one more queued when a change comes during it. */
   update(): void {
     if (!this.cwd) return;
-    if (this.running) {
+    if (this.running || this.held) {
       this.again = true;
       return;
     }
@@ -89,7 +110,7 @@ export class TermIndex {
         clearTimeout(shown);
         this.status?.hide();
         this.running = undefined;
-        if (this.again) {
+        if (this.again && !this.held) {
           this.again = false;
           this.update();
         }

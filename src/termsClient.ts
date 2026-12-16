@@ -8,7 +8,8 @@
 // colours and diagnostics, and a quick fix that renames a code name with a retired
 // word through the language's own rename. On a term's card and in find references,
 // the names declared in the code that hold its words, from the language servers
-// (P93, src/codeNames.ts). Here
+// (P93, src/codeNames.ts). A term is renamed here (P28), on F2 and from its card,
+// its code names too, through one Refactor Preview. Here
 // too, outside the server's
 // documents: completion of decisions in Source Control's commit message box, and
 // `ADR id` in the terminal as a link to its file.
@@ -53,11 +54,13 @@ import {
   type CardLook,
   type HoverPlace,
 } from "./core/hoverCard.ts";
-import { codeNames, codeNamesWithin, HOVER_BUDGET_MS, nameLocations, registerCodeNames } from "./codeNames.ts";
-import { namePlaces, type CodeName } from "./core/codeNames.ts";
+import { codeNames, codeNamesWithin, HOVER_BUDGET_MS, nameLocations, registerCodeNames, wakeLanguages } from "./codeNames.ts";
+import { bareName, isName, namePlaces, nameRules, renamedName, type CodeName } from "./core/codeNames.ts";
 import type { FileItems } from "./core/fileItems.ts";
 import type { NearHit } from "./core/nearMatch.ts";
-import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
+import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, rules, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
+import { groupLabel, type RenameEdit } from "./core/termRename.ts";
+import { termIndex } from "./termIndex.ts";
 import type { TermEntry } from "./core/types.ts";
 import { neighbours, type TicketRecord } from "./core/tickets.ts";
 import { editorThemes } from "./theme.ts";
@@ -168,6 +171,208 @@ async function settleTerm(folder: string, id: number, rec: string, others: strin
     execFile(binary("terms"), [String(id), term.trim()], { cwd: folder, timeout: 10_000 }, (err, _out, stderr) => resolve(err ? stderr.trim() || err.message : "")),
   );
   if (error) void vscode.window.showErrorMessage(`terms ${id}: ${error}`);
+}
+
+/** The term F2 renames at a place: its project and number (hitm/renameTarget). */
+interface RenameTarget {
+  folder: string;
+  id: number;
+}
+
+/** What the server says a rename writes (hitm/renameEdit), or why it cannot be. */
+interface RenameAnswer {
+  problem?: string;
+  files: Array<{ uri: string; edits: RenameEdit[] }>;
+  entry: TermEntry | null;
+  root: string | null;
+}
+
+/** Edits gathered for one Refactor Preview, each place written once. */
+class RenameBuilder {
+  readonly edit = new vscode.WorkspaceEdit();
+  /** The preview's groups, by their labels, and the files it writes. */
+  readonly labels = new Set<string>();
+  readonly files = new Set<string>();
+  private readonly taken = new Map<string, vscode.Range[]>();
+
+  /** Adds an edit unless one already writes over its place: a language's rename may write a comment the server writes too. */
+  add(uri: vscode.Uri, range: vscode.Range, text: string, metadata: vscode.WorkspaceEditEntryMetadata): void {
+    const ranges = this.taken.get(uri.toString()) ?? [];
+    if (ranges.some((r) => r.start.isBefore(range.end) && range.start.isBefore(r.end))) return;
+    if (range.isEmpty && ranges.some((r) => r.isEqual(range))) return;
+    ranges.push(range);
+    this.taken.set(uri.toString(), ranges);
+    this.edit.replace(uri, range, text, metadata);
+    this.labels.add(metadata.label);
+    this.files.add(uri.toString());
+  }
+}
+
+/**
+ * Renames term ID of the project in FOLDER to TO (P28): its places in Markdown and
+ * code comments and its diagram labels, which the server finds as find references
+ * does, and the code names in the code that hold it, each by its language's own
+ * rename from its declaration. All are computed on the files as they are and shown
+ * together in one Refactor Preview, where each can be unticked. Once applied,
+ * `terms rename` makes TO the term and the old one retired. The index waits until
+ * then, so a glossary sync does not see the glossary renamed before the list.
+ */
+async function renameTerm(folder: string, id: number, to: string): Promise<void> {
+  const client = running;
+  if (!client) return;
+  const name = to.replace(/\s+/g, " ").trim();
+  const answer = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Finding the places of T${id}` }, () =>
+    client.sendRequest<RenameAnswer>("hitm/renameEdit", { folder, id, to: name }),
+  );
+  if (answer.problem || !answer.entry || !answer.root) {
+    void vscode.window.showWarningMessage(answer.problem ?? `T${id} is not in this project's term list.`);
+    return;
+  }
+  const { entry, root } = answer;
+  // Restricted Mode keeps the extensions that need trust from running, TypeScript's among them.
+  if (!vscode.workspace.isTrusted) {
+    renameLog("Restricted Mode: languages that need trust are off");
+    void vscode.window.showWarningMessage(
+      `This folder is in Restricted Mode, where some languages (TypeScript among them) do not run: their code names that hold "${entry.term}" are not in this rename. Trust the folder to have them renamed.`,
+    );
+  }
+  // ADR 20261216-135424: every edit is computed on the files as they are, then applied together from one preview.
+  const built = new RenameBuilder();
+  // ADR 20261209-110849: a code name is renamed by its language's own rename, from its declaration.
+  const failed = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Renaming the code names of "${entry.term}"` }, () =>
+    renameCodeNames(built, root, entry, name),
+  );
+  // ADR 20261216-135425: always the preview, which VS Code opens only for edits that need confirmation.
+  for (const file of answer.files) {
+    const uri = vscode.Uri.parse(file.uri);
+    for (const e of file.edits) {
+      built.add(uri, new vscode.Range(e.line, e.start, e.line, e.end), e.text, { label: groupLabel(e.group, entry.term), needsConfirmation: true });
+    }
+  }
+  renameLog(`T${id} "${entry.term}" → "${name}": ${[...built.labels].join("; ")} in ${built.files.size} files`);
+  const release = await termIndex.hold();
+  const hint = vscode.window.setStatusBarMessage(`$(info) Rename "${entry.term}": tick the changes to make, then Apply`);
+  try {
+    if (built.edit.size) {
+      const applying = vscode.workspace.applyEdit(built.edit, { isRefactoring: true });
+      // ADR 20261216-135425: HITM ticks every group but the other forms.
+      void tickPreview([...built.labels], groupLabel("inflections", entry.term), built.files.size);
+      const applied = await applying;
+      renameLog(applied ? "applied" : "discarded");
+      if (!applied) return;
+    }
+    const { error } = await client.sendRequest<{ error: string }>("hitm/renamed", { folder: root, id, to: name });
+    if (error) void vscode.window.showErrorMessage(`terms rename: ${error}`);
+    else if (failed.length) void vscode.window.showWarningMessage(`The language could not rename ${failed.map((n) => `"${n}"`).join(", ")}: they keep "${entry.term}".`);
+  } finally {
+    hint.dispose();
+    release();
+  }
+}
+
+/**
+ * Ticks the Refactor Preview's groups, all but SKIP (the other forms, to tick by
+ * hand), once it opens: VS Code leaves every edit that needs confirmation
+ * unticked, and those are the only edits it previews. The preview takes the focus
+ * when it opens, so its own commands tick a group from its row: grouped by type,
+ * each group's row in turn, collapsed to reach the next. With one group the rows are the FILES.
+ * Nothing is sent unless the preview's documents opened, so no other list is
+ * touched; if this fails, the boxes are ticked by hand.
+ */
+async function tickPreview(labels: string[], skip: string, files: number): Promise<void> {
+  if (!labels.some((l) => l !== skip)) return;
+  const opened = await previewOpened();
+  renameLog(opened ? `preview opened: ticking ${labels.filter((l) => l !== skip).join("; ")}` : "preview did not open in time: nothing ticked");
+  if (!opened) return;
+  const run = (command: string) => vscode.commands.executeCommand(command);
+  const byType = labels.length > 1;
+  if (byType) {
+    await run("refactorPreview.groupByType");
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  await run("list.collapseAll");
+  await run("list.focusFirst");
+  // The preview orders its groups by label.
+  const rows = byType ? [...labels].sort((a, b) => a.localeCompare(b)) : Array<string>(files).fill(labels[0]);
+  for (const row of rows) {
+    if (row !== skip) await run("refactorPreview.toggleCheckedState");
+    // Collapsed again, should the preview have expanded it meanwhile, so the next row is the next group.
+    await run("list.collapse");
+    await run("list.focusDown");
+  }
+  await run("list.focusFirst");
+}
+
+/** Whether the Refactor Preview opened within a few seconds: it opens a document of its own for each file. */
+function previewOpened(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (opened: boolean) => {
+      clearTimeout(timer);
+      listener.dispose();
+      // Its tree is filled just after.
+      setTimeout(() => resolve(opened), opened ? 250 : 0);
+    };
+    const listener = vscode.workspace.onDidOpenTextDocument((d) => {
+      if (d.uri.scheme === "vscode-bulkeditpreview-editor") done(true);
+    });
+    const timer = setTimeout(() => done(false), 10_000);
+  });
+}
+
+/** Writes a step of a term rename to the HITM terms output, where a rename that went wrong can be followed. */
+function renameLog(line: string): void {
+  running?.outputChannel.appendLine(`[rename] ${line}`);
+}
+
+/** Adds the language's own rename of each code name that holds ENTRY's term; returns the names it could not rename. */
+async function renameCodeNames(built: RenameBuilder, root: string, entry: TermEntry, to: string): Promise<string[]> {
+  const named = nameRules(rules([entry]));
+  const failed: string[] = [];
+  const woken = await wakeLanguages(root);
+  if (woken.length) renameLog(`started ${woken.join(", ")}`);
+  const names = await codeNames(root, entry);
+  renameLog(`code names of "${entry.term}": ${names.map((n) => `${n.name} (${n.word})`).join(", ") || "none"}`);
+  for (const n of names) {
+    if (n.word.toLowerCase() !== entry.term.toLowerCase()) continue;
+    const bare = bareName(n.name);
+    const renamed = renamedName(named, bare, entry.term, to);
+    if (!renamed || renamed === bare) continue;
+    if (!isName(renamed)) {
+      renameLog(`${bare} → ${renamed}: not a name, left`);
+      failed.push(bare);
+      continue;
+    }
+    const [at] = await nameLocations([n]);
+    let found: vscode.WorkspaceEdit | undefined;
+    try {
+      found = await vscode.commands.executeCommand<vscode.WorkspaceEdit>("vscode.executeDocumentRenameProvider", at.uri, at.range.start, renamed);
+    } catch (e) {
+      renameLog(`${bare} → ${renamed} at ${at.uri.fsPath}:${at.range.start.line + 1}:${at.range.start.character + 1}: ${e instanceof Error ? e.message : String(e)}`);
+      found = undefined;
+    }
+    renameLog(`${bare} → ${renamed}: ${found ? [...found.entries()].map(([u, es]) => `${es.length} in ${u.fsPath}`).join(", ") || "no edits" : "failed"}`);
+    if (!found?.size) {
+      failed.push(n.name);
+      continue;
+    }
+    const metadata = { label: "Code names, by the language's own rename", description: `${bare} → ${renamed}`, needsConfirmation: true };
+    for (const [uri, edits] of found.entries()) for (const e of edits) built.add(uri, e.range, e.newText, metadata);
+  }
+  return failed;
+}
+
+/** Rename… on a settled term's card: asks for the new term, then renames it as F2 does. */
+export async function askRenameTerm(folder: string, id: number, term?: string): Promise<void> {
+  const client = running;
+  if (!client) return;
+  const current = term ?? (await client.sendRequest<TermAnswer>("hitm/term", { folder, id, references: false })).entry?.term;
+  if (!current) return;
+  const to = await vscode.window.showInputBox({
+    title: `Rename T${id}`,
+    value: current,
+    prompt: `The new term for "${current}", written in its docs, comments, diagrams and code names; "${current}" becomes a retired word`,
+  });
+  if (to?.trim() && to.trim() !== current) await renameTerm(folder, id, to);
 }
 
 /** The server's hints at near matches: its own diagnostics, at the Hint level, coded "near". */
@@ -523,7 +728,17 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     documentSelector: [{ scheme: "file" }, { scheme: "vscode-scm" }],
     // hitm.ticketUrl and hitm.ticketPrefixes: the server asks for them, and hears when they change.
     synchronize: { configurationSection: "hitm" },
+    // ADR 20261208-160151: the server stays editor-neutral; renaming a term (P28) needs this client, which says it has it.
+    initializationOptions: { renamesTerms: true },
     middleware: {
+      // F2 on a term: this client renames it everywhere itself, its code names too,
+      // through one Refactor Preview (P28); VS Code is left nothing to apply.
+      async provideRenameEdits(document, position, newName, token, next) {
+        const target = running && (await running.sendRequest<RenameTarget | null>("hitm/renameTarget", { uri: document.uri.toString(), line: position.line, character: position.character }));
+        if (!target) return next(document, position, newName, token);
+        await renameTerm(target.folder, target.id, newName);
+        return new vscode.WorkspaceEdit();
+      },
       handleDiagnostics(uri, diagnostics, next) {
         near.set(uri.toString(), diagnostics.filter(isNearMatch));
         next(uri, diagnostics.filter((d) => !isNearMatch(d)));
@@ -601,6 +816,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(HOVER_COMMANDS.openCodeName, (path: string, line: number, character: number) => openCodeName(path, line, character)),
     vscode.commands.registerCommand(RENAME_NAME, (uri: vscode.Uri, name: string, to: string) => renameName(uri, name, to)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),
+    vscode.commands.registerCommand(HOVER_COMMANDS.rename, (folder: string, id: number, term: string) => askRenameTerm(folder, id, term)),
     look,
     ...refLooks.values(),
     { dispose: () => termLooks.forEach((l) => l.dispose()) },

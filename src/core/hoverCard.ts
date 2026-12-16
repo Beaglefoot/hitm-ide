@@ -20,6 +20,7 @@ import type { DocItem, TermEntry, TicketCard } from "./types.ts";
 export const HOVER_COMMANDS = {
   show: "hitm.showTerm",
   settle: "hitm.settleTerm",
+  rename: "hitm.renameTerm",
   retire: "hitm.terms.retireToo",
   fetchTicket: "hitm.fetchTicket",
   listChildren: "hitm.listTicketChildren",
@@ -145,7 +146,7 @@ export const PILL = { size: 11, padX: 7, padY: 1, line: 15, lift: 1.5 };
 export const MEASURED: Array<[number, string]> = [
   ...["settled", OPEN_STATUS, "retired word", "near match", "typo?"].map((l): [number, string] => [PILL.size, l]),
   ...["section", "done", "to do", "not found", "file", "ticket", "issue"].map((l): [number, string] => [PILL.size, l]),
-  ...["Go to definition", "Find references", "Settle…", "Open"].map((l): [number, string] => [BUTTON.size, l]),
+  ...["Go to definition", "Find references", "Settle…", "Rename…", "Open"].map((l): [number, string] => [BUTTON.size, l]),
 ];
 
 /** An estimate falls short on some labels; this much more keeps the padding. */
@@ -269,11 +270,13 @@ const card = (blocks: string[]) => blocks.filter(Boolean).join("\n\n");
 export function termHover(t: TermEntry, spread: Spread | undefined, colours: TermColors, at: HoverPlace, images?: CardImages, names?: CodeName[]): string {
   const open = t.status === "open";
   const settle = open ? chip("Settle…", HOVER_COMMANDS.settle, [at.folder, t.id, t.rec, otherWords(t)], true, images) : "";
+  // P28: a settled term is renamed from its card too, as F2 on one of its places does.
+  const rename = t.status === "settled" ? chip("Rename…", HOVER_COMMANDS.rename, [at.folder, t.id, t.term], false, images) : "";
   return card([
     head(`T${t.id}`, pill(open ? OPEN_STATUS : t.status, open ? colours.open : colours.term, images), `**${text(t.term || t.rec)}**`),
     text(t.idea),
     tail(t, spread, true, names, colours),
-    row([settle, ...nav(t, at, images)]),
+    row([settle, ...nav(t, at, images), rename]),
   ]);
 }
 
