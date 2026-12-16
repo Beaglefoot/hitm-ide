@@ -205,9 +205,9 @@ panel. The main discussion does not move and does not see the side one.
 
 ## Terms
 
-A term entry is an idea with one chosen word (the term) and retired words.
-
-Checks, by confidence:
+A term entry is an idea with one chosen word (the term) and retired words. Its words
+are found by spelling in documents, code comments and the user's messages, and checked
+by confidence:
 
 | Match | Example | Shown |
 |---|---|---|
@@ -216,213 +216,43 @@ Checks, by confidence:
 | Typo | `diagarm` | Hint in the user's messages and documents |
 | Same meaning, other words | `tooltip` | Not flagged; at most a `terms propose` |
 
-Quick fixes on a diagnostic: **replace** with the term; **retire it too**, on a
-near-match hint, which adds the form as a word of the entry (`terms alias`), so the
-next match is exact; **not this idea here** (`terms rm N @ path:line:col`),
-kept in the term list and shared with it, so it does not come back for anyone. The last two make the checker more exact
-over time, each a click, not a chat turn.
-
-A not-here mark is taken back from the editor with Cmd+., since Cmd+Z cannot: it is
-not an edit of the file. On a place a not-here mark covers, Cmd+. offers **Count
-here again** (`terms reopen N @ path:line:col --text -`), though the place has no
-diagnostic. The server keeps the places it leaves out for a not-here mark, so it
-knows where to offer it, in every editor. No message follows a not-here mark: the
-diagnostic going away says it was made.
-
-Code: term words count in comments and docstrings only, read as Markdown, with
-the code names in them split into words (`hoverCard`, `hover_card` read as `hover
-card`). The code itself is not checked; renaming a name is the language's own
-server's job.
+A diagnostic's quick fixes replace the word with the term, retire a near match's form
+too, or say the word is not this idea here, a not-here mark kept in the term list for
+the whole team. The last two make the checker more exact over time, each a click, not
+a chat turn. In code, term words count in comments only, with the code names in them
+read as their words; names in the code itself come from the language servers. A term
+is renamed across documents, comments, diagrams and code names in one step.
 
 **Decided**
-- ADR 20261208-160113: Near matches are hints, in the user's messages and documents only
-- ADR 20261208-160114: Near matches use the Orama stemmers, ported to Python for `terms`
-- A near match is looked for only in what exact matches leave, and only as an
-  inflection first, then as a typo, longest word first. It compares the word part
-  by part, with the same text between parts (any spaces for a space, else the exact
-  text: `pop-up`): each part the same, or with the same stem, and at most one part
-  misspelt. A typo is one edit, a swap of two letters counting as one, or two edits
-  in parts of 9+ letters; it compares the words as written, and without a final `s`
-  the word lacks (`diagarms`), not their stems, which are too loose for typos
-  (`discuss` and `dismissal` stem one letter apart). A part with `*` matches only as
-  `terms` reads it.
-- A hint is an inflection of a retired word (`hover summaries`) or a typo of any
-  word (`diagarm`). An inflection of a term or an open entry's word is how the word
-  is used, so it gets no hint but the word's card and colour, wherever the exact
-  word gets them: documents, the user's sent messages and Claude's replies in the
-  panel.
-- The index and `terms where` count inflections of every word, retired ones too,
-  found as the server finds them, so the card's count and `terms where` agree;
-  `where` lists each as `inflection of 'hover card'`, and find references lists the
-  same places. `terms check` and the Stop hook stay exact. A mark on an inflection
-  keeps its text as written, as on a near match. A stemmer can join unrelated words
-  (`dismissed` and `dismissal`); "not this idea here" takes such a place out.
-- ADR 20261208-160115: One matcher for every check of terms, not Vale
-- A hint in a sent message has a faint dotted underline; its card shows the hint's
-  text. A sent message cannot be edited and is not a place in a file, so its card
-  offers neither **Replace** nor **Not this idea here**; on an inflection of a
-  retired word it offers **Retire it too**, which runs `/terms alias N -w WORD` in
-  the panel, and the word is then underlined as retired.
 - ADR 20261208-160116: The term list is keyed by term, and T numbers stay local
 - ADR 20261208-160146: Sharing the term list is opted into per repository
 - ADR 20261208-160147: `GLOSSARY.md` is kept in step with the term list through a template a model learns once
+- ADR 20261208-160117: `CLAUDE.md` imports the glossary, so teammates without `terms` get the terms
+- ADR 20261208-160115: One matcher for every check of terms, not Vale
+- ADR 20261208-160113: Near matches are hints, in the user's messages and documents only
+- ADR 20261208-160114: Near matches use the Orama stemmers, ported to Python for `terms`
+- ADR 20261216-143738: A near match compares a word part by part, as an inflection first, then as a typo of one edit (two in parts of nine letters or more)
+- ADR 20261216-143740: An inflection of a word counts as a use of it everywhere except the exact checks, and only a retired word's inflection or a typo is a hint
+- ADR 20261216-143742: The terms server and `terms` read a file alike, so every count agrees
 - ADR 20261208-160151: The terms language server is TypeScript in this repository, and editor-neutral
-- It reads Markdown prose first, as `terms index` reads it: code fences, inline code
-  and `>` quotes skipped, longer words matched first. So a hover and `terms where`
-  agree on what counts.
+- ADR 20261208-160153: Retired words are diagnostics in open documents, with the terms server's own quick fixes
+- ADR 20261208-160152: Term words are coloured by kind, the same in the editor and in the panel
+- ADR 20261208-160155: The editor's hover card is drawn as the panel's card, from the same functions
+- ADR 20261216-143741: A hint in a sent message offers only Retire it too, run through the panel
+- ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
+- ADR 20261216-143748: Go to definition opens a term's glossary section, and Find references reads the index and the open files
 - ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
+- ADR 20261209-150032: Code comments are read by Pygments in `terms`, which the terms server asks too
+- ADR 20261216-143746: A file name several lexers claim is settled in `.gitattributes`, and the editor asks which when the answer matters
 - ADR 20261209-110848: A code name in a comment is read as its words, and a retired one gets Replace in the name's style
 - ADR 20261209-110849: VS Code also renames a code name with a retired word through the language's own rename
-- ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
-- ADR 20261209-150032: Code comments are read by Pygments in `terms`, which the terms server asks too
-- In code it reads the comments as Markdown: cards,
-  colours, diagnostics, hints and their quick fixes, as in a document. The colours
-  are decorations from `hitm/codeTokens`, in the term colours' settings, since
-  semantic tokens would take the language's own away. A commit message keeps
-  references only.
-- A code name in a comment (`hoverCard`, `POP_UP`, `HTTPServer`) is split at case
-  changes and underscores, an acronym kept whole and digits kept with the letters
-  before them, and an entry's word is compared with it as words (`pop-up` as `pop
-  up`). A word matches any run of whole parts (`view` in `sidebarView`), longest
-  first; where two words of an entry read alike, the term's wins. Exact matches and
-  inflections count (`hoverCards`), never typos, which would guess at a name
-  someone chose. A name in inline code is a mention, as elsewhere.
-- A retired word in a code name is flagged, and Cmd+. offers three fixes:
-  - **Replace with "conversationPanel" in this comment**: the name written with the
-    term in its own style (`CONVERSATION_PAGE` becomes `CONVERSATION_PANEL`,
-    `pictureView` becomes `diagramView`, `popUps` becomes `hoverCards`). Not
-    preferred, since the name in the code keeps its word until it is renamed.
-  - **Rename "conversationPage" to "conversationPanel" in the code and its
-    comments**, where the file's code has the name: the language's own rename,
-    from the first place in the code it accepts, then the new name written over
-    the old in the comments of every file it changed, which a language's rename
-    may leave alone. Only VS Code's client can ask the language's rename, so it
-    offers this one; another editor gets the other two.
-  - **Not this idea here** on the whole name (`terms rm N @ path:line:col -w
-    NAME`); the server gives `terms` the comments alone as the file's text, so both
-    find the same words around it.
-- **Not this idea here** names the idea it is not, by its term (else its
-  recommendation), everywhere it is offered: `Not this idea here: "pop-up" is not
-  "hover card" (T1) in this place`; the word alone does not say which idea.
-- Code names in the code itself, outside comments, come from the language servers
-  (P93): VS Code's client asks each for its workspace symbols with a term's words,
-  each run together (`hovercard`) and joined by `_` (`hover_card`), and keeps the
-  declarations whose names hold one, split as in comments (exact matches and
-  inflections, never typos), a one-word name (`Diagram`) too. Only declarations
-  in the project's own files count, as the index takes them: what git lists, less
-  what it calls vendored or generated. Only VS Code's client can ask, and a
-  server's answer depends on what it has loaded, so they are listed apart from the
-  places, never in the count `terms where` gives. They get no diagnostics, so the
-  language's own hover is not crowded.
-  - The card has a **Code names** line after the count: the first five, each in its
-    word's colour (a name with a retired word in amber, and those first) and a link
-    to its declaration, then `and N more`. The panel's cards (conversation, side
-    discussion, sidebar and outline) show the same line.
-  - A hover cannot be drawn again once shown, so the editor's hover waits for the
-    language servers 400 ms and shows what came in time. The answer is kept for
-    each term until a file changes on disk, by the editor or not (Claude, git, a
-    build), so the next hover has it. The panel's cards ask when they show and are drawn again when it comes.
-  - Find references (Shift+F12, and the card's button) lists them after the
-    places, in the same peek, grouped by file as VS Code groups every reference;
-    each at the name in its declaration. A name's uses are the language's own
-    Shift+F12 on it.
+- ADR 20261216-143743: A term's code names come from the language servers' workspace symbols, listed apart from its places
 - ADR 20261216-135417: A renamed term's old name becomes a retired word of its entry
 - ADR 20261216-135424: A term rename gathers every edit, code names included, in one Refactor Preview
 - ADR 20261216-135425: A term rename always opens the Refactor Preview, with every group ticked but the other forms
-- Renaming a term (P28) starts with F2 on the term or an inflection of it, in a
-  document or a comment, or with **Rename…** on a settled term's card (the editor's
-  hover and the panel's). F2 on the term in a Markdown heading renames the term,
-  not the heading. F2 on a retired word says it is retired and that Replace
-  writes the term; an open entry is settled first.
-  - It writes the term and its inflections only, wherever find references lists
-    them: Markdown, code comments, the glossary. Retired words keep their
-    diagnostics, whose Replace then writes the new term. Each place keeps its case
-    and number (`Hover cards` becomes `Info cards`, `HOVER CARD` becomes `INFO
-    CARD`); another inflection (`наборы фич`) gets the new term as written, in its
-    own group of the preview, unticked, to tick the ones to change. A code name in a comment is
-    written in its style (`hoverCard` becomes `infoCard`). A diagram's `[[hover
-    card]]` label in a ```mermaid fence, which prose reading skips, is found in
-    the project's Markdown and renamed too. Inline code is a mention and stays.
-  - Its code names are renamed too, each through its language's own rename from
-    its declaration (VS Code's client only); a name the language cannot rename is
-    named in a message. Every rename is computed on the files as they are and all
-    of it opens in one Refactor Preview, grouped as places, other forms, diagram
-    labels and code names, where each can be unticked, since a language's rename
-    leaves strings, stored fields and other repositories alone; what is kept is
-    applied at once. VS Code opens the preview only for edits it is told need
-    confirmation, leaves those unticked, and takes no button from an extension
-    there; so every edit needs confirmation, and once the preview opens HITM
-    ticks each group but the other forms through the preview's own commands
-    (grouped by type, a group's row ticks the group). Should that fail, the
-    boxes are ticked by hand, as the status bar says while the preview is open.
-  - A language's code names are found only while its extension runs, which
-    VS Code starts once one of its files is open in an editor: the rename first
-    opens one of the project's files of each kind and starts the extensions that
-    wait for them. In Restricted Mode some (TypeScript's among them) do not run
-    at all, and the rename says their code names are left. A name is renamed as
-    the language takes it, without the signature or owner its symbol may show
-    (`renderHoverCards()`).
-  - Once applied, `terms rename N TERM` makes the new term the entry's and the
-    old one a retired word, so a place the rename left is flagged. It writes the
-    new term into ideas and into the words around not-here marks, as the files
-    now read, and moves the glossary sync's base, so the next sync expects the
-    glossary renamed and only adds the old term to its retired words. The term
-    index waits until then: a sync between the files and the list would take the
-    renamed glossary entry for a new term.
-  - Only VS Code's client renames code names and the term list, so the server
-    offers rename only to a client that says it does; another editor gets none
-    until P52.
-- A code file's comments come from `terms comments`, which reads them with
-  Pygments' lexer for the file's name (bundled with `terms`, so nothing is
-  installed), else for the editor's language id: comments and docstrings, their
-  markers blanked, everything else blanked at its place. The server keeps one
-  `terms comments --serve` running and asks it for every code document, so the
-  server and the tool read the same comments, and neither keeps rules of its own
-  for each language. Without `terms`, a code file has none, and only the decisions
-  it cites count. `--text -` gives `terms rm` and `terms reopen` the whole file,
-  and the tool reads its comments as the server does.
-- Some file names are claimed by several lexers (`.fs`: F# or Forth; `.m`, `.pl`,
-  `.v`). The file's `linguist-language` in `.gitattributes` picks one; else, for
-  an open file, the editor's language id; else Pygments' guess. When no attribute
-  chose and the candidates read the file's comments differently (`.h`, C or
-  Objective-C, reads alike and is never asked about), the server asks, on opening
-  such a file: `Which language are *.fs files in this project? The answer goes in
-  .gitattributes.` with the candidates, the editor's first, and **Not now**. It
-  asks with a notification, once a session per name, and, since VS Code hides a
-  notification after a few seconds and lets no extension keep one, also on the
-  file: an information diagnostic on its first line whose quick fixes are the
-  answers (**Read \*.fs files as F#**, …, **Not now**), kept until answered or
-  answered Not now for the session. The answer is saved by `terms language '*.fs' F#` as
-  `*.fs linguist-language=F#`, so the index and every editor read such files
-  alike; `terms index` lists the names it guessed and the line that settles each.
-- `terms index`, `terms where`, `terms check`, find references and the card's count
-  read code comments as the server does, code names split (exact matches and
-  inflections, never typos; `check` exact only), so a code file's places count. The
-  index reads the files git lists that Pygments has a lexer for by name, prose
-  lexers (Markdown, plain text, reStructuredText) aside. Code that is not the
-  project's own is what git says is not: ignored files and submodules, which it
-  does not list, and files git attributes call vendored or generated
-  (`linguist-vendored`, `linguist-generated`). No folder name is guessed at, so
-  a team's own `vendors/` counts. `terms N` reads a code file's comments, so it finds a mark on a line that
-  also holds code (`let y = 3; // a popUp`). `terms` splits code names with a
-  Python port of the server's splitter; both test it against `test/names.json`.
-- The words of open entries count as well as settled ones. An open entry's card says
-  it is open and shows the recommendation; a retired word's card names the term that
-  replaced it. A card shows the term, its number, its idea, its other words and how
-  many places its words appear in.
-- Go to definition opens the term's section in the glossary once a glossary sync has
-  run (the first heading that names the term, else the first line that does), and
-  otherwise its entry in `.claude/terms.json`.
-- Find references lists every place the entry's words appear: it brings the index up
-  to date as `terms where` does, then reads the files the index names and the open
-  Markdown files, so unsaved edits count. Conversations come with the transcript
-  index.
-- ADR 20261208-160152: Term words are coloured by kind, the same in the editor and in the panel
-- ADR 20261208-160155: The editor's hover card is drawn as the panel's card, from the same functions
-- ADR 20261208-160117: `CLAUDE.md` imports the glossary, so teammates without `terms` get the terms
-- ADR 20261208-160153: Retired words are diagnostics in open documents, with the terms server's own quick fixes
-- `terms` will ship with the extension, so every user of it has the tool, and be
-  installable on its own, so CI can run `terms check`.
+- ADR 20261216-143744: A term rename starts with F2 or Rename… on a settled term, and writes each place in its own case and number
+- ADR 20261216-143745: A term rename starts the language extensions it needs, and changes the term list only once applied
+- ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
 
 ## Decisions
 
