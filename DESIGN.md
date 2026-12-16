@@ -77,10 +77,11 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 | `@path`, `@"path with spaces"`, `@dir/` | A file or folder the message brings along, as Claude Code reads it; linked only when it exists, `@` and quotes kept. A folder link shows the folder in the Explorer |
 | `P13`, `[[P13]]` | Document reference: a numbered item a Markdown file defines, such as plan item 13 in PLAN.md |
 | `[[DESIGN#outline]]`, `DESIGN.md#outline`, `[text](DESIGN.md#outline)` | Document reference: a heading of a Markdown file |
-| `[[adr:20261106-163402]]`, `ADR 20261106-163402` | Document reference: a lasting decision, a file in `docs/decisions/` (see [Decisions](#decisions)) |
+| `[[adr:20261106-163402]]`, `ADR 20261106-163402` | Document reference: an ADR, a file in `docs/decisions/` (see [Decisions](#decisions)) |
 | ```` ```mermaid ```` | Diagram |
 
 Claude learns the markup from `src/core/prompt.ts`, appended to the system prompt.
+Document references are found in the project's Markdown files with no setting.
 
 **Decided**
 - ADR 20261208-160107: Claude writes Markdown with short references, and the panel resolves them
@@ -88,32 +89,10 @@ Claude learns the markup from `src/core/prompt.ts`, appended to the system promp
 - ADR 20261208-160122: Inline code is a mention of a word, not a use
 - ADR 20261208-160133: A reference to nothing is an error, and plain forms link only where the item exists
 - ADR 20261208-160140: Document references are found in the project's Markdown with no setting
-- The files are the ones git tracks or would track (untracked, not ignored), else a
-  walk that skips `node_modules` and build folders; up to 2000 files, none over
-  512 KB. They are read in the background when the panel opens and again when one
-  changes, only those that changed. A larger repo waits for the indexer.
-- A heading is cited as `[[DESIGN#outline]]`, by the file's name (its path when two
-  files share the name) and the heading's anchor (as GitHub makes it) or text, and
-  shown as the heading; as `DESIGN.md#outline`, plainly or in inline code; or as a
-  Markdown link to it, as PLAN.md links its sections. A heading a project file does
-  not have is red; a path and anchor in a file that is not one of the project's
-  Markdown files stays a file link.
-- A document reference's card shows the item's text, whether a checklist item is
-  done, and the heading it sits under; a heading's card shows the start of its
-  section. A click opens the file at the line. Ticking a box shows at once.
-- An item that ends with `(needs: P26, P39)`, as open items in PLAN.md do, is shown
-  without that suffix; its card lists each item it needs, by its text and whether
-  it is done, a click opening it, and one no file defines as not found. An open
-  item's card then says which needs it waits for, or that it is ready when all are
-  done.
-- A missing document reference is marked when it is drawn, not by the shared rule
-  for missing items, since a project may have thousands of headings; the page draws
-  the conversation again when a Markdown file changes.
-- Claude is told the item prefixes found, and the files that define them, in the
-  markup prompt when its session starts; heading references are always in it.
-- Sections of `GLOSSARY.md` (see [Terms](#terms)) are heading references. A decision
-  file in `docs/decisions/` is read whole into one document reference (see
-  [Decisions](#decisions)).
+- ADR 20261216-144038: Document references are read from the project's git file list, up to 2000 files of 512 KB, in the background
+- ADR 20261216-144039: A heading is cited by its file's name and its anchor or text, and one no project file has is red
+- ADR 20261216-144040: A document reference's card shows the item, whether it is done, and the items it needs
+- ADR 20261216-144041: The markup prompt names the project's item prefixes, and ADRs only where the project has some
 
 ## Conversation panel
 
@@ -173,18 +152,8 @@ what each of the user's messages brought in.
 
 **Decided**
 - ADR 20261208-160134: The conversation outline is HITM's own view in the Explorer
-- Cmd+Shift+O (Ctrl+Shift+O), Go to Symbol in Editor, opens the outline as a quick
-  pick while either panel is active; elsewhere the key works as before.
 - ADR 20261208-160135: Outline phases are labelled by a small model from a fixed list
-- Under each message: the decisions raised, the terms proposed and the tickets cited
-  for the first time in the conversation, in that turn, and the side discussions
-  started on a passage of that turn (the message or a reply to it). In a session written without
-  the markup instructions, a decision is raised where a reply first cites it plainly
-  (`D3`, `dec 3`). Their rows show the usual
-  hover cards; clicking one scrolls the panel to where it came up, and clicking a
-  message scrolls to the message. A side discussion's row scrolls to its passage,
-  like every other row, and its card has **Open**. The Cmd+Shift+O quick pick lists
-  side discussions too, under their message, and picking one does the same.
+- ADR 20261216-144042: Under each message the outline lists what that turn brought up first, and Cmd+Shift+O opens it as a quick pick
 
 ## Side discussions
 
@@ -192,11 +161,7 @@ Select text in the main discussion, press **Discuss**, and talk about it in a se
 panel. The main discussion does not move and does not see the side one.
 
 **Decided**
-- It opens in a second panel beside the main one, with a marker in the main
-  discussion linking to it.
-- The passage stays highlighted in the main discussion, even where it crosses links,
-  code or paragraphs. Hovering it shows the side discussion's hover card; clicking it
-  opens the side discussion.
+- ADR 20261216-144044: A side discussion opens in a panel beside the main one, and its passage stays highlighted in the main discussion
 - ADR 20261208-160108: Side discussions fork the main session by default
 - ADR 20261208-160109: A side discussion is read-only
 - ADR 20261208-160110: A side discussion's decisions go to the main session's ledger
@@ -283,60 +248,22 @@ What was decided, standing on its own.
 The reasons and the options weighed.
 ```
 
-- Cited as `ADR 20261106-163402` in plain text, or `[[adr:20261106-163402]]` for a
-  hover card in HITM. A GitHub autolink rule can make the plain form a link.
-- A decision is never edited into a different one: a new file replaces it, and the
-  old one's status says so. Hover cards show replaced decisions as such, and Claude
-  says when a new decision conflicts with an active one.
-- A section of this file cites the ADRs it builds on under **Decided**, one line
-  each, `ADR id: title`, so the line reads without HITM and HITM links the id; the
-  decision itself is written only in its ADR.
+An ADR is cited as `ADR 20261106-163402` in plain text, or `[[adr:20261106-163402]]`
+for a hover card in HITM, and is replaced by a new one rather than edited.
 
 **Decided**
 - ADR 20261208-160118: ADRs are Markdown files in git, one per decision, named by a timestamp id
 - ADR 20261208-160157: A ledger decision is open, decided, then promoted, and only the user promotes
-- Claude writes the ADR from the conversation: a title stating the decision, the
-  decision standing on its own (no ledger numbers), and `## Why` with the reasons and
-  the options weighed. `dec promote N -t TITLE --topic TOPIC [--replaces ID]` takes
-  that text on stdin (the row's answer without it) and writes the rest: the id, the
-  file name, front matter with `origin: session <id> #N`, the index, and the row's
-  status `promoted` with the ADR's id. Without a title it shows the row and the topics
-  in use, which is what `/dec promote N` hands Claude. Only a decided row can be
-  promoted, and only once.
-- A decided card has Promote to ADR and Change answer; Change answer puts the box, filled
-  with the answer, in place of the answer's line. A promoted card links its ADR, with
-  its title, and has neither; before the page has read the file the link is by id,
-  and the extension finds the file by the id its name starts with, so the outline's
-  cards link it too. Claude suggests in a line which decided decisions shape the project
-  beyond the session, and never promotes one itself. From a side discussion,
-  Promote to ADR runs in the main conversation, since a side discussion never edits
-  files; a session open read-only asks for Continue.
+- ADR 20261216-144045: Claude writes an ADR's text from the conversation, and `dec promote` writes the rest
+- ADR 20261216-144046: A decided card offers Promote to ADR and Change answer, and a promoted one links its ADR
 - ADR 20261208-160158: An ADR is replaced by a new one, never rewritten
 - ADR 20261208-160159: `CLAUDE.md` imports the ADR index, which stays short
 - ADR 20261208-160119: The record's tools are in `dec`, so ADRs work from the CLI
-- A decision file is read whole into one document reference keyed by its id: the id
-  from the front matter, else from the start of the file name; the first top-level
-  heading as its title (else the slug); the paragraph under it; and the front
-  matter's status, date and topic. Its headings stay heading references. A file with
-  no id, `INDEX.md`, and files in subfolders are not decisions.
-- `[[adr:id]]` reads as the decision's title, as a heading reads as its text, and is
-  red when no file has the id. `ADR id` is linked as written, only where the file
-  exists and in capitals, as plain items are. In inline code it is a mention.
-- A decision's card shows its id, status (replaced in the colour of an item to do), topic,
-  title, date, opening paragraph, and the decision that replaced it, a click opening
-  that one. Completion offers decisions by title or id and inserts `[[adr:id]]`.
-- Claude is told about decision files in the markup prompt only when the project has
-  some.
+- ADR 20261216-144047: An ADR's file is one document reference keyed by its id, cited as `[[adr:id]]` or `ADR id`
 - ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
 - ADR 20261208-160202: No CodeLens over code that cites an ADR, nor from git blame
 - ADR 20261208-160203: Claude cites the ADR it carries out in a code comment
-- In commit messages: Source Control's commit message box and `COMMIT_EDITMSG` get
-  the cards; typing `ADR` in either offers the project's decisions by id or title,
-  active ones first, and inserts `ADR id`, the form GitHub and `git log` read. In the
-  terminal, `ADR id` is a link to its file where it exists, in the project of the
-  folder the shell is in. Commit messages shown by blame or the Timeline are out of
-  reach.
-- The extension starts by itself in a workspace with files in `docs/decisions/`.
+- ADR 20261216-144048: ADRs are cited and completed in commit messages, and linked in the terminal
 
 Later: decisions as comment threads on lines (open, resolved), like review
 threads.
@@ -355,7 +282,7 @@ As language extensions do, HITM indexes in the background.
 | Where a word appears in the repo | `pop-up` at `docs/ui.md:40` | Local index, rebuilt from the files |
 | Where a word came up in a conversation | `warning` in session cdf890cd | Local index, rebuilt from the user's transcripts |
 | A person's judgment | "not this idea here" at `api.md:12` | Shared in git, in the term list with its entry |
-| Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in the term list or its decision file |
+| Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in the term list or its ADR |
 
 Navigation, as for code symbols:
 
@@ -376,64 +303,19 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 **Decided**
 - ADR 20261209-150019: The repo index lives in the `terms` tool, reads code comments as well as Markdown, and keeps a local cache
 - ADR 20261209-152621: The index reads the code files Pygments has a lexer for, less what git says is not the project's own
-- The editor runs `terms index` when a panel opens the project and again when a
-  file of it or the term list changes, one run at a time. A status bar item shows
-  "Indexing terms" only while a run takes longer than a second.
+- ADR 20261216-144049: The editor keeps the term index current, and says so only when a run takes over a second
 - ADR 20261208-160149: The indexer runs glossary sync and shows its conflicts as diagnostics
 - ADR 20261208-160150: Document references stay with the editor's Markdown reader, apart from the term index
 - ADR 20261208-160154: A not-here mark is a shared judgment about one place
-- `terms rm N @ path:line` marks a place (`:COL` picks one of several words on the
-  line); `terms reopen N @ path:line` takes it back, and `terms reopen N @ path`
-  takes back every mark of N in that file, including ones whose words have changed.
-  `terms N` lists the marks with the lines they cover now, or says one no longer
-  matches. Removing a word from an entry drops its marks. Claude marks a place only
-  when the user says the word means something else there.
+- ADR 20261216-144051: `terms rm` and `terms reopen` put and take back a not-here mark at a place, and `terms N` lists them
 - ADR 20261208-160120: Transcripts are indexed locally, and an origin is kept with a gist and an archived transcript
-- **Open session** lists the project's sessions, from the panel and the CLI, newest
-  first, without side discussions. Opening one at a message is a single internal
-  entry point that the session link, Go to origin and conversation search all use.
-- A session that is not the main conversation opens read-only in its own panel
-  beside the main one: the panel's history when it kept one, otherwise the
-  transcript (the user's messages numbered as typed, Claude's replies, a line per
-  tool call). **Continue this session** makes it the main conversation, and the
-  conversation it replaces is kept for the picker, as one New conversation replaces is.
+- ADR 20261216-144052: Open session lists the project's sessions, and one that is not the main conversation opens read-only beside it
 - ADR 20261208-160139: Continue resumes the session, or forks it when a terminal may have it open
-- The panel sends each message under its entry's id, so a link to a message the
-  panel sent finds it in the transcript and in the panel's history alike.
-- `vscode://local.hitm-ide/session/<id>?message=<uuid>` opens that transcript
-  read-only in the panel at the message, CLI sessions included; it works from any
-  file, the terminal or a browser. The panel offers Continue this session, and
-  Discuss to fork a side discussion from that point. M numbers stay per session; a
-  message in another session shows as "M7 in cdf890cd".
-- A term in the conversation panel, the sidebar or the outline has Go to definition
-  and Find references, as its words have in a document: buttons on its card (a
-  retired word's and a near match's too, for the entry they point to), and F12 and
-  Shift+F12 on a focused term. A near match in a document answers F12 and
-  Shift+F12 the same way, with the entry its hint names; its hover stays the hint.
-  Clicking it still pins the card. The panel asks the terms server for the entry
-  by its number, so the answers are those F12 and Shift+F12 give in a document:
-  the definition opens in the editor, and the references show in VS Code's peek at
-  the definition, the definition among them. They cover the project's files for
-  now; places in conversations come with the transcript index (P39, P40).
+- ADR 20261216-144053: A message is addressed by its session and entry id, through a `vscode://` link that works from anywhere
+- ADR 20261216-144054: A term in the panel has Go to definition and Find references, with the answers it has in a document
 - ADR 20261208-160200: References in Markdown are found by the terms server, with the panel's rules
-- Left out of documents: a bare `#12`, which only the host could confirm, and the
-  session's own references (`D3`, `M7`, `S2`), which mean nothing in a file.
-  Decisions cited outside Markdown are under [Decisions](#decisions).
-- A ticket key counts in a document when `hitm.ticketPrefixes` lists its prefix or
-  the panel has a record of it, so `COVID-19` in prose is not a ticket. Its card is
-  the record's, with the panel's buttons: Fetch (Fetch again) with its cost, List
-  children for an epic, Show graph when it has links. They run in the window as the
-  panel's do, and work without the panel open. A hover cannot be drawn again while
-  it is shown, so a notification says what is being done ("Fetching PLT-123…")
-  while it runs, the status bar says when it is done, and the result shows on the
-  next hover.
-- A card has an Open button where the panel says "Click to open", since a click in
-  the editor places the cursor; the file is named once, in the card's head. A
-  ticket's card has no Open: VS Code's own line for the ticket's link opens it. A
-  missing reference's card says where it was looked for; it is not a diagnostic.
-- References resolve against the document's workspace folder, else its term list's
-  project, else its git repository. A file in none of them has no reference cards,
-  since reading the folder it sits in could mean the whole home folder.
+- ADR 20261216-144055: In documents a ticket key counts where its prefix is listed or it has a record, and its card's buttons work without the panel
+- ADR 20261216-144056: An editor's card has an Open button, and a document's references resolve against its workspace folder, else its project
 
 ## Tickets
 
@@ -466,52 +348,22 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
 **Decided**
 - ADR 20261208-160125: Ticket records are local files, and the tracker stays the source of truth
 - ADR 20261208-160126: Tickets are fetched by a small background query that finds the tracker's tools with ToolSearch
-- Links are the tracker's own: issue links, parent and subtasks (linked PRs once
-  GitHub is read). Commits and decisions that cite a key are looked up live, not
-  stored. Two keys in one message are not linked.
+- ADR 20261216-144057: A ticket record keeps the tracker's own links, and each field its newest value with when and from where
 - ADR 20261208-160127: A ticket is fetched only when cited or asked for; linked ones are stubs
-- Each field keeps the newest value from any source, with when and via what; the card
-  says "status as of 14:02 via PLT-100". A fetched ticket's links are replaced by its
-  next fetch; a stub's link back is kept until the stub is fetched.
-- A ticket's card shows type, status and its source, title, gist, links, how often it
-  is cited, and **Fetch** with the last fetch's size, **Show graph** and **Open**.
-- A ticket the tracker said does not exist is marked as an error: its references in
-  the conversation take the error colour with a wavy underline, its card a
-  **not found** badge, and its sidebar row an error-coloured dot and description.
-  Only the tracker's own answer counts: a lookup in which no tracker tool answered (its
-  MCP server did not connect, or no tool was found) is a failed fetch, not a missing
-  ticket. A not-found card keeps **Fetch again**, so a ticket made since can be read.
-
+- ADR 20261216-144059: A ticket's card shows its fields and their source, and a ticket the tracker says does not exist is an error
 - ADR 20261208-160143: GitHub and GitLab issues are tickets, read through `gh` and `glab`
-- An issue's key names its host (`github.com/owner/repo#123`, `host/group/project!45`,
-  `host/group&6` for an epic), so every form cites one record; it is shown short:
-  `#123` in origin's repository, `owner/repo#123` on its host.
-- Links kept: on GitHub the parent, sub-issues and the pull requests that close it;
-  on GitLab the epic as parent, related issues, and the merge requests that close it.
-  Pull and merge requests get records too, with their status (open, draft, merged,
-  closed) and the issues they close. Status is Open or Closed, with the reason when it
-  was not planned or a duplicate.
-- Children are kept as their own list on the epic, with when they were listed and the
-  tracker's count when it has more than the 100 kept. **Fetch again** on the epic leaves
-  the list alone; the next **List children** replaces it. Each child gets a stub with a
-  parent link back, and a stub that is no longer a child loses it.
-- The card shows the first 8 children and how many more there are. The graph shows an
-  epic's first 8 children and folds the rest into one "+N children" box, which shows
-  them all when clicked.
+- ADR 20261216-144100: An issue's key names its host, and its record keeps the links GitHub or GitLab gives
+- ADR 20261216-144101: An epic's children are a list of their own, up to 100, and its card and graph show the first 8
 
 ## Diagrams
 
 Mermaid fences are drawn fitted to the panel, so the whole diagram is in view; a wide
-one says it was shrunk, and a click shows it at full size, scrolling sideways. A box names its term as `[[hover card]]` in its label.
+one says it was shrunk, and a click shows it at full size, scrolling sideways. A box
+names its term as `[[hover card]]` in its label.
 
 **Decided**
 - ADR 20261208-160112: Diagrams are Mermaid text, with boxes citing terms as `[[term]]`
-- Any `[[…]]` reference works in a label and resolves as it does in text; one naming
-  nothing is an error. `A[[Load]]`, right after a node id, is Mermaid's subroutine box
-  and is left alone.
-- A box whose whole label is one reference shows its card anywhere on the box, and a
-  click pins it; a reference among other words in a label is marked on its words only.
-  A click elsewhere on a wide diagram still switches it between fitted and full size.
+- ADR 20261216-144102: Any reference works in a diagram label, and a box whose label is one reference shows its card anywhere on the box
 - ADR 20261208-160145: HITM does not draw `.mmd` files
 
 ## Knowledge state
@@ -534,19 +386,5 @@ only those: Claude runs the checks, makes the test files, starts the development
 window with what to test already open, and writes a guide where each step is
 looked at or clicked.
 
-- The development window opens the repository through `.vscode/dev.code-workspace`,
-  from F5 and from Claude's `code --new-window --extensionDevelopmentPath=REPO
-  REPO/.vscode/dev.code-workspace` alike. VS Code will not open a plain folder in a
-  second window, but it does open a workspace file that names it, so the window has
-  the project as its folder: HITM starts on its own, and the Explorer and search
-  work.
-- Claude writes `.claude/manual-test.json` (git ignores it): the files to open,
-  each at a line and column, and the sessions to open read-only, each at a
-  message. A development build opens them when it starts, the first file in front;
-  a normal one never reads the file. Past sessions are used rather than new
-  messages, so a test costs no turn.
-- When the file changes, the window reloads, so a fix Claude builds comes up with
-  the same tabs; `{"close": true}` closes the window when the test is over.
-- While the window is open, `.claude/manual-test.window` holds its extension
-  host's process id, so Claude knows whether to start a window or rewrite the
-  setup.
+**Decided**
+- ADR 20261216-144103: The development window opens through a workspace file, with what to test already open from `.claude/manual-test.json`
