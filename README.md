@@ -420,6 +420,9 @@ npm run typecheck && npm test
 
 Both also check the Python tools in `tools/` (ruff, and pytest for `tools/terms`),
 run through `uvx` at pinned versions, so they need [uv](https://docs.astral.sh/uv/).
+On GitHub, `.github/workflows/terms.yml` runs the `terms` part (ruff and pytest) on
+every push that touches `tools/` or `.claude-plugin/`; the extension's checks run
+only locally.
 
 What only a person can check (a card, a colour, a panel redrawn), try in the dev
 window. `/manual-test [P93]` has Claude run the checks above, make the test files

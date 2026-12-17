@@ -1,0 +1,30 @@
+# The `terms` tool's tests and ruff, on every push that touches it: tools/, the
+# marketplace that lists its plugin (a test reads it), or this file. The extension's
+# own checks are not run here. Versions are pinned, as in npm test and typecheck, so
+# new ruff rules or pytest changes do not land unasked.
+name: terms
+
+on:
+  push:
+    paths:
+      - "tools/**"
+      - ".claude-plugin/**"
+      - ".github/workflows/terms.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.11.16"
+          python-version: "3.12"
+      - name: ruff
+        run: uvx ruff@0.17.6 check tools
+      - name: pytest
+        run: uvx pytest@9.2.0 tools/terms/scripts -q
