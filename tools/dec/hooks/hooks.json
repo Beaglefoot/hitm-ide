@@ -1,0 +1,15 @@
+{
+  "description": "dec: install the dec tool into ~/.local/bin and inject the ledger-keeping instruction (SessionStart)",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session_start.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

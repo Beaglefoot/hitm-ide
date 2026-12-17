@@ -1,0 +1,21 @@
+# `dec` on its own, for CI and anywhere without the editor or the plugin
+# (ADR 20261217-115718):
+#   pip install "git+https://github.com/Beaglefoot/hitm-ide.git@dec-v1.3.0#subdirectory=tools/dec"
+# The script is installed as it is; it needs only the standard library. The tests check
+# that this file and .claude-plugin/plugin.json agree.
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hitm-dec"
+version = "1.3.0"
+description = "A ledger of the decisions Claude puts to you, per session; `dec index --check` checks the ADR index"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.setuptools]
+script-files = ["scripts/dec"]
+packages = []
+py-modules = []

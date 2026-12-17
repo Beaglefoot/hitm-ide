@@ -280,6 +280,9 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261208-160202: No CodeLens over code that cites an ADR, nor from git blame
 - ADR 20261208-160203: Claude cites the ADR it carries out in a code comment
 - ADR 20261216-144048: ADRs are cited and completed in commit messages, and linked in the terminal
+- ADR 20261217-115716: `dec` is developed and released in hitm-ide, the whole folder came over, and agent-skills syncs its copy from here
+- ADR 20261217-115717: The extension always runs the `dec` it ships, and Claude finds it on PATH with `terms`
+- ADR 20261217-115718: CI installs `dec` with pip from hitm-ide's git URL at a `dec-v` tag
 
 Later: decisions as comment threads on lines (open, resolved), like review
 threads.

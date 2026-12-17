@@ -238,7 +238,7 @@ discussions are left out; they open from their main conversation.
 npm install && npm run build
 ```
 
-The build copies the `terms` tool into `dist/bin`; it needs Python 3.9 or later.
+The build copies the `terms` and `dec` tools into `dist/bin`; they need Python 3.9 or later.
 Then press F5 in VS Code (the "Run extension" configuration), and in the new window
 run **HITM: Open conversation** from the command palette. The window opens this
 repository through `.vscode/dev.code-workspace`, since VS Code will not open the
@@ -402,15 +402,16 @@ starts a fresh session with its own ledger.
   `webview/ticketCard.ts` is the ticket card both pages show.
 - `tools/` holds the command-line tools HITM is built on, each a folder that is also
   a Claude Code plugin, listed in `.claude-plugin/marketplace.json`. `tools/terms` is
-  the `terms` tool, its skill and hooks, developed and released here; agent-skills
-  syncs its copy from it ([tools/terms/README.md](tools/terms/README.md)). The
-  Python is linted by `tools/ruff.toml`. `build.mjs` copies the script and its
-  Pygments wheel into `dist/bin`, and `binary()` in `src/core/commands.ts` always
-  runs that `terms`. The same folder goes first on PATH in the panel's Claude
-  sessions (`src/core/session.ts`) and in VS Code's terminals
-  (`src/bundledTools.ts`, which also says once when `python3` is missing or too
-  old). `tools/terms/pyproject.toml` makes it a package pip installs from a
-  `terms-v…` tag, for CI.
+  the `terms` tool and `tools/dec` the `dec` tool, each with its skill and hooks,
+  developed and released here; agent-skills syncs its copies from them
+  ([tools/terms/README.md](tools/terms/README.md),
+  [tools/dec/README.md](tools/dec/README.md)). The Python is linted by
+  `tools/ruff.toml`. `build.mjs` copies both scripts and the Pygments wheel `terms`
+  reads with into `dist/bin`, and `binary()` in `src/core/commands.ts` always runs
+  those copies. The same folder goes first on PATH in the panel's Claude sessions
+  (`src/core/session.ts`) and in VS Code's terminals (`src/bundledTools.ts`, which
+  also says once when `python3` is missing or too old). Each tool's `pyproject.toml`
+  makes it a package pip installs from a `terms-v…` or `dec-v…` tag, for CI.
 
 ## Checks
 
@@ -418,9 +419,10 @@ starts a fresh session with its own ledger.
 npm run typecheck && npm test
 ```
 
-Both also check the Python tools in `tools/` (ruff, and pytest for `tools/terms`),
-run through `uvx` at pinned versions, so they need [uv](https://docs.astral.sh/uv/).
-On GitHub, `.github/workflows/terms.yml` runs the `terms` part (ruff and pytest) on
+Both also check the Python tools in `tools/` (ruff, and pytest for `tools/terms` and
+`tools/dec`), run through `uvx` at pinned versions, so they need
+[uv](https://docs.astral.sh/uv/). On GitHub, `.github/workflows/tools.yml` runs the
+tools' part (ruff and pytest) on
 every push that touches `tools/` or `.claude-plugin/`; the extension's checks run
 only locally.
 

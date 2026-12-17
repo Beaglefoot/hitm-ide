@@ -59,4 +59,4 @@ Tests (the CLI in temp projects, sightings, the prose check, project resolution 
 the git exclude, the status line, both hooks, the skill's shell block, the packaging):
 `uvx pytest tools/terms/scripts -q`, which `npm test` runs. `npm run typecheck` runs
 ruff over `tools/` with `tools/ruff.toml`. On GitHub both run on every push that
-touches `tools/` or `.claude-plugin/` (`.github/workflows/terms.yml`).
+touches `tools/` or `.claude-plugin/` (`.github/workflows/tools.yml`).

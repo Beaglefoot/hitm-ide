@@ -1,0 +1,14 @@
+{
+  "name": "dec",
+  "version": "1.3.0",
+  "description": "Per-session decision ledger, stored in the project: `dec` lists the decisions Claude put to you with status, recommendation and what was agreed, `dec 3 answer...` settles one, `/dec:dec sync` files them from the conversation, and `dec statusline` puts the open count in the status line. A SessionStart hook installs the `dec` tool into ~/.local/bin and tells Claude to record decisions as it raises them, and, in a project with ADRs, to cite the one the code carries out in a comment there.",
+  "author": {
+    "name": "Stanislav Chernov"
+  },
+  "keywords": [
+    "decisions",
+    "ledger",
+    "statusline",
+    "tmux"
+  ]
+}

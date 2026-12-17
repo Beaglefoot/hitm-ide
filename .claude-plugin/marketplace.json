@@ -11,6 +11,12 @@
       "source": "./tools/terms",
       "description": "One name for each idea, per project: `terms` lists ideas described with more than one word and their settled terms with where each word was seen, `terms 3 feature view` settles one, `terms check FILE` finds retired words, a Stop hook asks Claude to restate a reply that used one, `terms statusline` shows the open count.",
       "category": "productivity"
+    },
+    {
+      "name": "dec",
+      "source": "./tools/dec",
+      "description": "Per-session decision ledger, stored in the project: `dec` lists the decisions Claude put to you with status, recommendation and what was agreed, `dec 3 answer...` settles one, `dec promote 3` promotes it to an ADR in docs/decisions/, `dec statusline` shows the open count.",
+      "category": "productivity"
     }
   ]
 }

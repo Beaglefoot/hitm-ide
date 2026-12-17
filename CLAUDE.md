@@ -13,7 +13,7 @@ decisions, tickets, messages and files become symbols with hover cards and links
   reasons. The index below lists them.
 - [README.md](README.md): how to run it, how the code fits together, and the checks.
 - `tools/`: the command-line tools HITM is built on, one plugin folder each, with its
-  own README ([tools/terms](tools/terms/README.md)).
+  own README ([tools/terms](tools/terms/README.md), [tools/dec](tools/dec/README.md)).
 
 ## Keeping them current
 

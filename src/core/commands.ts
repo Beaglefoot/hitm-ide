@@ -42,13 +42,15 @@ export function needsClaude(c: Command): boolean {
 export const bundledBin: string | undefined = typeof __dirname === "string" ? join(__dirname, "bin") : undefined;
 
 /**
- * The tool to run. `terms` is always the one the extension ships, even when the user has
- * another, so the terms server and the tool it asks are the same version. `dec` is its
- * `~/.local/bin` link when there is one, else its name on PATH.
+ * The tool to run: always the one the extension ships, even when the user has another, so
+ * the terms server and the tool it asks are the same version, and the ledger and ADR index
+ * are written in the shape the extension reads. Where the source runs unbundled, the
+ * tool's `~/.local/bin` link when there is one, else its name on PATH.
  */
 export function binary(tool: Tool): string {
   // ADR 20261217-102447: `terms` is always the copy the extension ships.
-  if (tool === "terms" && bundledBin) return join(bundledBin, "terms");
+  // ADR 20261217-115717: so is `dec`, whose ledger and index the extension reads.
+  if (bundledBin) return join(bundledBin, tool);
   const linked = join(homedir(), ".local", "bin", tool);
   return existsSync(linked) ? linked : tool;
 }

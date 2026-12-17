@@ -268,8 +268,9 @@ export class ClaudeSession {
         append: o.appendPrompt ? `${markup}\n\n${o.appendPrompt}` : markup,
       },
       canUseTool: o.canUseTool,
-      // ADR 20261217-102448: Claude's own `terms` calls run the copy the extension ships,
-      // first on the session's PATH; nothing is linked into the home folder.
+      // ADR 20261217-102448, ADR 20261217-115717: Claude's own `terms` and `dec` calls
+      // run the copies the extension ships, first on the session's PATH; nothing is
+      // linked into the home folder.
       env: { ...process.env, PATH: pathWithBundled() },
       // Off on the first turn, in plan mode, and when settings.json has promptSuggestionEnabled: false.
       promptSuggestions: true,
