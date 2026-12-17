@@ -102,6 +102,8 @@ let attachments: Attachment[] = [];
 let costs: Costs = {};
 /** What is known about each ticket, from the project's ticket records. */
 let tickets = new Map<string, TicketCard>();
+/** P41: the note Go to origin last put up, and the entry it is above (none: the start); see placeOriginNote. */
+let shownNote: { text: string; entryId: string } | undefined;
 let fetchCost = "";
 /**
  * Marks references to items that do not exist as errors, wherever they are
@@ -572,6 +574,7 @@ function renderAll(): void {
   const top = log.scrollTop;
   const stick = nearBottom();
   log.replaceChildren(...entries.map(entryElement));
+  if (entries.length) placeOriginNote();
   linkFiles(log);
   void drawDiagrams(log);
   addCopyButtons(log);
@@ -936,6 +939,36 @@ function flashEntry(target: HTMLElement, at: HTMLElement = target): void {
   target.classList.remove("flash");
   void target.offsetWidth; // restart the animation when the same message is cited twice
   target.classList.add("flash");
+}
+
+/**
+ * P41: the band Go to origin puts above the message it lands on, or at the start
+ * when only the session is known, naming what it is the origin of. One at a time,
+ * closed with its ×; kept when the log is drawn again, as when the ledger comes.
+ */
+function placeOriginNote(): HTMLElement | undefined {
+  log.querySelector(".origin-note")?.remove();
+  if (!shownNote) return undefined;
+  const { entryId } = shownNote;
+  const before = entryId ? Array.from(log.querySelectorAll<HTMLElement>("article.entry")).find((el) => el.dataset.id === entryId) : undefined;
+  const note = document.createElement("div");
+  note.className = "origin-note";
+  note.setAttribute("role", "note");
+  const said = document.createElement("span");
+  said.textContent = shownNote.text;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "origin-note-close";
+  close.title = "Close";
+  close.setAttribute("aria-label", "Close");
+  close.textContent = "×";
+  close.addEventListener("click", () => {
+    shownNote = undefined;
+    note.remove();
+  });
+  note.append(said, close);
+  log.insertBefore(note, before ?? log.firstChild);
+  return note;
 }
 
 /** Inserts [[M<n>]] at the cursor in the composer. */
@@ -1440,8 +1473,11 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       if (hover.shown?.dataset.kind === "ticket") hover.refresh();
       break;
     case "reveal": {
-      const target = Array.from(log.querySelectorAll<HTMLElement>("article.entry")).find((el) => el.dataset.id === m.entryId);
+      const target = m.entryId ? Array.from(log.querySelectorAll<HTMLElement>("article.entry")).find((el) => el.dataset.id === m.entryId) : undefined;
+      if (m.note) shownNote = { text: m.note, entryId: target ? m.entryId : "" };
+      const note = m.note ? placeOriginNote() : undefined;
       if (target) flashEntry(target, m.side ? target.querySelector<HTMLElement>(`mark.side-anchor[data-side="${m.side}"]`) ?? undefined : undefined);
+      else note?.scrollIntoView({ block: "start", behavior: "smooth" });
       break;
     }
     case "commands":

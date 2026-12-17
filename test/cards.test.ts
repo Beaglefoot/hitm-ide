@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hintCard, retiredCard, termCard, termKey } from "../webview/cards.ts";
+import { decisionCard, hintCard, retiredCard, termCard, termKey } from "../webview/cards.ts";
+import { ticketCardHtml } from "../webview/ticketCard.ts";
+import { NO_ORIGIN, originNote } from "../src/core/origin.ts";
 import { hoverMarkdown } from "../src/core/termMatch.ts";
 import type { TermEntry } from "../src/core/types.ts";
 
@@ -52,4 +54,34 @@ test("F12 and Shift+F12 on a focused term, retired word or near match ask for it
   assert.equal(termKey(key("F12"), el("decision", "D1")), undefined);
   assert.equal(termKey(key("Enter"), el("term", "T1")), undefined);
   assert.equal(termKey(key("F12"), undefined), undefined);
+});
+
+test("a card about something that records its origin has Go to origin, carrying it (P41)", () => {
+  const origin = { session: "aaaa1111-2222-3333-4444-555555555555", message: "u1", gist: 'the "pop-up" is it' };
+  const coined = { ...card, origin };
+  for (const html of [termCard(coined), retiredCard(coined, "pop-up"), decisionCard({ id: 3, status: "decided", text: "Where", rec: "", answer: "here", origin })]) {
+    assert.match(html, /data-action="go-to-origin" data-session="aaaa1111-2222-3333-4444-555555555555" data-message="u1" data-gist="the &#34;pop-up&#34; is it"/);
+  }
+  assert.match(decisionCard({ id: 3, status: "promoted", text: "Where", rec: "", answer: "here", adr: "20261217-120000", origin }), /go-to-origin/);
+  assert.match(ticketCardHtml("PLT-1", { key: "PLT-1", links: [], cited: 1, fetching: false, origin }, { fetchCost: "~1k", fetchLabel: "Fetch", graph: "show" }), /go-to-origin/);
+  for (const html of [termCard(card), decisionCard({ id: 3, status: "decided", text: "Where", rec: "", answer: "here" })]) assert.doesNotMatch(html, /go-to-origin/);
+  // What the note where it lands names comes along.
+  assert.match(termCard({ ...card, origin: { ...origin, of: "hover card · T1", number: 7 } }), /data-of="hover card · T1" data-number="7"/);
+});
+
+test("a card about something with no recorded origin says so above its buttons, and why (P41)", () => {
+  const not = (why: string) => `<p class="muted origin-none">${why.replace(/'/g, "&#39;")}</p>`;
+  assert.ok(termCard(card).includes(not(NO_ORIGIN.term)));
+  assert.ok(decisionCard({ id: 3, status: "decided", text: "Where", rec: "", answer: "here" }).includes(not(NO_ORIGIN.decision)));
+  assert.ok(decisionCard({ id: 3, status: "promoted", text: "Where", rec: "", answer: "here", adr: "20261217-120000" }).includes(not(NO_ORIGIN.decision)));
+  assert.ok(ticketCardHtml("PLT-1", { key: "PLT-1", links: [], cited: 0, fetching: false }, { fetchCost: "~1k", fetchLabel: "Fetch", graph: "show" }).includes(not(NO_ORIGIN.ticket)));
+  // An open decision is settled later, and gets its origin then.
+  assert.doesNotMatch(decisionCard({ id: 4, status: "open", text: "When", rec: "now", answer: "" }), /Origin not recorded/);
+});
+
+test("the note where Go to origin lands names the item, and says when the message was not recorded (P41)", () => {
+  const o = { session: "a41a41a4", of: "ADR 20261201-090000: Cache stays warm", number: 7 };
+  assert.equal(originNote(o, true), "Origin of ADR 20261201-090000: Cache stays warm");
+  assert.equal(originNote(o, false), "Origin of ADR 20261201-090000: Cache stays warm. Decided in this session as #7; the message it was settled in was not recorded.");
+  assert.equal(originNote({ session: "a41a41a4" }, false), "Origin. The message it was settled in was not recorded.");
 });

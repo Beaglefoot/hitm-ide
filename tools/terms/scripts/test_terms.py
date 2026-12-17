@@ -44,7 +44,8 @@ def project(tmp_path):
 def terms(project):
     """Run terms in PROJECT (or cwd=) as Claude session SESSION, colour off unless asked."""
     def run(*args, cwd=None, stdin="", colour=False, extra=None):
-        env = {**os.environ, "NO_COLOR": "1", "CLAUDE_CODE_SESSION_ID": SESSION, **(extra or {})}
+        env = {**os.environ, "NO_COLOR": "1", "CLAUDE_CODE_SESSION_ID": SESSION,
+               "CLAUDE_CONFIG_DIR": str(project.parent / "claude-home"), **(extra or {})}
         env.pop("COLUMNS", None)
         if not (extra or {}).get("CLAUDECODE"):
             env.pop("CLAUDECODE", None)
@@ -69,6 +70,22 @@ def stored(project):
     entries = [{**e, "id": ids[key], "words": {w: sightings.get(w, []) for w in e["words"]}}
                for key, e in shared(project)["entries"].items()]
     return sorted(entries, key=lambda e: e["id"])
+
+
+def test_propose_notes_the_message_the_term_was_coined_in_and_keeps_it_in_the_shared_list(terms, project):
+    folder = project.parent / "claude-home" / "projects" / "-tmp-proj"
+    folder.mkdir(parents=True)
+    lines = [
+        {"type": "user", "uuid": "u1", "sessionId": SESSION, "message": {"content": "[M4] The pop-up and the hover summary are the same thing"}},
+        {"type": "assistant", "uuid": "a1", "sessionId": SESSION, "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}},
+        {"type": "user", "uuid": "u2", "sessionId": SESSION, "message": {"content": [{"type": "tool_result", "tool_use_id": "t1"}]}},
+    ]
+    (folder / f"{SESSION}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    assert terms("propose", "The card over a word", "-w", "pop-up", "-w", "hover summary", "-r", "hover card").returncode == 0
+    origin = {"session": SESSION, "message": "u1", "gist": "The pop-up and the hover summary are the same thing"}
+    assert shared(project)["entries"]["hover card"]["origin"] == origin
+    assert terms("1", "hover card").returncode == 0
+    assert shared(project)["entries"]["hover card"]["origin"] == origin
 
 
 def test_propose_lists_an_open_entry_with_its_recommendation_and_sighting_counts(terms):

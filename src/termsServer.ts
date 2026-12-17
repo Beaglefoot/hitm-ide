@@ -724,7 +724,7 @@ async function references(project: Project, entry: TermEntry, withDefinition: bo
 
 /** An entry as a card shows it, without its marks. */
 function cardEntry(e: TermEntry): TermEntry {
-  return { id: e.id, status: e.status, idea: e.idea, rec: e.rec, term: e.term, words: e.words };
+  return { id: e.id, status: e.status, idea: e.idea, rec: e.rec, term: e.term, words: e.words, ...(e.origin ? { origin: e.origin } : {}) };
 }
 
 /** What a near-match hint carries for its card. */

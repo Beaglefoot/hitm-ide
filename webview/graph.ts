@@ -5,6 +5,7 @@ import mermaid from "mermaid";
 import { ticketGraph, ticketLink, type GraphTicket } from "../src/core/tickets.ts";
 import type { FromGraph, TicketCard, ToGraph } from "../src/core/types.ts";
 import { escapeHtml, ticketCardHtml } from "./ticketCard.ts";
+import { originOf } from "./origin.ts";
 
 declare function acquireVsCodeApi(): { postMessage(message: FromGraph): void };
 const vscode = acquireVsCodeApi();
@@ -111,6 +112,7 @@ card.addEventListener("click", (e) => {
     vscode.postMessage({ type: "listChildren", key });
   } else if (b.dataset.action === "center-ticket") vscode.postMessage({ type: "center", key });
   else if (b.dataset.action === "open-ticket") vscode.postMessage({ type: "openUrl", url: b.dataset.url ?? "" });
+  else if (b.dataset.action === "go-to-origin") vscode.postMessage({ type: "goToOrigin", origin: originOf(b) });
 });
 
 window.addEventListener("message", (event: MessageEvent<ToGraph>) => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { transcriptEntries, type TranscriptMessage } from "../src/core/transcript.ts";
+import { settledAt, transcriptEntries, type TranscriptMessage } from "../src/core/transcript.ts";
 
 const user = (uuid: string, content: unknown, extra: Partial<TranscriptMessage> = {}): TranscriptMessage => ({
   type: "user",
@@ -112,4 +112,26 @@ test("a CLI session's messages are marked as written without the markup instruct
   assert.deepEqual(cli.entries.map((e) => e.unmarked), [true, true, undefined]);
   const panel = transcriptEntries([user("u1", "[M1] Hi"), assistant("a1", [{ type: "text", text: "[[D1]]" }])]);
   assert.deepEqual(panel.entries.map((e) => e.unmarked), [undefined, undefined]);
+});
+
+test("an old ADR's decision is found where Claude settled it: the user's message before dec N (P41)", () => {
+  const bash = (uuid: string, id: string, command: string) => assistant(uuid, [{ type: "tool_use", id, name: "Bash", input: { command } }]);
+  const messages = [
+    user("u1", "Where should the cards go?"),
+    bash("a1", "t1", 'dec add "Where cards go" -r "the panel"'),
+    user("r1", [{ type: "tool_result", tool_use_id: "t1", content: "#7 added" }]),
+    user("u2", "agree"),
+    bash("a2", "t2", 'cd /p && dec 7 "the panel"'),
+    user("r2", [{ type: "tool_result", tool_use_id: "t2", content: "#7 decided" }]),
+    user("u2b", "Promote it"),
+    bash("a3", "t3", "dec promote 7 -t 'Cards go in the panel' <<'EOF'\nas typed: `/dec 7 agree`\ndec 7 again\nEOF\necho `dec 7 x`; dec 17 later"),
+    user("u3", "<command-name>/dec</command-name><command-args>8 no</command-args>"),
+  ];
+  // Not where a later command quotes `/dec 7` in its text, or names dec 7 elsewhere on its line.
+  assert.equal(settledAt(messages, 7), "u2");
+  // The user's own /dec N is where it was settled.
+  assert.equal(settledAt(messages, 8), "u3");
+  // Added already settled, or never settled: not found.
+  assert.equal(settledAt(messages, 9), undefined);
+  assert.equal(settledAt(messages, 1), undefined);
 });

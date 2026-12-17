@@ -10,6 +10,7 @@
 
 import { basename, dirname } from "node:path";
 import * as vscode from "vscode";
+import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import type { FileSection } from "./core/fileItems.ts";
 import { adrRows, ticketRows, unmentionedTickets, whereRaised } from "./core/lists.ts";
 import { documents } from "./documents.ts";
@@ -159,6 +160,9 @@ class SidebarView implements vscode.WebviewViewProvider {
         if (folder) void this.view?.webview.postMessage({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(folder, m.id) } satisfies CodeNamesMessage);
         return;
       }
+      case "goToOrigin":
+        await vscode.commands.executeCommand(HOVER_COMMANDS.origin, m.origin);
+        return;
       case "openFile":
         // An ADR's row or a link in its card: the decision file, which has a full
         // path; a row of the file's section: the file, at the item's first place.

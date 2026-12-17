@@ -30,6 +30,20 @@ writes the decision as an ADR in `docs/decisions/` (a title, the decision on its
 why) and `dec promote` files it, with the decision it replaces marked and the index
 rewritten. The promoted card links the ADR.
 
+**Go to origin** is on the card of a term, a decision, an ADR or a ticket that records
+where it came from, in the panel, the sidebar, the outline and the editor's hover; the
+**HITM: Go to origin** command does the same for what is under the editor's cursor. It
+opens the session at that message: the one a term was proposed in (`terms propose`
+notes it), the one a decision was settled in (`dec N` notes it, and `dec promote`
+writes it into the ADR as `origin:` and `gist:`), or the first citation a ticket's
+record keeps. A band above that message names what it is the origin of. An older ADR
+names only its session and its decision's number there: the message is the one before
+Claude's `dec N <answer>` (or the user's `/dec N`) in that transcript, else the session
+opens at its start and the band says the message was not recorded. When the
+transcript is gone (cleaned up, or a teammate's), a message shows the gist instead. A
+card whose item records no origin says **Origin not recorded** where the button would
+be, and its tooltip says why.
+
 Cards read the project's term list (`terms path`, with its T numbers from
 `terms.local.json` beside it), this session's decision ledger (`dec path`) and the
 project's Markdown files, and update when any of them changes.

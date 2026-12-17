@@ -3,6 +3,7 @@
 // It also owns the side discussions' saved state; each one shows in a SidePanel.
 
 import * as vscode from "vscode";
+import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -257,10 +258,10 @@ export class ConversationPanel implements Listed {
     await this.command(text.trim());
   }
 
-  /** Shows the panel scrolled to an entry, or a side discussion's passage in it, flashing it. */
-  revealEntry(entryId: string, side?: number): void {
+  /** Shows the panel scrolled to an entry, or a side discussion's passage in it, flashing it; NOTE, a band saying why, above it. */
+  revealEntry(entryId: string, side?: number, note?: string): void {
     this.panel.reveal(undefined, false);
-    this.post({ type: "reveal", entryId, ...(side ? { side } : {}) });
+    this.post({ type: "reveal", entryId, ...(side ? { side } : {}), ...(note ? { note } : {}) });
   }
 
   /** Brings the panel forward. */
@@ -693,6 +694,9 @@ export class ConversationPanel implements Listed {
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "goToOrigin":
+        await vscode.commands.executeCommand(HOVER_COMMANDS.origin, m.origin);
         return;
       case "openFile":
         await this.openFile(m.path, m.line);

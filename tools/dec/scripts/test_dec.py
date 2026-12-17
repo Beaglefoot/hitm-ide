@@ -41,7 +41,7 @@ def dec(project):
     """Run dec in PROJECT (or cwd=) as Claude session SESSION (session=None for a plain
     pane), colour off unless asked."""
     def run(*args, cwd=None, stdin="", colour=False, session=SESSION):
-        env = {**os.environ, "NO_COLOR": "1"}
+        env = {**os.environ, "NO_COLOR": "1", "CLAUDE_CONFIG_DIR": str(project.parent / "claude-home")}
         for name in ("COLUMNS", "CLAUDE_CODE_SESSION_ID"):
             env.pop(name, None)
         if session:
@@ -435,7 +435,7 @@ def test_promote_writes_the_file_rewrites_the_index_and_marks_the_row(dec, proje
     assert f"#1 promoted to ADR {adr}: docs/decisions/{name}" in out.stdout
     assert (project / "docs" / "decisions" / name).read_text() == "\n".join([
         "---", f"id: {adr}", "status: active", f"date: {adr[:4]}-{adr[4:6]}-{adr[6:8]}", "topic: panel",
-        f"origin: session {SESSION[:8]} #1", "---", "# Cards go in the panel", "",
+        f"origin: session {SESSION} #1", "---", "# Cards go in the panel", "",
         "Cards show in the panel.\n\n## Why\nThe editor has no room.", ""])
     assert f"- [ADR {adr}]({name}) Cards go in the panel" in (project / "docs" / "decisions" / "INDEX.md").read_text()
     assert dec("index", "--check").returncode == 0
@@ -448,6 +448,62 @@ def test_promote_writes_the_file_rewrites_the_index_and_marks_the_row(dec, proje
         refused = dec(*args)
         assert refused.returncode == 1 and f"--replaces {adr}" in refused.stderr
     assert "answer:   in the panel" in dec("1").stdout
+
+
+def write_transcript(project, entries, session=SESSION):
+    """A Claude Code transcript for SESSION under the test's CLAUDE_CONFIG_DIR, one entry a line."""
+    folder = project.parent / "claude-home" / "projects" / "-tmp-proj"
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps({"sessionId": session, **e}) for e in entries]
+    (folder / f"{session}.jsonl").write_text("\n".join(lines) + "\n")
+
+
+def said(uuid, content, **more):
+    return {"type": "user", "uuid": uuid, "message": {"role": "user", "content": content}, **more}
+
+
+def replied(uuid, text):
+    return {"type": "assistant", "uuid": uuid, "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+
+
+def test_answering_notes_the_message_it_was_settled_in_and_promote_writes_it(dec, project):
+    write_transcript(project, [
+        said("u1", "[M1] Where should the cards go?"),
+        replied("a1", "Two places would work."),
+        said("u2", "[M2] Put them in the panel, since the editor has no room for them"),
+        {"type": "assistant", "uuid": "a2", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}},
+        said("u3", [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+        said("u4", "<system-reminder>context</system-reminder>", isMeta=True),
+    ])
+    dec("add", "Where cards go", "-r", "panel")
+    dec("1", "in the panel")
+    row = json.loads((project / ".claude" / "decisions" / f"{SESSION}.json").read_text())["decisions"][0]
+    assert row["origin"] == {"session": SESSION, "message": "u2",
+                             "gist": "Put them in the panel, since the editor has no room for them"}
+    assert f"origin:   session {SESSION[:8]}: Put them in the panel" in dec("1").stdout
+    assert dec("promote", "1", "-t", "Cards").returncode == 0
+    [name] = adr_files(project)
+    text = (project / "docs" / "decisions" / name).read_text()
+    assert f"origin: session {SESSION} message u2\n" in text
+    assert 'gist: "Put them in the panel, since the editor has no room for them"\n' in text
+
+
+def test_a_short_answer_quotes_claudes_last_sentence_before_it(dec, project):
+    write_transcript(project, [
+        said("u1", "[M1] Look at P41"),
+        replied("a1", "Here is what I found.\n\n```text\nnot this.\n```\n\nShould the **cache** stay warm? (#1)"),
+        said("u2", "<command-name>/dec</command-name>\n<command-args>1 agree</command-args>"),
+        said("u3", "<local-command-stdout>#1 decided</local-command-stdout>"),
+    ])
+    dec("add", "Cache", "-a", "warm")
+    row = json.loads((project / ".claude" / "decisions" / f"{SESSION}.json").read_text())["decisions"][0]
+    assert row["origin"] == {"session": SESSION, "message": "u2", "gist": "Should the cache stay warm? (#1) → /dec 1 agree"}
+
+
+def test_without_a_transcript_a_decision_has_no_origin(dec, project):
+    dec("add", "Cache", "-a", "warm")
+    row = json.loads((project / ".claude" / "decisions" / f"{SESSION}.json").read_text())["decisions"][0]
+    assert "origin" not in row
 
 
 def test_promote_without_text_keeps_the_answer_and_refuses_an_open_row(dec, project):

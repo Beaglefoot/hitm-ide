@@ -234,6 +234,7 @@ in one step; ADRs are left as they are.
 - ADR 20261217-102447: The extension always runs the `terms` it ships, whatever else is installed
 - ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
 - ADR 20261217-102449: CI installs `terms` with pip from hitm-ide's git URL at a `terms-v` tag
+- ADR 20261217-192319: A term's origin is kept in its entry in the shared term list
 
 ## Decisions
 
@@ -254,7 +255,8 @@ id: 20261106-163402
 status: active          # or: replaced by 20261201-090000
 date: 2026-11-06
 topic: side-discussions
-origin: session cdf890cd #12
+origin: session cdf890cd-… message 3f2a…
+gist: "Should side discussions fork? → agree"
 ---
 # Side discussions fork the main session
 
@@ -283,6 +285,7 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261217-115716: `dec` is developed and released in hitm-ide, the whole folder came over, and agent-skills syncs its copy from here
 - ADR 20261217-115717: The extension always runs the `dec` it ships, and Claude finds it on PATH with `terms`
 - ADR 20261217-115718: CI installs `dec` with pip from hitm-ide's git URL at a `dec-v` tag
+- ADR 20261217-192318: An ADR's front matter names its origin by whole session and message ids, with the gist on a line of its own
 
 Later: decisions as comment threads on lines (open, resolved), like review
 threads.
@@ -327,7 +330,11 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 - ADR 20261208-160150: Document references stay with the editor's Markdown reader, apart from the term index
 - ADR 20261208-160154: A not-here mark is a shared judgment about one place
 - ADR 20261216-144051: `terms rm` and `terms reopen` put and take back a not-here mark at a place, and `terms N` lists them
-- ADR 20261208-160120: Transcripts are indexed locally, and an origin is kept with a gist and an archived transcript
+- ADR 20261217-192308: Transcripts are indexed locally, and an origin is the user's message a term was proposed or a decision settled in
+- ADR 20261217-192317: An origin's gist quotes the user's message, after Claude's last sentence before it when the message is short
+- ADR 20261217-192328: Every card about a term, a decision, an ADR or a ticket has Go to origin, and a command does it for the editor's cursor
+- ADR 20261217-192329: A card whose item has no origin says so above its buttons, with the reason
+- ADR 20261217-192330: Go to origin lands under a band naming the item, and an old ADR is found where its decision number was settled
 - ADR 20261216-144052: Open session lists the project's sessions, and one that is not the main conversation opens read-only beside it
 - ADR 20261208-160139: Continue resumes the session, or forks it when a terminal may have it open
 - ADR 20261216-144053: A message is addressed by its session and entry id, through a `vscode://` link that works from anywhere

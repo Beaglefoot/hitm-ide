@@ -384,6 +384,9 @@ export function ticketCard(r: TicketRecord, fetching: boolean, listing = false):
     ...(r.childrenListed ? { children: (r.children ?? []).map((key) => ({ key })), childrenListed: r.childrenListed } : {}),
     ...(r.childrenTotal ? { childrenTotal: r.childrenTotal } : {}),
     cited: r.cited.length,
+    ...(r.cited[0]
+      ? { origin: { session: r.cited[0].session, message: r.cited[0].entry, gist: r.cited[0].quote, of: r.title?.value ? `${r.key}: ${r.title.value}` : r.key } }
+      : {}),
     fetching,
     listing,
   };

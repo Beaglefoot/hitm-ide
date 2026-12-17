@@ -53,11 +53,33 @@ test("a decision file is one item: its id, title, opening paragraph and front ma
     line: 8,
     text: "Side discussions fork the main session",
     context: "A side discussion starts as a fork of the main session.",
-    decision: { id: "20261106-163402", status: "active", replaced: false, date: "2026-11-06", topic: "side-discussions" },
+    decision: { id: "20261106-163402", status: "active", replaced: false, date: "2026-11-06", topic: "side-discussions", origin: { session: "cdf890cd", number: 12, of: "ADR 20261106-163402: Side discussions fork the main session" } },
   });
   // No id in the front matter: the file's name gives it.
   assert.equal(old.key, "adr:20261101-090000");
   assert.deepEqual(old.decision, { id: "20261101-090000", status: "replaced by 20261106-163402", replaced: true, replacedBy: "20261106-163402", topic: "side-discussions" });
+});
+
+test("an ADR's origin names its session and message, and its gist keeps a # inside the quotes (P41)", () => {
+  const text = [
+    "---",
+    "id: 20261217-120000",
+    "origin: session aaaa1111-2222-3333-4444-555555555555 message bbbb1111-2222-3333-4444-555555555555",
+    'gist: "Should the cache stay? (#1) → \\"agree\\""',
+    "topic: cache # a comment",
+    "---",
+    "# Keep the cache",
+  ].join("\n");
+  const d = read("docs/decisions/20261217-120000-keep-the-cache.md", text)!.decision!;
+  assert.deepEqual(d.origin, {
+    session: "aaaa1111-2222-3333-4444-555555555555",
+    message: "bbbb1111-2222-3333-4444-555555555555",
+    gist: 'Should the cache stay? (#1) → "agree"',
+    of: "ADR 20261217-120000: Keep the cache",
+  });
+  assert.equal(d.topic, "cache");
+  const card = documentCard(read("docs/decisions/20261217-120000-keep-the-cache.md", text)!);
+  assert.match(card, /data-action="go-to-origin" data-session="aaaa1111-2222-3333-4444-555555555555" data-message="bbbb1111-2222-3333-4444-555555555555"/);
 });
 
 test("a hand-written file needs no front matter or heading; a file with no id is not a decision", () => {
@@ -125,7 +147,7 @@ test("a decision's card: id, status, topic, title, date and opening paragraph", 
   assert.equal(
     words(documentCard(fork, get)),
     "ADR 20261106-163402 active side-discussions Side discussions fork the main session Decided 2026-11-06. " +
-      "A side discussion starts as a fork of the main session. Click to open docs/decisions/20261106-163402-side-discussions-fork.md.",
+      "A side discussion starts as a fork of the main session. Go to origin Click to open docs/decisions/20261106-163402-side-discussions-fork.md.",
   );
 });
 
@@ -140,7 +162,7 @@ test("the editor's card reads as the panel's, with Open for the panel's click", 
     const replacedBy = item.decision?.replacedBy ? get(`adr:${item.decision.replacedBy}`) : undefined;
     const at: RefAt = { kind: "document", item, needs: [], ...(replacedBy ? { replacedBy } : {}) };
     const panel = words(documentCard(item, get)).replace(/ Click to open \S+\.$/, "");
-    assert.equal(words(refHover(at, {})).replace(/ Open$/, ""), panel);
+    assert.equal(words(refHover(at, {})).replace(/ Open( Go to origin)?$/, "$1"), panel);
     assert.doesNotMatch(refMarkdown(at), /<[a-z]/);
   }
   const key = "adr:20990101-000000";

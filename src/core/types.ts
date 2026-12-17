@@ -9,6 +9,22 @@ import type { IssueContext } from "./issues.ts";
 
 export type TermStatus = "open" | "settled" | "dismissed";
 
+/**
+ * Where a term was coined, a decision settled or a ticket first cited (P41): the
+ * session and the message in its transcript, and a gist quoted from it that stands
+ * in when the transcript is gone. An old ADR names only the first 8 characters of
+ * its session, and the number its decision had in that session's ledger.
+ */
+export interface Origin {
+  session: string;
+  message?: string;
+  gist?: string;
+  /** What it is the origin of, as the note where Go to origin lands names it: `ADR 20261217-145538: Cards go in the panel`. */
+  of?: string;
+  /** An old ADR's decision number in its session's ledger, for finding where it was settled. */
+  number?: number;
+}
+
 export interface TermEntry {
   id: number;
   status: TermStatus;
@@ -20,6 +36,8 @@ export interface TermEntry {
   notHere?: NotHere[];
   /** How many places in how many files of the project's Markdown its words appear in, from the `terms` index. */
   spread?: { places: number; files: number };
+  /** The message it was proposed in, as `terms propose` recorded it. */
+  origin?: Origin;
 }
 
 /**
@@ -47,6 +65,8 @@ export interface Decision {
   answer: string;
   /** A promoted decision's ADR id (`dec promote`, P33). */
   adr?: string;
+  /** The message it was settled in, as `dec` recorded it. */
+  origin?: Origin;
 }
 
 /**
@@ -87,6 +107,8 @@ export interface DecisionRecord {
   replacedBy?: string;
   date?: string;
   topic?: string;
+  /** The message it was settled in, from its `origin:` and `gist:` lines. */
+  origin?: Origin;
 }
 
 /** What the panel knows about the project's terms and this session's decisions. */
@@ -134,6 +156,8 @@ export interface TicketCard {
   childrenTotal?: number;
   /** How many places cite it. */
   cited: number;
+  /** Its first citation that its record still keeps. */
+  origin?: Origin;
   fetching: boolean;
   /** Its children are being listed. */
   listing?: boolean;
@@ -314,8 +338,12 @@ export type ToWebview =
   /** What is known about tickets, and what a fetch costs, worded ("~41k tokens"). */
   | { type: "tickets"; tickets: TicketCard[]; fetchCost: string }
   /** Scroll to an entry and flash it, such as where a decision was raised. */
-  /** Scrolls to an entry and flashes it; with side, to that side discussion's passage in it. */
-  | { type: "reveal"; entryId: string; side?: number }
+  /**
+   * Scrolls to an entry and flashes it; with side, to that side discussion's passage
+   * in it. With note, a band above it says why (P41); an empty entryId puts the band
+   * at the start.
+   */
+  | { type: "reveal"; entryId: string; side?: number; note?: string }
   /** Bring back is writing its summary. */
   | { type: "working"; label: string | null }
   /** The model the session runs on, for the top bar; null when it is not known. */
@@ -421,7 +449,8 @@ export type FromGraph =
   | { type: "fetch"; key: string }
   | { type: "listChildren"; key: string }
   | { type: "center"; key: string }
-  | { type: "openUrl"; url: string };
+  | { type: "openUrl"; url: string }
+  | { type: "goToOrigin"; origin: Origin };
 
 export type FromWebview =
   | { type: "ready" }
@@ -437,6 +466,8 @@ export type FromWebview =
   | { type: "cardLook"; look: CardLook }
   /** Go to definition, or with references Find references, for term T<id> (P84), as F12 and Shift+F12 in a document. */
   | { type: "showTerm"; id: number; references: boolean }
+  /** Go to origin on a card (P41): the panel at the message, or the gist when the transcript is gone. */
+  | { type: "goToOrigin"; origin: Origin }
   /** Rename… on a settled term's card (P28): asks for the new term, then renames it as F2 does. */
   | { type: "renameTerm"; id: number }
   /** The code names of term T<id> (P93), for its card; the answer is ToWebview "codeNames". */

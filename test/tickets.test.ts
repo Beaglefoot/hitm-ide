@@ -8,7 +8,7 @@ import { readsOnly, trackerAnswers } from "../src/core/ticketFetch.ts";
 import { readRecords, writeRecord } from "../src/core/ticketStore.ts";
 import {
   addCitation, applyChildren, applyFacts, canListChildren, emptyRecord, formatRecord, neighbours, parseRecord, quoteAround,
-  statusClass, ticketGraph, type TicketRecord,
+  statusClass, ticketCard, ticketGraph, type TicketRecord,
 } from "../src/core/tickets.ts";
 
 const facts = {
@@ -226,4 +226,12 @@ test("a lookup reached the tracker only when one of its MCP calls came back with
   assert.equal(trackerAnswers([call("a", "ToolSearch"), result("a")]), 0);
   assert.equal(trackerAnswers([call("b", "mcp__atlassian__getJiraIssue"), result("b", true)]), 0);
   assert.equal(trackerAnswers([call("a", "ToolSearch"), result("a"), call("b", "mcp__atlassian__getJiraIssue"), result("b")]), 1);
+});
+
+test("a ticket's origin is the first citation its record keeps (P41)", () => {
+  const r = emptyRecord("PLT-1");
+  assert.equal(ticketCard(r, false).origin, undefined);
+  addCitation(r, { at: "2026-12-15T10:00:00Z", session: "s2", entry: "e2", quote: "later" });
+  addCitation(r, { at: "2026-12-14T10:00:00Z", session: "s1", entry: "e1", quote: "PLT-1 drops orders" });
+  assert.deepEqual(ticketCard(r, false).origin, { session: "s1", message: "e1", gist: "PLT-1 drops orders", of: "PLT-1" });
 });

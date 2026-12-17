@@ -56,7 +56,9 @@ usage: dec [-d DIR] [-s SESSION] [COMMAND]
 Lasting decisions are the project's record, apart from the ledgers: one Markdown
 file each in docs/decisions/ of the current checkout, named by its id (the UTC
 creation time, 20261106-163402) and a slug. Front matter is optional: id, status
-(active, or replaced by ID), date, topic, origin; the title is the first heading.
+(active, or replaced by ID), date, topic, origin (the session and the message a
+decision was settled in, which dec records from the transcript) and its gist; the
+title is the first heading.
 INDEX.md lists the active ones by topic, then the replaced ones.
 
 Free text needs no quotes: `dec 3 we keep the cache` records "we keep the cache".
@@ -213,6 +215,126 @@ def add_decision(data: Ledger, text: str, rec: str, answer: str) -> Decision:
     return d
 
 
+# --- origin: the message a decision was settled in --------------------------------------
+# ADR 20261217-192308: a decision's origin is the newest user message when `dec N`
+# settles it, by session id + message id. ADR 20261217-192317: its gist quotes that
+# message, after Claude's last sentence before it when short. `terms` keeps the same code.
+
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+PANEL_NUMBER = re.compile(r"^\[M\d+\] ")  # the panel sends a message as "[M7] text"
+SHORT_GIST = 40  # a message shorter than this ("agree") gets Claude's sentence before it
+GIST_LENGTH = 200
+
+
+def transcript_file(session: str) -> str | None:
+    """The transcript Claude Code keeps for SESSION, under any project's folder."""
+    if not SESSION_ID.fullmatch(session):
+        return None
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    found = glob.glob(os.path.join(base, "projects", "*", session + ".jsonl"))
+    return max(found, key=os.path.getmtime) if found else None
+
+
+def tag(text: str, name: str) -> str | None:
+    m = re.search(rf"<{name}>(.*?)</{name}>", text, re.S)
+    return m.group(1) if m else None
+
+
+def user_message(item: dict) -> str | None:
+    """What the user wrote in a transcript entry, as the panel shows it: a slash command as
+    typed; None for a tool result, injected context, a command's output or a status line."""
+    if item.get("type") != "user" or item.get("isMeta") or item.get("isCompactSummary"):
+        return None
+    content = item.get("message", {}).get("content")
+    if isinstance(content, list):
+        if any(b.get("type") == "tool_result" for b in content if isinstance(b, dict)):
+            return None
+        content = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    if not isinstance(content, str):
+        return None
+    text = REMINDER.sub("", content).strip()
+    if not text or text.startswith(("<task-notification>", "[Request interrupted", "<local-command-", "<bash-std")):
+        return None
+    name, shell = tag(text, "command-name"), tag(text, "bash-input")
+    if shell is not None:
+        return f"! {shell.strip()}"
+    if name is not None:
+        args = (tag(text, "command-args") or "").strip()
+        return f"{name.strip()} {args}".strip()
+    return PANEL_NUMBER.sub("", text)
+
+
+def last_sentence(text: str) -> str:
+    """The last sentence of Claude's text, without code fences or bold marks."""
+    flat = " ".join(re.sub(r"```.*?```", " ", text, flags=re.S).replace("**", "").split())
+    sentences = [s for s in re.split(r"(?<=[.?!:])\s+", flat) if s.strip()]
+    found = sentences.pop() if sentences else ""
+    # A tail with no words, such as "(#1)", belongs to the sentence before it.
+    while sentences and not re.search(r"[^\W\d_]{2}", found):
+        found = f"{sentences.pop()} {found}"
+    return found if len(found) <= 160 else "…" + found[-159:]
+
+
+def origin_here(session: str) -> dict[str, str] | None:
+    """{session, message, gist} for the newest message the user wrote in SESSION's
+    transcript; the gist quotes it, after Claude's last sentence before it when it is
+    short. None when the transcript cannot be read."""
+    path = transcript_file(session)
+    if not path:
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError:
+        return None
+    found: tuple[dict, str] | None = None
+    for line in reversed(lines):
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict) or item.get("isSidechain"):
+            continue
+        if found is None:
+            said = user_message(item)
+            if said is not None and item.get("uuid"):
+                found = (item, " ".join(said.split()))
+                if len(found[1]) >= SHORT_GIST:
+                    break
+            continue
+        content = item.get("message", {}).get("content")
+        if item.get("type") == "assistant" and isinstance(content, list):
+            texts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+            if any(t.strip() for t in texts):
+                sentence = last_sentence("\n".join(texts))
+                if sentence:
+                    found = (found[0], f"{sentence} → {found[1]}")
+                break
+        elif user_message(item) is not None:
+            break
+    if found is None:
+        return None
+    item, gist = found
+    if len(gist) > GIST_LENGTH:
+        gist = gist[: GIST_LENGTH - 1] + "…"
+    return {"session": str(item.get("sessionId") or session), "message": str(item["uuid"]), "gist": gist}
+
+
+def origin_session(fallback: str) -> str:
+    """The session whose transcript holds the conversation: the one dec runs in, else
+    the ledger's (from another pane, or the panel's /dec without a turn)."""
+    sid = os.environ.get(SESSION_ENV, "")
+    return sid if SESSION_ID.fullmatch(sid) else fallback
+
+
+def settle(d: Decision, answer: str, session: str) -> None:
+    """Mark D decided with ANSWER, and note the message it was settled in."""
+    d.update(answer=answer, status="decided", decided=now())
+    found = origin_here(origin_session(session))
+    if found:
+        d["origin"] = found
+
+
 def counts(decisions: list[Decision]) -> tuple[int, int, int]:
     """(open, decided, promoted)"""
     n_open = sum(d["status"] == "open" for d in decisions)
@@ -261,6 +383,8 @@ def show(d: Decision) -> str:
              "promoted": f"promoted to ADR {d.get('adr', '')} (decided {d['decided']})"}[d["status"]]
     lines = [f"#{d['id']} {state} (added {d['created']})", f"decision: {d['text']}",
              f"rec:      {d['rec']}", f"answer:   {d['answer']}"]
+    if d.get("origin"):
+        lines.append(f"origin:   session {d['origin']['session'][:8]}: {d['origin'].get('gist', '')}")
     return "\n".join(line.rstrip() for line in lines)
 
 
@@ -601,7 +725,14 @@ def promote(root: str, session: str, data: Ledger, start: str, rest: list[str]) 
     meta = [f"id: {adr}", "status: active", f"date: {adr[:4]}-{adr[4:6]}-{adr[6:8]}"]
     if flags["topic"]:
         meta.append(f"topic: {flags['topic']}")
-    meta.append(f"origin: session {session[:8]} #{n}")
+    # ADR 20261217-192318: whole session and message ids, the gist a JSON string on its own line.
+    found = d.get("origin")
+    if found and found.get("message"):
+        meta.append(f"origin: session {found['session']} message {found['message']}")
+        if found.get("gist"):
+            meta.append(f"gist: {json.dumps(found['gist'], ensure_ascii=False)}")
+    else:
+        meta.append(f"origin: session {session} #{n}")
     os.makedirs(folder, exist_ok=True)
     write_file(os.path.join(folder, name),
                "\n".join(["---", *meta, "---", f"# {' '.join(flags['title'].split())}", "", body, ""]))
@@ -728,7 +859,7 @@ def main(argv: list[str]) -> None:
             print(show(d))
             return
         refuse_promoted(d)
-        d.update(answer=" ".join(rest), status="decided", decided=now())
+        settle(d, " ".join(rest), session)
         save(root, session, data)
         print(f"#{n} decided: {d['answer']}")
         if cmd == "n":
@@ -754,6 +885,8 @@ def main(argv: list[str]) -> None:
         if not text:
             sys.exit(ADD_HINT)
         d = add_decision(data, text, rec, answer)
+        if answer:
+            settle(d, answer, session)
         save(root, session, data)
         print(f"#{d['id']} added ({d['status']})")
         return

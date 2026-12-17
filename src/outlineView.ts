@@ -5,6 +5,7 @@
 // be fed from a webview, so HITM has its own.
 
 import * as vscode from "vscode";
+import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { outline } from "./core/outline.ts";
 import { phaseTitle, type CodeNamesMessage, type FromOutline, type OutlineItem, type OutlinePhase, type ToOutline } from "./core/types.ts";
 import { listedChanged, type Listed } from "./listed.ts";
@@ -92,6 +93,9 @@ class OutlineView implements vscode.WebviewViewProvider {
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "goToOrigin":
+        await vscode.commands.executeCommand(HOVER_COMMANDS.origin, m.origin);
         return;
       case "openFile":
         // A link in a card, such as a promoted decision's ADR.

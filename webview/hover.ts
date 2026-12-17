@@ -6,6 +6,7 @@
 import { answerCommand } from "../src/core/answer.ts";
 import type { CodeName } from "../src/core/codeNames.ts";
 import type { Decision, FromWebview } from "../src/core/types.ts";
+import { originOf } from "./origin.ts";
 
 /**
  * How long the pointer rests on a reference before its card shows: longer than VS
@@ -240,6 +241,9 @@ export class Hover {
       this.page.post({ type: "openSide", id: Number(button.dataset.id) });
     } else if (action === "open-ticket") {
       this.page.post({ type: "openUrl", url: button.dataset.url ?? "" });
+    } else if (action === "go-to-origin") {
+      this.close();
+      this.page.post({ type: "goToOrigin", origin: originOf(button) });
     } else if (action === "promote") {
       // As `/dec promote N` typed in the composer would: Claude writes the ADR.
       this.page.post({ type: "send", text: `/dec promote ${button.dataset.id}` });

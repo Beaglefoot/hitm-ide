@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { spreads } from "./termMatch.ts";
 import { indexPath } from "./termIndex.ts";
-import type { Decision, Snapshot, TermEntry } from "./types.ts";
+import type { Decision, Origin, Snapshot, TermEntry } from "./types.ts";
 
 const run = promisify(execFile);
 
@@ -79,6 +79,19 @@ function readJson(path: string): Promise<unknown> {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
+/** An origin as `terms` and `dec` store it, `{session, message, gist}`, named as the origin OF an item; undefined without a session. */
+export function parseOrigin(v: unknown, of?: string): Origin | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  if (!str(o.session)) return undefined;
+  return {
+    session: str(o.session),
+    ...(str(o.message) ? { message: str(o.message) } : {}),
+    ...(str(o.gist) ? { gist: str(o.gist) } : {}),
+    ...(of ? { of } : {}),
+  };
+}
+
 /** The `terms` tool's local file, next to its list: this clone's T numbers and the sightings. */
 export function localTermsPath(terms: string): string {
   return join(dirname(terms), "terms.local.json");
@@ -93,6 +106,8 @@ function termEntry(e: Record<string, unknown>, id: number, words: string[]): Ter
         .map((d) => ({ path: str(d.path), word: str(d.word), near: str(d.near) }))
     : [];
   if (notHere.length) entry.notHere = notHere;
+  const origin = parseOrigin(e.origin, `${entry.term || entry.rec} · T${id}`);
+  if (origin) entry.origin = origin;
   return entry;
 }
 
@@ -144,6 +159,7 @@ export function parseDecisions(data: unknown): Decision[] {
   if (!Array.isArray(rows)) return [];
   return rows.map((raw) => {
     const d = raw as Record<string, unknown>;
+    const origin = parseOrigin(d.origin, `D${Number(d.id)}: ${str(d.text)}`);
     return {
       id: Number(d.id),
       status: statusOf(d),
@@ -151,6 +167,7 @@ export function parseDecisions(data: unknown): Decision[] {
       rec: str(d.rec),
       answer: str(d.answer),
       ...(str(d.adr) ? { adr: str(d.adr) } : {}),
+      ...(origin ? { origin } : {}),
     };
   });
 }

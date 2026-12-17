@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyLedger, ensureLedger, localTermsPath, parseTerms } from "../src/core/snapshot.ts";
+import { copyLedger, ensureLedger, localTermsPath, parseDecisions, parseTerms } from "../src/core/snapshot.ts";
 
 test("an empty ledger is created once, in the shape dec starts from", () => {
   const root = mkdtempSync(join(tmpdir(), "hitm-"));
@@ -70,4 +70,14 @@ test("a term list in the old single file keeps its numbers", () => {
 
 test("the local term file sits next to the list", () => {
   assert.equal(localTermsPath(join("/p", ".claude", "terms.json")), join("/p", ".claude", "terms.local.json"));
+});
+
+test("a term's and a decision's origin come with them, as terms and dec record it (P41)", () => {
+  const origin = { session: "aaaa1111-2222-3333-4444-555555555555", message: "u1", gist: "the pop-up is the hover card" };
+  const [term] = parseTerms({ entries: { "hover card": { status: "settled", term: "hover card", words: ["hover card"], origin } } }, { ids: { "hover card": 1 } });
+  // Each is named as the note where Go to origin lands names it.
+  assert.deepEqual(term.origin, { ...origin, of: "hover card · T1" });
+  const [decided, plain] = parseDecisions({ decisions: [{ id: 1, status: "decided", text: "Where", answer: "here", origin }, { id: 2, status: "open", text: "When", origin: { gist: "no session" } }] });
+  assert.deepEqual(decided.origin, { ...origin, of: "D1: Where" });
+  assert.equal(plain.origin, undefined);
 });

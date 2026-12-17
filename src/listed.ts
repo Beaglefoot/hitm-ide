@@ -18,7 +18,7 @@ export interface Listed {
   /** Runs what a card sends, `/dec N …` or `/terms N …`, against this conversation's ledger. */
   run(text: string): Promise<void>;
   /** Scrolls to an entry; with side, to that side discussion's passage in it. */
-  revealEntry(entryId: string, side?: number): void;
+  revealEntry(entryId: string, side?: number, note?: string): void;
   reveal(): void;
   openSide(id: number): void;
 }

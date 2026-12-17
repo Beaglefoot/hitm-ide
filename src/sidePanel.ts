@@ -2,6 +2,7 @@
 // main discussion. Its state lives in the main panel's saved conversation.
 
 import * as vscode from "vscode";
+import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { randomUUID } from "node:crypto";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { handleCommand, isPromote, parseCommand } from "./core/commands.ts";
@@ -252,6 +253,9 @@ export class SidePanel {
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "goToOrigin":
+        await vscode.commands.executeCommand(HOVER_COMMANDS.origin, m.origin);
         return;
       case "openFile":
         await this.main.openFile(m.path, m.line);

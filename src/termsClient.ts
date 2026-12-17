@@ -63,7 +63,7 @@ import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, rules, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import { filesLabel, groupLabel, IMPORTS_LABEL, isDecisionFile, stemOf, type RenameEdit } from "./core/termRename.ts";
 import { termIndex } from "./termIndex.ts";
-import type { TermEntry } from "./core/types.ts";
+import type { Origin, TermEntry } from "./core/types.ts";
 import { neighbours, type TicketRecord } from "./core/tickets.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
@@ -699,6 +699,23 @@ export async function codeNamesOfTerm(folder: string, id: number): Promise<CodeN
 }
 
 /** What the open file at URI holds, for the Lists sidebar (P96); undefined before the server has it. */
+/**
+ * The origin of what is under the editor's cursor (P41): a term's, an ADR's, or a
+ * ticket's first citation, from the terms server; undefined when it has none.
+ */
+export async function originAtCursor(): Promise<Origin | undefined> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || !running) return undefined;
+  const at = editor.selection.active;
+  const where = { uri: editor.document.uri.toString(), line: at.line, character: at.character };
+  const card = await running.sendRequest<CardAt | null>("hitm/cardAt", where);
+  if (card) return card.entry.origin;
+  const { at: ref } = await running.sendRequest<{ at: RefAt | null }>("hitm/refAt", where);
+  if (ref?.kind === "document") return ref.item.decision?.origin;
+  if (ref?.kind === "ticket") return ref.card?.origin;
+  return undefined;
+}
+
 export async function fileItemsOf(uri: string): Promise<FileItems | undefined> {
   const client = running;
   if (!client) return undefined;

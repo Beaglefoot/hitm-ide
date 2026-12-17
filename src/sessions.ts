@@ -3,6 +3,7 @@
 // the main one. Opening at a message is here for links, Go to origin and search.
 
 import * as vscode from "vscode";
+import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { handleCommand, needsClaude, parseCommand } from "./core/commands.ts";
@@ -10,9 +11,10 @@ import { sessionTitle, ago, mustFork, type Saved } from "./core/history.ts";
 import { forkSession, loadSdk } from "./core/session.ts";
 import { sideInfo } from "./core/side.ts";
 import { copyLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
-import { transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
+import { settledAt, transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
+import { originNote } from "./core/origin.ts";
 import { FileResolver } from "./core/files.ts";
-import type { Entry, FromWebview, SessionHead, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Entry, FromWebview, Origin, SessionHead, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { Conversations } from "./conversations.ts";
 import { activated, closed, listedChanged, type Listed } from "./listed.ts";
 import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
@@ -20,7 +22,7 @@ import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
 import { readTranscript, toolCall } from "./toolCalls.ts";
-import { askRenameTerm, setCardLook, showTerm } from "./termsClient.ts";
+import { askRenameTerm, originAtCursor, setCardLook, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -74,6 +76,7 @@ export function registerSessions(ctx: vscode.ExtensionContext): void {
   context = ctx;
   ctx.subscriptions.push(
     vscode.commands.registerCommand("hitm.openSession", () => pickSession()),
+    vscode.commands.registerCommand(HOVER_COMMANDS.origin, (origin?: Origin) => goToOrigin(origin)),
     vscode.window.registerWebviewPanelSerializer(SESSION_VIEW_TYPE, {
       async deserializeWebviewPanel(panel, state: { sessionId?: string } | undefined) {
         if (state?.sessionId) await openSession(state.sessionId, undefined, panel);
@@ -113,23 +116,70 @@ export async function pickSession(): Promise<void> {
   if (picked) await openSession(picked.sessionId);
 }
 
+/** A whole session id: 36 characters, as Claude Code names its transcripts. */
+const WHOLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The project's session whose id starts with PREFIX, when one does; a whole id as it is. */
+async function sessionNamed(cwd: string, prefix: string): Promise<string | undefined> {
+  if (WHOLE_ID.test(prefix)) return prefix;
+  const { listSessions } = await loadSdk();
+  const found = (await listSessions({ dir: cwd }).catch(() => [])).filter((s) => s.sessionId.startsWith(prefix));
+  return found.length === 1 ? found[0].sessionId : undefined;
+}
+
+/** What Go to origin says when the transcript is gone: the gist stands in for it. */
+function transcriptGone(o: Origin): void {
+  const said = `No transcript for session ${short(o.session)}: Claude Code may have cleaned it up, or it is a teammate's.`;
+  void vscode.window.showWarningMessage(o.gist ? `${said} The gist: “${o.gist}”` : said);
+}
+
+/**
+ * ADR 20261217-192328: Go to origin opens the session at the message a term was proposed in, a
+ * decision settled in or a ticket first cited in; given no origin, that of what is
+ * under the editor's cursor. A note above the message names what it is the origin
+ * of. An old ADR names only the start of its session and its decision's number:
+ * the message is found where that number was settled, else the session opens at
+ * its start, the note saying so. Without the transcript, the gist shows.
+ */
+export async function goToOrigin(origin?: Origin): Promise<void> {
+  const o = origin ?? (await originAtCursor());
+  if (!o?.session) {
+    void vscode.window.showInformationMessage("Go to origin: put the cursor on a term, an ADR or a ticket that records where it came from.");
+    return;
+  }
+  const cwd = projectDir();
+  const session = await sessionNamed(cwd, o.session);
+  if (!session) return transcriptGone(o);
+  const message = o.message ?? (o.number !== undefined ? await settledIn(cwd, session, o.number) : undefined);
+  await openSession(session, message, undefined, o, originNote(o, Boolean(message)));
+}
+
+/** The message decision N of SESSION's ledger was settled in, read from its transcript. */
+async function settledIn(cwd: string, session: string, n: number): Promise<string | undefined> {
+  const { getSessionMessages } = await loadSdk();
+  const messages = await getSessionMessages(session, { dir: cwd }).catch(() => []);
+  return settledAt(messages as unknown as TranscriptMessage[], n);
+}
+
 /**
  * Opens a session at a message (a transcript uuid or a panel entry id). The main
  * conversation shows in its panel; any other session opens read-only beside it.
+ * FROM is the origin it was opened for, whose gist shows when the transcript is gone,
+ * and NOTE the band above the message, or at the start without one, saying so.
  */
-export async function openSession(sessionId: string, messageId?: string, revived?: vscode.WebviewPanel): Promise<void> {
+export async function openSession(sessionId: string, messageId?: string, revived?: vscode.WebviewPanel, from?: Origin, note?: string): Promise<void> {
   const cwd = projectDir();
   const main = ConversationPanel.current;
   if (main?.mainSessionId === sessionId || (!main && new Conversations(globalState(), cwd).main()?.sessionId === sessionId)) {
     revived?.dispose();
     const panel = ConversationPanel.show(context);
-    if (messageId) panel.revealEntry(messageId);
+    if (messageId || note) panel.revealEntry(messageId ?? "", undefined, note);
     return;
   }
   const open = SessionView.views.get(sessionId);
   if (open) {
     revived?.dispose();
-    open.reveal(messageId);
+    open.reveal(messageId, undefined, note);
     return;
   }
   const loaded = await load(cwd, sessionId).catch((err: Error) => {
@@ -138,11 +188,12 @@ export async function openSession(sessionId: string, messageId?: string, revived
   });
   if (!loaded) {
     revived?.dispose();
-    void vscode.window.showWarningMessage(`No transcript for session ${short(sessionId)}: Claude Code may have cleaned it up.`);
+    if (from) transcriptGone(from);
+    else void vscode.window.showWarningMessage(`No transcript for session ${short(sessionId)}: Claude Code may have cleaned it up.`);
     return;
   }
   const view = new SessionView(cwd, loaded, revived);
-  if (messageId) view.reveal(messageId);
+  if (messageId || note) view.reveal(messageId, undefined, note);
 }
 
 /** A session open read-only: what it said, its ledger's decisions, and Continue. */
@@ -210,20 +261,22 @@ class SessionView implements Listed {
     return this.answer(text.trim());
   }
 
-  revealEntry(entryId: string, side?: number): void {
-    this.reveal(entryId, side);
+  revealEntry(entryId: string, side?: number, note?: string): void {
+    this.reveal(entryId, side, note);
   }
 
   openSide(id: number): void {
     void vscode.window.showInformationMessage(`Continue this session to open S${id}: side discussions open from the main conversation.`);
   }
 
-  reveal(entryOrMessage?: string, side?: number): void {
+  /** Shows the view at an entry or a transcript message; NOTE, a band saying why, goes above it, or at the start. */
+  reveal(entryOrMessage?: string, side?: number, note?: string): void {
     this.panel.reveal();
-    if (!entryOrMessage) return;
-    void target(this.cwd, this.loaded, entryOrMessage).then((entryId) => {
-      if (!entryId) return;
-      const message: ToWebview = { type: "reveal", entryId, ...(side ? { side } : {}) };
+    if (!entryOrMessage && !note) return;
+    const found = entryOrMessage ? target(this.cwd, this.loaded, entryOrMessage) : Promise.resolve(undefined);
+    void found.then((entryId) => {
+      if (!entryId && !note) return;
+      const message: ToWebview = { type: "reveal", entryId: entryId ?? "", ...(side ? { side } : {}), ...(note ? { note } : {}) };
       if (this.ready) this.post(message);
       else this.pending = message;
     });
@@ -306,6 +359,9 @@ class SessionView implements Listed {
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "goToOrigin":
+        await vscode.commands.executeCommand(HOVER_COMMANDS.origin, m.origin);
         return;
       case "openFile":
         await openProjectFile(this.cwd, m.path, m.line);

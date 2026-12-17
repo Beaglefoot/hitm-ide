@@ -5,6 +5,7 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { tickets } from "./tickets.ts";
+import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import type { FromGraph, ToGraph } from "./core/types.ts";
 
 const VIEW_TYPE = "hitm.ticketGraph";
@@ -89,6 +90,9 @@ export function showTicketGraph(context: vscode.ExtensionContext, key: string): 
         return;
       case "openUrl":
         if (/^https?:\/\//.test(m.url)) await vscode.env.openExternal(vscode.Uri.parse(m.url));
+        return;
+      case "goToOrigin":
+        await vscode.commands.executeCommand(HOVER_COMMANDS.origin, m.origin);
         return;
     }
   });

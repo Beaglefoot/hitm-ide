@@ -40,6 +40,11 @@
         "icon": "$(history)"
       },
       {
+        "command": "hitm.goToOrigin",
+        "title": "Go to origin",
+        "category": "HITM"
+      },
+      {
         "command": "hitm.goToOutline",
         "title": "Go to in conversation outline",
         "category": "HITM"

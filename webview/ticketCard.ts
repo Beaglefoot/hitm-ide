@@ -3,6 +3,8 @@
 import { isIssueKey } from "../src/core/issues.ts";
 import { SHOWN_CHILDREN, statusClass } from "../src/core/tickets.ts";
 import type { TicketCard, TicketField } from "../src/core/types.ts";
+import { noOriginLine, originButton } from "./origin.ts";
+import { NO_ORIGIN } from "../src/core/origin.ts";
 
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -71,6 +73,7 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
     );
   } else if (t?.listing) parts.push(`<p class="muted">Listing children…</p>`);
   if (t?.cited) parts.push(`<p class="muted">Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.</p>`);
+  if (t) parts.push(noOriginLine(t.origin, NO_ORIGIN.ticket));
   const buttons: string[] = [];
   // A ticket marked not found can be fetched again: the tracker may have been unreachable, or the key made since.
   if (!t?.fetching) {
@@ -90,6 +93,8 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
   if (o.graph === "center") buttons.push(`<button type="button" class="secondary" data-action="center-ticket" data-key="${escapeHtml(key)}">Centre here</button>`);
   if (o.goto) buttons.push(`<button type="button" class="secondary" data-action="goto-ticket" data-key="${escapeHtml(key)}">Go to</button>`);
   if (o.url) buttons.push(`<button type="button" class="secondary" data-action="open-ticket" data-url="${escapeHtml(o.url)}">Open</button>`);
+  // P41: its first citation the record keeps.
+  if (t?.origin) buttons.push(originButton(t.origin));
   if (buttons.length) parts.push(`<div class="card-actions">${buttons.join("")}</div>`);
   return parts.join("");
 }

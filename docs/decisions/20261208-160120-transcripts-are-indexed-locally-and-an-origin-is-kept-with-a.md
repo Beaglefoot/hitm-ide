@@ -1,6 +1,6 @@
 ---
 id: 20261208-160120
-status: active
+status: replaced by 20261217-192308
 date: 2026-11-06
 topic: index
 ---

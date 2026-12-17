@@ -134,3 +134,35 @@ export function transcriptEntries(messages: TranscriptMessage[]): Transcript {
     add({ id: m.uuid, kind: "user", text: numbered ? text.slice(numbered[0].length) : text, n, ...plain });
   }
 }
+
+/**
+ * ADR 20261217-192330: where decision N of the session's ledger was settled, for an old ADR that names
+ * only its session and number (P41): the user's message before Claude's last
+ * `dec N <answer>`, or the user's own `/dec N <answer>`. Undefined when neither is
+ * in the transcript, such as a decision added already settled.
+ */
+export function settledAt(messages: TranscriptMessage[], n: number): string | undefined {
+  const { entries, anchors } = transcriptEntries(messages);
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  // `dec N <answer>` where a command starts, as a path or not; text a heredoc feeds a command is not one.
+  const settles = new RegExp(`(?:^|&&|\\|\\||[;|(])\\s*(?:[\\w.~-]*/)*dec\\s+${n}\\s+(?!-)\\S`, "m");
+  const heredocs = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g;
+  const typed = new RegExp(`^/dec\\s+${n}\\s+\\S`);
+  let user: string | undefined;
+  let found: string | undefined;
+  for (const m of messages) {
+    if (m.parent_tool_use_id) continue;
+    const shown = byId.get(anchors.get(m.uuid) ?? "");
+    if (shown?.id === m.uuid && (shown.kind === "user" || shown.kind === "command")) {
+      user = m.uuid;
+      if (shown.kind === "command" && typed.test(shown.text)) found = m.uuid;
+    }
+    const content = (m.message as { content?: unknown } | undefined)?.content;
+    if (m.type !== "assistant" || !Array.isArray(content)) continue;
+    for (const b of content as Block[]) {
+      const command = (b.input as { command?: unknown } | undefined)?.command;
+      if (b.type === "tool_use" && typeof command === "string" && settles.test(command.replace(heredocs, "$3")) && user) found = user;
+    }
+  }
+  return found;
+}

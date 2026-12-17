@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buttonSvg, chip, defaultLook, hintHover, pill, pillSvg, retiredHover, termHover, themeLook } from "../src/core/hoverCard.ts";
 import type { TermEntry } from "../src/core/types.ts";
 import { hintCard, retiredCard, termCard } from "../webview/cards.ts";
+import { NO_ORIGIN } from "../src/core/origin.ts";
 
 // The editor's hover card is the panel's card drawn with what a hover allows:
 // the same blocks, in the same order, with the same words.
@@ -68,7 +69,7 @@ test("a retired word's and a near match's hover cards read as their panel cards"
 
 test("an open entry's hover card has Settle… where the panel has its box, and its name and other words in text", () => {
   const hover = termHover(open, undefined, colours, at);
-  assert.match(words(hover), /^T6 open, recommended, not settled foo test idea Other words: bar Settle… Go to definition Find references$/);
+  assert.match(words(hover), /^T6 open, recommended, not settled foo test idea Other words: bar Origin not recorded: proposed before origins were kept, or outside a Claude Code session\. Settle… Go to definition Find references$/);
   assert.match(hover, /command:hitm\.settleTerm\?[^"]*%22foo%22/);
 });
 
@@ -129,4 +130,18 @@ test("an image is as wide as the page measured its label, else the estimate with
   assert.equal(pillSvg("open, recommended, not settled", "#C586C0", look).width, 150 + 14);
   const estimated = pillSvg("open, recommended, not settled", "#C586C0", defaultLook(true)).width - 14;
   assert.ok(estimated > 140, String(estimated));
+});
+
+test("a term's hover card has Go to origin when the term records one, as its panel card does (P41)", () => {
+  const origin = { session: "aaaa1111-2222-3333-4444-555555555555", message: "u1" };
+  const coined = { ...card, origin };
+  const hover = termHover(coined, spread, colours, at);
+  assert.match(hover, /command:hitm\.goToOrigin\?/);
+  assert.ok(decodeURIComponent(hover).includes(JSON.stringify([origin])));
+  assert.match(retiredHover(coined, "pop-up", spread, colours, at), /hitm\.goToOrigin/);
+  assert.doesNotMatch(termHover(card, spread, colours, at), /hitm\.goToOrigin/);
+  // Without one, a muted line above the buttons says why, on both cards.
+  assert.match(words(termHover(card, spread, colours, at)), new RegExp(`${NO_ORIGIN.term.replace(/\./g, "\\.")} Go to definition`));
+  assert.match(termCard(card), /<p class="muted origin-none">Origin not recorded: proposed[^<]*<\/p><div class="card-actions">/);
+  assert.equal(words(hover).endsWith("Go to origin"), words(termCard(coined)).endsWith("Go to origin"));
 });

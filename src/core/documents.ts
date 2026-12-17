@@ -7,7 +7,7 @@
 // item keyed adr:<id>, cited as [[adr:20261106-163402]] or ADR 20261106-163402.
 // Free of Node and VS Code, so the webview uses it too.
 
-import type { DecisionRecord, DocItem } from "./types.ts";
+import type { DecisionRecord, DocItem, Origin } from "./types.ts";
 
 /** Prefixes the panel's own references use: decisions, terms, messages, side discussions. */
 const BUILT_IN = new Set(["D", "T", "M", "S"]);
@@ -141,6 +141,37 @@ const REPLACED = /^(?:replaced|superseded)\b/i;
 export const decisionKey = (id: string) => `adr:${id}`;
 export const isDecisionKey = (key: string) => key.startsWith("adr:");
 
+/** A front matter value: a quoted one unquoted, a `#` in it kept; else the text before a comment. */
+function scalar(raw: string): string {
+  const value = raw.trim();
+  const double = /^"((?:[^"\\]|\\.)*)"/.exec(value);
+  if (double) {
+    try {
+      return JSON.parse(`"${double[1]}"`) as string;
+    } catch {
+      return double[1];
+    }
+  }
+  const single = /^'((?:[^']|'')*)'/.exec(value);
+  if (single) return single[1].replace(/''/g, "'");
+  return value.replace(/(^|\s+)#.*$/, "").trim();
+}
+
+/**
+ * The origin an ADR's front matter names: `origin: session <id> message <id>` with a
+ * `gist:` line, as `dec promote` writes it; an older file's `session f4dc8cb2 #12`
+ * names only its session and the decision's number in its ledger (P41). OF names
+ * the ADR for the note where Go to origin lands.
+ */
+function decisionOrigin(meta: Map<string, string>, lines: string[], of: string): Origin | undefined {
+  const m = /^session\s+([\w.-]+)(?:\s+message\s+([\w.-]+))?/.exec(meta.get("origin") ?? "");
+  if (!m) return undefined;
+  const gist = meta.get("gist");
+  // An old ADR's `#N`, which the front matter reads as a comment: the decision's number in that session's ledger.
+  const n = m[2] ? undefined : lines.map((line) => /^origin:\s*session\s+\S+\s+#(\d+)\s*$/.exec(line)?.[1]).find(Boolean);
+  return { session: m[1], ...(m[2] ? { message: m[2] } : {}), ...(gist ? { gist } : {}), of, ...(n ? { number: Number(n) } : {}) };
+}
+
 /**
  * A file's front matter: the `key: value` lines between its opening `---` lines,
  * comments and quotes dropped, and how many lines the block takes. None when the
@@ -153,9 +184,7 @@ function frontMatter(lines: string[]): { meta: Map<string, string>; end: number 
     if (lines[i].trim() === "---") return { meta, end: i + 1 };
     const m = /^\s*([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(lines[i]);
     if (!m) continue;
-    let value = m[2].replace(/(^|\s+)#.*$/, "").trim();
-    if (value.length >= 2 && value[0] === value.at(-1) && (value[0] === '"' || value[0] === "'")) value = value.slice(1, -1);
-    meta.set(m[1].toLowerCase(), value);
+    meta.set(m[1].toLowerCase(), scalar(m[2]));
   }
   return { meta: new Map(), end: 0 };
 }
@@ -191,6 +220,8 @@ export function parseDecision(file: string, path: string, text: string): DocItem
     ...(meta.get("date") ? { date: meta.get("date") } : {}),
     ...(meta.get("topic") ? { topic: meta.get("topic") } : {}),
   };
+  const origin = decisionOrigin(meta, raw.slice(0, end), `ADR ${id}: ${title || stem || id}`);
+  if (origin) decision.origin = origin;
   const context = firstParagraph(lines, at >= 0 ? at + 1 : end);
   return {
     key: decisionKey(id),

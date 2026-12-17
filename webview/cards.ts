@@ -10,6 +10,8 @@ import { OPEN_STATUS, otherWords, otherWordsLabel, placesText } from "../src/cor
 import type { TermColors } from "../src/core/theme.ts";
 import type { Decision, DocItem, FromWebview, SideInfo, TermEntry } from "../src/core/types.ts";
 import { escapeHtml } from "./ticketCard.ts";
+import { noOriginLine, originButton } from "./origin.ts";
+import { NO_ORIGIN } from "../src/core/origin.ts";
 
 export { escapeHtml };
 
@@ -137,7 +139,9 @@ export function retiredCard(t: TermEntry, word: string, names?: CodeName[]): str
  * has neither: its ADR is not edited, a new decision replaces it.
  */
 function answerControls(d: Decision): string {
-  if (d.status === "promoted") return "";
+  // P41: the message it was settled in, on a decided or promoted one.
+  const origin = originButton(d.origin);
+  if (d.status === "promoted") return noOriginLine(d.origin, NO_ORIGIN.decision) + (origin ? `<div class="card-actions">${origin}</div>` : "");
   const open = d.status === "open";
   const box =
     `<textarea class="answer" rows="2" data-id="${d.id}"${open ? "" : " hidden"} ` +
@@ -146,8 +150,9 @@ function answerControls(d: Decision): string {
   const buttons = open
     ? d.rec ? `<button type="button" data-action="agree" data-id="${d.id}">Agree</button>` : ""
     : `<button type="button" data-action="promote" data-id="${d.id}">Promote to ADR</button>` +
-      `<button type="button" class="secondary" data-action="change">Change answer</button>`;
-  return (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
+      `<button type="button" class="secondary" data-action="change">Change answer</button>` +
+      origin;
+  return (open ? "" : noOriginLine(d.origin, NO_ORIGIN.decision)) + (buttons ? `<div class="card-actions">${buttons}</div>` : "") + box;
 }
 
 /**
@@ -250,6 +255,7 @@ function decisionRecordCard(item: DocItem, get: (key: string) => DocItem | undef
     (item.context ? `<p>${docText(item.context)}</p>` : "") +
     replaced +
     (item.also?.length ? `<p class="muted">The same id is in ${item.also.map(fileLink).join(", ")}: one needs a new id.</p>` : "") +
+    (d.origin ? `<div class="card-actions">${originButton(d.origin)}</div>` : noOriginLine(d.origin, NO_ORIGIN.decision)) +
     `<p class="muted">Click to open ${escapeHtml(item.file)}.</p>`
   );
 }
@@ -271,14 +277,16 @@ export function applyTermColours(colours: TermColors): void {
   }
 }
 
-/** Go to definition and Find references for a term (P84), the same answers F12 and Shift+F12 give in a document; on the term's own card, Rename… (P28). */
+/** Go to definition and Find references for a term (P84), the same answers F12 and Shift+F12 give in a document; on the term's own card, Rename… (P28); Go to origin (P41). */
 function termNav(t: TermEntry, renames = false): string {
   return (
+    noOriginLine(t.origin, NO_ORIGIN.term) +
     `<div class="card-actions">` +
     `<button type="button" class="secondary" data-action="term-definition" data-id="${t.id}" title="F12 on a focused term">Go to definition</button>` +
     `<button type="button" class="secondary" data-action="term-references" data-id="${t.id}" title="Shift+F12 on a focused term">Find references</button>` +
     // P28: a settled term is renamed from its card, as F2 on one of its places in a file does.
     (renames && t.status === "settled" ? `<button type="button" class="secondary" data-action="rename-term" data-id="${t.id}" title="F2 on the term in a file">Rename…</button>` : "") +
+    originButton(t.origin) +
     `</div>`
   );
 }

@@ -14,7 +14,8 @@ import { OPEN_STATUS, otherWords, otherWordsLabel, placesText, type Spread } fro
 import type { TermColors } from "./theme.ts";
 import { SHOWN_CHILDREN, statusClass } from "./tickets.ts";
 import { DECISIONS_DIR, isDecisionKey } from "./documents.ts";
-import type { DocItem, TermEntry, TicketCard } from "./types.ts";
+import { NO_ORIGIN } from "./origin.ts";
+import type { DocItem, Origin, TermEntry, TicketCard } from "./types.ts";
 
 /** The commands a card's chips run, by what they do. */
 export const HOVER_COMMANDS = {
@@ -26,6 +27,7 @@ export const HOVER_COMMANDS = {
   listChildren: "hitm.listTicketChildren",
   ticketGraph: "hitm.showTicketGraph",
   openCodeName: "hitm.openCodeName",
+  origin: "hitm.goToOrigin",
 } as const;
 
 /** Where the hover is: the document's folder, which names the project, and the document and line, for Retire it too. */
@@ -146,7 +148,7 @@ export const PILL = { size: 11, padX: 7, padY: 1, line: 15, lift: 1.5 };
 export const MEASURED: Array<[number, string]> = [
   ...["settled", OPEN_STATUS, "retired word", "near match", "typo?"].map((l): [number, string] => [PILL.size, l]),
   ...["section", "done", "to do", "not found", "file", "ticket", "issue"].map((l): [number, string] => [PILL.size, l]),
-  ...["Go to definition", "Find references", "Settle…", "Rename…", "Open"].map((l): [number, string] => [BUTTON.size, l]),
+  ...["Go to definition", "Find references", "Settle…", "Rename…", "Open", "Go to origin"].map((l): [number, string] => [BUTTON.size, l]),
 ];
 
 /** An estimate falls short on some labels; this much more keeps the padding. */
@@ -217,6 +219,12 @@ function linkChip(label: string, href: string, primary = false, images?: CardIma
   return `<a href="${html(href)}"><span style="color:var(--vscode-${fg});background-color:var(--vscode-${bg});display:inline-block;border-radius:3px;">&ensp;${html(label)}&ensp;</span></a>`;
 }
 
+/** Go to origin (P41), when the card's item records where it came from. */
+const originChip = (o: Origin | undefined, images?: CardImages) => (o ? chip("Go to origin", HOVER_COMMANDS.origin, [o], false, images) : "");
+
+/** Without an origin, the muted line above the buttons saying why (P41). */
+const noOrigin = (o: Origin | undefined, why: string) => (o ? "" : muted(text(why)));
+
 /** Buttons side by side, 6px apart as in the panel. */
 const row = (buttons: string[]) => buttons.filter(Boolean).join("&ensp;");
 
@@ -276,7 +284,8 @@ export function termHover(t: TermEntry, spread: Spread | undefined, colours: Ter
     head(`T${t.id}`, pill(open ? OPEN_STATUS : t.status, open ? colours.open : colours.term, images), `**${text(t.term || t.rec)}**`),
     text(t.idea),
     tail(t, spread, true, names, colours),
-    row([settle, ...nav(t, at, images), rename]),
+    noOrigin(t.origin, NO_ORIGIN.term),
+    row([settle, ...nav(t, at, images), rename, originChip(t.origin, images)]),
   ]);
 }
 
@@ -287,7 +296,8 @@ export function retiredHover(t: TermEntry, matched: string, spread: Spread | und
     `${code(matched.replace(/\s+/g, " "))} is retired: use **${text(t.term)}** · T${t.id}`,
     text(t.idea),
     tail(t, spread, true, names, colours),
-    row(nav(t, at, images)),
+    noOrigin(t.origin, NO_ORIGIN.term),
+    row([...nav(t, at, images), originChip(t.origin, images)]),
   ]);
 }
 
@@ -300,7 +310,8 @@ export function hintHover(hit: Pick<NearHit, "entry" | "matched" | "word" | "kin
     text(nearMessage(hit)),
     muted(text(t.idea)),
     retire,
-    row(nav(t, at, images)),
+    noOrigin(t.origin, NO_ORIGIN.term),
+    row([...nav(t, at, images), originChip(t.origin, images)]),
   ]);
 }
 
@@ -393,7 +404,8 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages, action
       item.context ? docText(item.context) : "",
       replacedLine(d, at.replacedBy, c, images),
       item.also?.length ? muted(`The same id is in ${item.also.map(fileLink).join(", ")}: one needs a new id.`) : "",
-      linkChip("Open", fileHref(item.path, item.line), false, images),
+      noOrigin(d.origin, NO_ORIGIN.decision),
+      row([linkChip("Open", fileHref(item.path, item.line), false, images), originChip(d.origin, images)]),
     ]);
   }
   if (at.kind === "document") {
@@ -437,6 +449,7 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages, action
       : "",
     childrenBlock(t, actions),
     t?.cited ? muted(`Cited in ${t.cited} ${t.cited === 1 ? "place" : "places"}.`) : "",
+    t ? noOrigin(t.origin, NO_ORIGIN.ticket) : "",
     actions ? row(ticketButtons(at as Extract<RefAt, { kind: "ticket" }>, actions, images)) : "",
   ]);
 }
@@ -466,6 +479,7 @@ function ticketButtons(at: Extract<RefAt, { kind: "ticket" }>, a: TicketActions,
     out.push(chip(`${t?.childrenListed ? "List children again" : "List children"} · ${a.listCost}`, HOVER_COMMANDS.listChildren, [at.root, at.key], false, images));
   }
   if (a.linked) out.push(chip("Show graph", HOVER_COMMANDS.ticketGraph, [at.root, at.key], false, images));
+  if (t?.origin) out.push(originChip(t.origin, images));
   return out;
 }
 
