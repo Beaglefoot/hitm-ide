@@ -25,6 +25,9 @@ jobs:
         with:
           version: "0.11.16"
           python-version: "3.12"
+      # The /terms skill's shell step is tested under zsh too, which the runner lacks.
+      - name: zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh
       - name: ruff
         run: uvx ruff@0.17.6 check tools
       - name: pytest
