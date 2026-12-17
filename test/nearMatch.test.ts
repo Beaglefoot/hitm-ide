@@ -109,10 +109,10 @@ test("without typos only inflections are looked for", () => {
   assert.deepEqual(hits.map((h) => h.matched), ["diagrams"]);
 });
 
-test("stems are the ones the terms tool gives: test/stems.json, which its tests read too", () => {
-  // The `terms` tool rewrites these stemmers in Python and checks them against a copy
-  // of this file (stems.json beside its tests). A change here means one there.
-  const cases = JSON.parse(readFileSync(new URL("./stems.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
+test("stems are the ones the terms tool gives: tools/terms/scripts/stems.json, which its tests read too", () => {
+  // The `terms` tool rewrites these stemmers in Python and checks them against the
+  // same file.
+  const cases = JSON.parse(readFileSync(new URL("../tools/terms/scripts/stems.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
   for (const [lang, words] of Object.entries(cases)) {
     const wrong = Object.entries(words).filter(([word, want]) => stem(word) !== want);
     assert.deepEqual(wrong.slice(0, 5), [], `${lang}: ${wrong.length} stems differ`);

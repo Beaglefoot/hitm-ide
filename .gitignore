@@ -3,3 +3,9 @@ dist/
 *.vsix
 .claude/manual-test.json
 .claude/manual-test.window
+
+# Python: caches, and what a local pip install of tools/terms leaves
+__pycache__/
+.pytest_cache/
+tools/*/build/
+tools/*/*.egg-info/

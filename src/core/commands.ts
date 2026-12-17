@@ -7,7 +7,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 export type Tool = "dec" | "terms";
 
@@ -34,10 +34,28 @@ export function needsClaude(c: Command): boolean {
   return first === "sync" || isPromote(c) || (c.tool === "terms" && first === "scan");
 }
 
-/** The tool's `~/.local/bin` link when there is one, else its name on PATH. */
+/**
+ * `dist/bin`, the tools the extension ships, which `build.mjs` puts beside the bundles
+ * that run them (the extension's and the terms server's). Undefined where the source
+ * runs unbundled, as in tests.
+ */
+export const bundledBin: string | undefined = typeof __dirname === "string" ? join(__dirname, "bin") : undefined;
+
+/**
+ * The tool to run. `terms` is always the one the extension ships, even when the user has
+ * another, so the terms server and the tool it asks are the same version. `dec` is its
+ * `~/.local/bin` link when there is one, else its name on PATH.
+ */
 export function binary(tool: Tool): string {
+  // ADR 20261217-102447: `terms` is always the copy the extension ships.
+  if (tool === "terms" && bundledBin) return join(bundledBin, "terms");
   const linked = join(homedir(), ".local", "bin", tool);
   return existsSync(linked) ? linked : tool;
+}
+
+/** PATH with the extension's own tools first, for the processes Claude runs in. */
+export function pathWithBundled(path = process.env.PATH ?? ""): string {
+  return bundledBin ? [bundledBin, path].filter(Boolean).join(delimiter) : path;
 }
 
 /** Runs the tool as its skill does: arguments on stdin, output and errors together. */

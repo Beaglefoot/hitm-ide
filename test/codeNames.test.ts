@@ -42,10 +42,10 @@ test("a code name splits at case changes, underscores and acronyms", () => {
   assert.deepEqual(parts("наборФич"), ["набор", "Фич"]);
 });
 
-test("names split as the terms tool splits them: test/names.json, which its tests read too", () => {
-  // The terms tool reads code names in comments with a Python port of nameParts
-  // (names.json beside its tests is a copy of this file). A change here means one there.
-  const cases = JSON.parse(readFileSync(new URL("./names.json", import.meta.url), "utf8")) as {
+test("names split as the terms tool splits them: tools/terms/scripts/names.json, which its tests read too", () => {
+  // The terms tool reads code names in comments with a Python port of nameParts,
+  // and its tests check the port against the same file.
+  const cases = JSON.parse(readFileSync(new URL("../tools/terms/scripts/names.json", import.meta.url), "utf8")) as {
     parts: Record<string, string[]>;
     spoken: Record<string, string | null>;
   };

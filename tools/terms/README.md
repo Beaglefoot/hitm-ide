@@ -1,0 +1,61 @@
+# `terms`: one name for each idea
+
+In conversation and in documents written by others, one idea turns up under several words ("feature set", "feature group", "набор фич"). `terms` keeps one list per project of such ideas, the term settled for each, and where every word was seen, so the same word gets used everywhere from then on. It is separate from `dec`: its own entries, numbered `T1`, `T2`, …, its own count in the status line.
+
+It is developed and released here, in hitm-ide, and the HITM extension relies on it;
+agent-skills keeps a copy, synced from this folder.
+
+- **`scripts/terms`** — shell tool for any pane. An entry is an idea, its words and a recommended term; `terms` lists open entries then settled ones with each word's sighting count, `terms 3` shows entry T3 with every sighting, `terms 3 feature view` settles it (its other words become retired; it warns when one is a single word like `sync`, which would be flagged in every everyday use), `terms n` walks the open ones. `terms propose a named set of features -w feature set @ docs/a.md:3 -w feature group -r feature view` adds one (a word without `@` was seen in the conversation), `terms alias 3 -w FS set @ wiki.md:9` adds a word, `terms unalias 3 -w FS set` removes one with its sightings (never the settled term or the last word), `terms seen feature group` records another sighting, `terms rm 3` dismisses an entry (it stays on file so its words are not proposed again), `terms reopen 3`, `terms rm 3 @ docs/api.md:12` marks the word there "not this idea here" when it means something else at that place (`:COL` picks one of several on the line; `--text -` reads the file's text from stdin, as an editor holds it with unsaved edits; `terms reopen 3 @ docs/api.md[:12]` takes it back, with `--text -` too), `terms rec`/`edit`. `terms check FILE…` (or `-` for stdin) prints `path:line` for every retired word in prose, skipping code fences, inline code and `>` quotes, records each as a sighting (`-n` does not) and exits 1 when it finds any. A word matches whole words ignoring case; a part ending in `*` takes any ending, for inflected languages (`набор* фич*`). Longer words are matched first, so a retired `view` does not fire inside `feature view`.
+- **Where it lives** — two files in the project (the main checkout of the git repository, shared by subdirectories and worktrees). `.claude/terms.json` is what a team can share: entries keyed by their term (an open one by its recommendation), sorted, with no T numbers and no sightings, so merges stay small; a key left twice by a merge stops every command until one is removed. It is added to the clone's `.git/info/exclude` when first written, until `terms share` takes it out; once committed, clones keep it shared. `.claude/terms.local.json` is always excluded: the T numbers this clone uses (an entry new to the clone gets the next number, oldest first) and the sightings. A sighting is `{"where": "docs/a.md:3" | "conversation" | "reply", "date", "session"}`: paths inside the project are stored relative to it, the session is the Claude session that saw it, ready for indexing later. A list in the old single file is split on the first run, keeping its numbers. A "not this idea here" mark is a judgment, not data, so it lives in `terms.json` with its entry (`not_here`: the file, the word and up to four words on each side on its line) and is shared with it; it holds while those words stay, so it survives lines moving and lapses when the sentence is rewritten. `terms check`, the index and `terms where` leave marked places out; the Stop hook reads replies, which have no place to mark.
+- **Index** — `terms index` records where the words of every entry that is not dismissed appear in the project's Markdown (tracked or not ignored, prose read as `terms check` reads it) in `.claude/terms.index.json`, excluded from git; each file keeps its size, time and hash, so a run reads only the files that changed, and a change to the words starts over. `terms where 3` (or a term, or any of its words) brings the index up to date and lists every place as `path:line`, marking retired words, so Claude asks it instead of grepping. The index and `where` also count inflections (`hover cards` for `hover card`, marked as such), found by stem with the English (Porter) and Russian (Snowball) stemmers of HITM's terms server (`src/termsServer.ts`), rewritten in Python from `@orama/stemmers`; `stems.json` beside the tests holds the stems Orama gives, so the two stay in step. `terms check` and the Stop hook stay exact. A mark on an inflection keeps its text as written. Once a glossary sync has run, `terms index` runs it again when `GLOSSARY.md` or `terms.json` changed and keeps the conflicts it leaves in the index, for an editor to show.
+- **Code** — a code file is read in its comments only: `terms comments PATH` gives them as JSON (the file with everything else blanked, at its places), found by Pygments' lexer for the file's name; Pygments is bundled as its wheel in `scripts/vendor/`, so nothing is installed. A code name in a comment (`hoverCard`, `HOVER_CARD`, `HTTPServer`) is read as its words, exact matches and inflections (never typos), split as HITM's terms server splits it; `names.json` beside the tests holds names and their parts, so the two stay in step. `terms index` and `where` read the code files git lists that Pygments has a lexer for, less what git says is not the project's own: ignored files and submodules, which it does not list, and files git attributes call vendored or generated (`linguist-vendored`, `linguist-generated`), as GitHub's linguist reads them, no folder name guessed at; `terms check FILE` and the not-here marks read code the same way. The editor's terms server keeps `terms comments --serve` running and asks it for every code document, so both read the same comments. When several lexers claim a file's name (`.fs`: F# or Forth), its `linguist-language` attribute decides, else the editor's language, else Pygments' guess; when they would read its comments differently, `terms comments` says so, the editor asks, and `terms language '*.fs' F#` saves the answer in `.gitattributes`. `terms index` lists the names it had to guess.
+- **`/terms …`** — the same from inside Claude Code. `/terms scan PATH…` has Claude read the documents, check them for retired words, and file an entry for every idea it finds under two or more words, with each place it saw them; `/terms sync` does the same for the conversation. It never edits the documents.
+- **Hooks** — SessionStart links `~/.local/bin/terms` and injects `rule.md` with the project's settled terms: use them, file `terms propose` when two words for one idea come up, record sightings. The Stop hook checks each reply's prose; when it used a retired word it records the sighting and blocks once, asking Claude to restate only the affected sentences (the reply was already shown, so the correction follows it). The continuation runs with `stop_hook_active` and is let through.
+- **Status line** — `terms statusline [CMD…]` prints `terms:N`, the open entries of the payload's project (yellow when N > 0, dim at 0), and wraps another status-line command like `dec statusline`, so both chain:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "\"$HOME/.local/bin/dec\" statusline \"$HOME/.local/bin/terms\" statusline \"$HOME/.claude/statusline.sh\""
+}
+```
+
+## Install
+
+**With HITM** there is nothing to install but Python 3.9 or later: the extension ships
+`terms` in `dist/bin` and always runs that copy, whatever else is installed. It also
+puts that folder first on PATH in the Claude sessions its panel starts and in VS Code's
+terminals, so Claude's own `terms` calls there run the same copy. It writes nothing to
+the home folder. Claude run in a terminal outside VS Code needs the plugin.
+
+**As a plugin** from this repository's marketplace: `/plugin marketplace add` with the
+repository's path or URL, then `/plugin install terms@hitm`; the skill is
+`/terms:terms`. By hand: link `tools/terms` into `~/.claude/skills/terms` (loaded as
+the plugin `terms@skills-dir`, both hooks included; the SessionStart hook makes the
+`~/.local/bin/terms` link). Do not also register the hooks in `settings.json`, or they
+run twice.
+
+**On its own**, as in CI, `terms` installs with pip from this repository's git URL at
+a release tag, with Pygments as a dependency:
+
+```bash
+pip install "git+https://github.com/Beaglefoot/hitm-ide.git@terms-v1.0.2#subdirectory=tools/terms"
+```
+
+The repository is private, so a CI job outside it needs a token that can read it, in
+the URL. In CI run the check with `-n`, which records nothing: without it, `terms
+check` writes the places it found into the term list. It needs the list committed
+(`terms share`), and exits 1 when a file has a retired word:
+
+```bash
+git ls-files -z '*.md' | xargs -0 terms check -n
+```
+
+**A release** is a version in `pyproject.toml` and `.claude-plugin/plugin.json` (the
+tests check they agree, and that Pygments is pinned to the wheel in `scripts/vendor/`),
+tagged `terms-v<version>`.
+
+Tests (the CLI in temp projects, sightings, the prose check, project resolution and
+the git exclude, the status line, both hooks, the skill's shell block, the packaging):
+`uvx pytest tools/terms/scripts -q`, which `npm test` runs. `npm run typecheck` runs
+ruff over `tools/` with `tools/ruff.toml`.

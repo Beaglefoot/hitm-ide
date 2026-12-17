@@ -1,6 +1,6 @@
 // Builds the extension host bundle (CommonJS, Node) and the webview bundle (browser).
 import * as esbuild from "esbuild";
-import { copyFile, mkdir, rm } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, rm } from "node:fs/promises";
 
 const watch = process.argv.includes("--watch");
 
@@ -49,6 +49,13 @@ const conversation = {
 // Chunks are named by their hash, so old ones would pile up.
 await rm("dist/chunks", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
+// ADR 20261216-143749: `terms` ships with the extension. dist/bin holds the tools alone,
+// as the extension puts it on PATH; the script finds its Pygments wheel in vendor/ beside it.
+await rm("dist/bin", { recursive: true, force: true });
+await mkdir("dist/bin", { recursive: true });
+await cp("tools/terms/scripts/terms", "dist/bin/terms");
+await chmod("dist/bin/terms", 0o755);
+await cp("tools/terms/scripts/vendor", "dist/bin/vendor", { recursive: true });
 await copyFile("webview/style.css", "dist/webview.css");
 await copyFile("webview/graph.css", "dist/graph.css");
 await copyFile("webview/sidebar.css", "dist/sidebar.css");

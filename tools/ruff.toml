@@ -1,0 +1,21 @@
+# One rule set for the Python tools under tools/, the same as agent-skills uses,
+# so a change synced either way lints alike. `npm run typecheck` runs it.
+line-length = 120
+target-version = "py312"
+# Python scripts without a .py suffix, which ruff would otherwise skip.
+extend-include = ["*/scripts/terms"]
+
+# Hooks run these with the bare `python3`, which can be macOS's 3.9.
+[per-file-target-version]
+"terms/scripts/terms" = "py39"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # · ↻ ⚡ … in user-facing text, on purpose
+    "C408",                        # dict(key=…) reads fine in test fixtures
+]
+
+[lint.per-file-ignores]
+# Tests assert on whole messages and fixtures; one line per literal greps better.
+"test_*.py" = ["E501"]

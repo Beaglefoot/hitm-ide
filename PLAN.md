@@ -67,7 +67,8 @@ direct needs are listed; the list stays after the item is done.
 - [x] P25: Your sent messages: underline retired words, hint near matches, with the terms server's matcher; open entries' words marked too; Retire it too from a hint's card ([terms](DESIGN.md#terms))
 - [x] P82: An inflected word (`hover cards`) gets its word's hover card and colour, with stemming in `terms` too, so `terms where` agrees ([terms](DESIGN.md#terms))
 - [x] P83: The panel colours term words as the editor does: teal terms, amber retired words, purple open words, from the same settings; hints with a dotted underline across the match, in the editor too; a term's status in the same colours on cards, in the sidebar and the outline; term words found by spelling in replies too; inline code left as code; cards worded as the editor's hover, with the place count ([terms](DESIGN.md#terms))
-- [ ] P81: `terms` bundled with the extension, and installable on its own so CI can run `terms check`
+- [x] P81: `terms` bundled with the extension, and installable on its own so CI can run `terms check`: its source is in `tools/terms`; the extension always runs its own copy from `dist/bin` and puts it first on PATH in the panel's sessions and VS Code's terminals; CI installs it with pip from a `terms-v…` tag ([tools/terms](tools/terms/README.md))
+- [ ] P99: `dec` moved into `tools/dec` as `terms` was, and bundled with the extension the same way (needs: P81)
 - [x] P26: Terms language server: hover, go to definition, find references for term words in Markdown prose ([terms](DESIGN.md#terms))
 - [x] P79: Colour term words in Markdown by kind (term, retired word, open entry), as semantic tokens from the terms server ([terms](DESIGN.md#terms))
 - [x] P27: Diagnostics on retired words with quick fixes: replace, not this idea here ([terms](DESIGN.md#terms))

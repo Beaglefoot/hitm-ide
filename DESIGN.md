@@ -229,6 +229,11 @@ in one step; ADRs are left as they are.
 - ADR 20261216-172609: Paths in code fences are rewritten where a whole word names a moved file from the project's root
 - ADR 20261216-172620: A word in a comment that names a file keeping its name is not renamed
 - ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
+- ADR 20261217-102429: `terms` is developed and released in hitm-ide, and agent-skills syncs its copy from here
+- ADR 20261217-102430: The `terms` folder came over whole: the tool, its tests, and the plugin around it
+- ADR 20261217-102447: The extension always runs the `terms` it ships, whatever else is installed
+- ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
+- ADR 20261217-102449: CI installs `terms` with pip from hitm-ide's git URL at a `terms-v` tag
 
 ## Decisions
 

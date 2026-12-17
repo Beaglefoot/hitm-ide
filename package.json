@@ -189,8 +189,8 @@
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "typecheck": "tsc --noEmit -p .",
-    "test": "node --test test/*.test.ts"
+    "typecheck": "tsc --noEmit -p . && uvx ruff@0.17.6 check tools",
+    "test": "node --test test/*.test.ts && uvx pytest@9.2.0 tools/terms/scripts -q"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.318",

@@ -6,6 +6,7 @@ import type { CanUseTool, ModelInfo, Options, Query, SDKMessage, SDKUserMessage,
 import { randomUUID } from "node:crypto";
 import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
+import { pathWithBundled } from "./commands.ts";
 import { markupPrompt } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
 import { describeCall, resultText, rowCounts, withResult } from "./toolCall.ts";
@@ -267,6 +268,9 @@ export class ClaudeSession {
         append: o.appendPrompt ? `${markup}\n\n${o.appendPrompt}` : markup,
       },
       canUseTool: o.canUseTool,
+      // ADR 20261217-102448: Claude's own `terms` calls run the copy the extension ships,
+      // first on the session's PATH; nothing is linked into the home folder.
+      env: { ...process.env, PATH: pathWithBundled() },
       // Off on the first turn, in plan mode, and when settings.json has promptSuggestionEnabled: false.
       promptSuggestions: true,
       // Text deltas, so a reply shows a finished paragraph at a time.

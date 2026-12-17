@@ -11,8 +11,10 @@ import { registerGlossaryConflicts } from "./glossaryConflicts.ts";
 import { registerTermsServer } from "./termsClient.ts";
 import { registerManualTest } from "./manualTest.ts";
 import { editorThemes } from "./theme.ts";
+import { registerBundledTools } from "./bundledTools.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
+  registerBundledTools(context, log);
   tickets.init(context, log);
   documents.init(log);
   termIndex.init(log);

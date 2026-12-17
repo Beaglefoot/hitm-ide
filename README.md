@@ -238,6 +238,7 @@ discussions are left out; they open from their main conversation.
 npm install && npm run build
 ```
 
+The build copies the `terms` tool into `dist/bin`; it needs Python 3.9 or later.
 Then press F5 in VS Code (the "Run extension" configuration), and in the new window
 run **HITM: Open conversation** from the command palette. The window opens this
 repository through `.vscode/dev.code-workspace`, since VS Code will not open the
@@ -286,7 +287,8 @@ starts a fresh session with its own ledger.
   and writes the card; `src/core/nearMatch.ts` finds near matches in what is left,
   by stem (`@orama/stemmers`) and by edit distance. An inflection of a term or an
   open word gets the word's card; `terms` counts inflections with the same
-  stemmers, rewritten in Python, and both test them against `test/stems.json`. The
+  stemmers, rewritten in Python, and both test them against
+  `tools/terms/scripts/stems.json`. The
   server also gives hover cards and go to definition for the other references a
   Markdown file cites (document references, tickets and issues, file paths): it
   reads the folder's document items with `src/core/documentStore.ts`, finds the
@@ -300,7 +302,7 @@ starts a fresh session with its own ledger.
   Term words count in those comments too, read as Markdown, and
   `src/core/codeNames.ts` splits the code names in them (`hoverCard`, `pop_up`)
   into words and matches them, as `terms` does with a Python port that both test
-  against `test/names.json`; a retired word in one gets Replace in the name's
+  against `tools/terms/scripts/names.json`; a retired word in one gets Replace in the name's
   style (`renamed`), and a not-here mark on one names the whole code name; the
   server gives `terms rm` the file's text, and the tool reads its comments too.
   It registers its semantic tokens for Markdown alone, so a language's own colours
@@ -398,12 +400,26 @@ starts a fresh session with its own ledger.
   `src/core/issueFetch.ts` runs `git`, `gh` and `glab`.
 - `src/ticketGraph.ts` and `webview/graph.ts` are the ticket graph panel;
   `webview/ticketCard.ts` is the ticket card both pages show.
+- `tools/` holds the command-line tools HITM is built on, each a folder that is also
+  a Claude Code plugin, listed in `.claude-plugin/marketplace.json`. `tools/terms` is
+  the `terms` tool, its skill and hooks, developed and released here; agent-skills
+  syncs its copy from it ([tools/terms/README.md](tools/terms/README.md)). The
+  Python is linted by `tools/ruff.toml`. `build.mjs` copies the script and its
+  Pygments wheel into `dist/bin`, and `binary()` in `src/core/commands.ts` always
+  runs that `terms`. The same folder goes first on PATH in the panel's Claude
+  sessions (`src/core/session.ts`) and in VS Code's terminals
+  (`src/bundledTools.ts`, which also says once when `python3` is missing or too
+  old). `tools/terms/pyproject.toml` makes it a package pip installs from a
+  `terms-v…` tag, for CI.
 
 ## Checks
 
 ```bash
 npm run typecheck && npm test
 ```
+
+Both also check the Python tools in `tools/` (ruff, and pytest for `tools/terms`),
+run through `uvx` at pinned versions, so they need [uv](https://docs.astral.sh/uv/).
 
 What only a person can check (a card, a colour, a panel redrawn), try in the dev
 window. `/manual-test [P93]` has Claude run the checks above, make the test files
