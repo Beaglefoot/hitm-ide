@@ -145,7 +145,7 @@ function isTicketPrefix(prefix: string, settings: MarkupSettings): boolean {
 /**
  * ADR 20261216-144055: in a document a key is a ticket where its prefix is listed
  * (any, with none listed) or it has a record, as a ticket linked from another
- * project does. The panel reads keys by the same rule.
+ * project does. ADR 20261218-134952: the panel reads keys by the same rule.
  */
 function isTicket(key: string, settings: MarkupSettings): boolean {
   return isTicketPrefix(key.split("-")[0], settings) || settings.recorded?.has(key) === true;

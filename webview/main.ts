@@ -1476,7 +1476,8 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "tickets":
       tickets = new Map(m.tickets.map((t) => [t.key, t]));
       fetchCost = m.fetchCost;
-      // A record for a key whose prefix is not listed makes it a ticket: drawn again only then.
+      // ADR 20261218-134952: a record for a key whose prefix is not listed makes it a
+      // ticket, so the conversation is drawn again, only then.
       if (recordOnlyKeys(tickets.keys(), settings).join(" ") !== byRecord) {
         remakeMarkup();
         renderAll();

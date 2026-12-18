@@ -93,6 +93,7 @@ Document references are found in the project's Markdown files with no setting.
 - ADR 20261216-144039: A heading is cited by its file's name and its anchor or text, and one no project file has is red
 - ADR 20261216-144040: A document reference's card shows the item, whether it is done, and the items it needs
 - ADR 20261216-144041: The markup prompt names the project's item prefixes, and ADRs only where the project has some
+- ADR 20261218-134952: In the panel too, a ticket key with a record counts whatever its prefix
 
 ## Conversation panel
 
