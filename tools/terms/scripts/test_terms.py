@@ -988,6 +988,109 @@ def test_index_reads_only_the_files_that_changed_and_starts_over_when_words_chan
     assert index(project)["files"]["a.md"]["hits"] == [[1, 2, "pop-up", "pop-up"]]
 
 
+def transcripts(project):
+    """The folder Claude Code keeps the project's transcripts in, under the tests' CLAUDE_CONFIG_DIR."""
+    folder = project.parent / "claude-home" / "projects" / re.sub(r"[^a-zA-Z0-9]", "-", os.path.realpath(project))
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def said(who, uuid, content, **more):
+    """A transcript line: the user's (a string, or blocks) or Claude's (blocks, a string for a text block)."""
+    if who == "user":
+        return json.dumps({"type": "user", "uuid": uuid, "timestamp": "2026-12-01T10:00:00Z", "message": {"content": content}, **more}) + "\n"
+    blocks = [b if isinstance(b, dict) else {"type": "text", "text": b} for b in content]
+    return json.dumps({"type": "assistant", "uuid": uuid, "message": {"content": blocks}, **more}) + "\n"
+
+
+def test_where_lists_the_places_in_conversations_after_the_files_with_a_line_of_each(terms, project):
+    settled(terms, "The card over a term.", "hover card", "pop-up")
+    (project / "a.md").write_text("A pop-up.\n")
+    (transcripts(project) / f"{SESSION}.jsonl").write_text("".join([
+        said("user", "u1", "[M4] The pop-up shows too late"),
+        said("assistant", "a1", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "grep pop-up"}}]),
+        said("user", "u2", [{"type": "tool_result", "tool_use_id": "t1", "content": "a.md:1: A pop-up."}]),
+        said("assistant", "a2", ["Hover cards wait 500 ms.\n\n```\npop-up in code\n```\nNot a `pop-up`."]),
+        said("user", "u3", "<system-reminder>a pop-up</system-reminder>Make the hover card wait"),
+        said("user", "u4", "<command-name>/dec</command-name><command-args>1 the hover card waits</command-args>"),
+        said("user", "u5", "a reminder about a pop-up", isMeta=True),
+        said("assistant", "a3", ["A subagent's pop-up"], isSidechain=True),
+        said("user", "u6", "A pop-up copied by a fork", forkedFrom={"sessionId": "x", "messageUuid": "y"}),
+        "not JSON, a pop-up\n", '{"type": "user", "uuid": "u7", "message": "a pop-up"}\n',
+        said("assistant", "a4", [{"type": "text", "text": 5}]),
+    ]))
+    assert terms("where", "1").stdout.splitlines() == [
+        "T1 hover card (settled): 1 places in 1 file, 4 places in 1 conversation",
+        "a.md:1: pop-up (retired)",
+        "aaaa1111 M4 (you): pop-up (retired): The pop-up shows too late",
+        "aaaa1111 M4 (Claude): Hover cards (inflection of 'hover card'): Hover cards wait 500 ms.",
+        "aaaa1111 M5 (you): hover card: Make the hover card wait",
+        "aaaa1111 M5 (you): hover card: /dec 1 the hover card waits",
+    ]
+    assert "and 1 conversations (0 read), 4 places" in terms("index").stdout
+
+
+def test_the_index_reads_only_what_a_transcript_added_and_drops_one_claude_code_deleted(terms, project):
+    settled(terms, "The card over a term.", "hover card", "pop-up")
+    path = transcripts(project) / f"{SESSION}.jsonl"
+    path.write_text(said("user", "u1", "A pop-up") + said("assistant", "a1", ["A hover card"]))
+    assert "(1 read), 2 places" in terms("index").stdout
+    assert "(0 read), 2 places" in terms("index").stdout
+    with path.open("a") as f:
+        f.write(said("user", "u2", "Another pop-up") + '{"type": "user", "uuid": "u3", "message": {"content": "a pop-up still bei')
+    assert "(1 read), 3 places" in terms("index").stdout  # the line still being written waits
+    assert [h[:3] for h in index(project)["sessions"][SESSION]["hits"]] == [["u1", 1, "user"], ["a1", 1, "assistant"], ["u2", 2, "user"]]
+    with path.open("a") as f:
+        f.write('ng written"}}\n')
+    assert "(1 read), 4 places" in terms("index").stdout
+    assert index(project)["sessions"][SESSION]["hits"][-1][:2] == ["u3", 3]
+    path.write_text(said("user", "u9", "A new start with a pop-up"))  # rewritten: read again from the top
+    assert [h[0] for h in index(project)["sessions"][SESSION]["hits"]] != ["u9"]
+    assert "(1 read), 1 places" in terms("index").stdout
+    path.unlink()
+    assert "conversations" not in terms("index").stdout
+    assert index(project)["sessions"] == {}
+
+
+def test_a_side_discussion_lists_only_its_own_messages_numbered_on_their_own_and_dated_by_them(terms, project):
+    settled(terms, "The card over a term.", "hover card", "pop-up")
+    main, side = "11111111-0000-0000-0000-000000000000", "22222222-0000-0000-0000-000000000000"
+    fork = {"forkedFrom": {"sessionId": main, "messageUuid": "u1"}}
+    (transcripts(project) / f"{main}.jsonl").write_text(
+        json.dumps({"type": "queue-operation", "timestamp": "2026-12-01T10:00:01Z"}) + "\n"
+        + said("user", "u1", "[M1] A hover card") + said("user", "u2", "[M2] A pop-up"))
+    (transcripts(project) / f"{side}.jsonl").write_text(
+        json.dumps({"type": "attachment", "timestamp": "2026-12-01T10:00:00Z", **fork}) + "\n"
+        + said("user", "c1", "[M1] A hover card", **fork) + said("user", "c2", "[M2] A pop-up", **fork)
+        + said("user", "s1", "[Side discussion S1] The user selected this passage to discuss:\n\n> A hover card\n> or a pop-up\n\n"
+               "Is a hover card slow?", timestamp="2026-12-01T11:00:00Z")
+        + said("assistant", "s2", ["No, a hover card waits 500 ms."])
+        + said("user", "s3", "[S1.M2] And a pop-up?"))
+    # A handoff starts a new session with the main conversation's gist, which is not the user's to count.
+    handoff = "33333333-0000-0000-0000-000000000000"
+    (transcripts(project) / f"{handoff}.jsonl").write_text(said(
+        "user", "h1", "The gist: a hover card, a pop-up.\n\n---\n[Side discussion S2] The user selected this passage to discuss:"
+        "\n\n> A pop-up\n\nWhy a hover card?", timestamp="2026-12-01T12:00:00Z"))
+    assert terms("where", "1").stdout.splitlines() == [
+        "T1 hover card (settled): 6 places in 3 conversations",
+        "11111111 M1 (you): hover card: A hover card",
+        "11111111 M2 (you): pop-up (retired): A pop-up",
+        "22222222 S1.M1 (you): hover card: Is a hover card slow?",
+        "22222222 S1.M1 (Claude): hover card: No, a hover card waits 500 ms.",
+        "22222222 S1.M2 (you): pop-up (retired): And a pop-up?",
+        "33333333 S2.M1 (you): hover card: Why a hover card?",
+    ]
+
+
+def test_the_transcript_index_starts_over_when_the_words_change(terms, project):
+    settled(terms, "The card over a term.", "hover card", "pop-up")
+    (transcripts(project) / f"{SESSION}.jsonl").write_text(said("user", "u1", "[M2] A pop-up, a tooltip"))
+    assert "(1 read), 1 places" in terms("index").stdout
+    terms("alias", "1", "-w", "tooltip")
+    assert "(1 read), 2 places" in terms("index").stdout
+    assert terms("where", "tooltip").stdout.splitlines()[-1] == "aaaa1111 M2 (you): tooltip (retired): A pop-up, a tooltip"
+
+
 def load_terms():
     loader = importlib.machinery.SourceFileLoader("terms_module", str(SCRIPTS / "terms"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("terms_module", loader))
@@ -1024,7 +1127,7 @@ def test_where_counts_inflections_by_stem_and_check_stays_exact(terms, project):
 
 def test_where_names_what_it_cannot_answer(terms, project):
     settled(terms, "The card over a term.", "hover card")
-    assert terms("where", "hover", "card").stdout == "T1 hover card (settled): none of its words appear in the project's Markdown or code comments\n"
+    assert terms("where", "hover", "card").stdout == "T1 hover card (settled): none of its words appear in the project's Markdown, code comments or conversations\n"
     assert "'gadget' is not a word of any entry" in terms("where", "gadget").stderr
     terms("rm", "1")
     assert "T1 is dismissed" in terms("where", "1").stderr

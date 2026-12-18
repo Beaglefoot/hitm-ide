@@ -335,6 +335,14 @@ was copied), Go to origin shows the gist.
 - ADR 20261208-160154: A not-here mark is a shared judgment about one place
 - ADR 20261216-144051: `terms rm` and `terms reopen` put and take back a not-here mark at a place, and `terms N` lists them
 - ADR 20261217-192308: Transcripts are indexed locally, and an origin is the user's message a term was proposed or a decision settled in
+- ADR 20261218-170539: The transcript index is part of the terms index, in .claude/terms.index.json
+- ADR 20261218-170540: The transcript index keeps places only, never the text of a message
+- ADR 20261218-170552: The transcript index reads only the transcripts Claude Code still keeps
+- ADR 20261218-170553: The transcript index is brought up to date with every terms index run, reading only what each transcript added
+- ADR 20261218-170554: A place in a conversation shows its session, the message's number, who wrote it, and its line
+- ADR 20261218-170604: In a side discussion a place is numbered by the side discussion's own messages, as S1.M1
+- ADR 20261218-170555: A term's hover card counts its places in files only, and Find references lists the conversations
+- ADR 20261218-170603: Searching conversations reads the transcripts as it searches, with no index of their text
 - ADR 20261217-192317: An origin's gist quotes the user's message, after Claude's last sentence before it when the message is short
 - ADR 20261217-192328: Every card about a term, a decision, an ADR or a ticket has Go to origin, and a command does it for the editor's cursor
 - ADR 20261217-192329: A card whose item has no origin says so above its buttons, with the reason
@@ -351,6 +359,14 @@ was copied), Go to origin shows the gist.
 - ADR 20261208-160200: References in Markdown are found by the terms server, with the panel's rules
 - ADR 20261216-144055: In documents a ticket key counts where its prefix is listed or it has a record, and its card's buttons work without the panel
 - ADR 20261216-144056: An editor's card has an Open button, and a document's references resolve against its workspace folder, else its project
+
+**Open**
+- Whether the origin archive (P43) is worth its space. It keeps whole transcripts,
+  tool output included and some 5–7 MB each, for every session an origin names, and
+  grows with the number of origins. Without it, an origin whose transcript Claude
+  Code has cleaned up would show only its gist, which is what a teammate already
+  sees. The transcript index (P39) does not need it: it reads only the transcripts
+  Claude Code still has.
 
 ## Tickets
 

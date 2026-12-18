@@ -6,7 +6,7 @@ description: >-
   was seen, shows one with every sighting (`/terms 3`), settles one (`/terms 3 feature
   view`), walks the open ones with `/terms n`, checks files for retired words
   (`/terms check PATH`), lists where an entry's words appear in the project's
-  Markdown and code comments (`/terms where TERM`), and with `/terms scan PATH...` or `/terms sync` files entries
+  Markdown, code comments and conversations (`/terms where TERM`), and with `/terms scan PATH...` or `/terms sync` files entries
   for ideas described with more than one word in documents or the conversation;
   `/terms glossary analyze [PATH]` learns how the team's glossary is written and
   `/terms glossary sync` keeps it in step with the list. User-invoked only.

@@ -103,7 +103,7 @@ direct needs are listed; the list stays after the item is done.
 
 - [x] P38: Background indexer for the repo, incremental: `terms index` and `terms where` in the `terms` tool, over the project's Markdown; the editor runs it when files change, it runs `terms glossary sync` when the glossary changes, and the conflicts it leaves show as diagnostics with quick fixes (P76) ([index](DESIGN.md#index-and-navigation))
 - [ ] P77: Document references at repo scale: the Markdown reader (`src/core/documentStore.ts`, P69) keeps its items in a cache on disk instead of the 2000-file cap, and records where each item is cited
-- [ ] P39: Index the project's transcripts: the user's messages and Claude's replies
+- [x] P39: Index the project's transcripts: the user's messages and Claude's replies, in `terms index` beside the files, from the transcripts Claude Code still keeps; places only, no text, each transcript read on from where the last run stopped; `terms where` lists them after the files, with the line read back from the transcript ([index](DESIGN.md#index-and-navigation))
 - [ ] P40: Go to definition, peek and find references (Files, Conversations) for terms, decisions and tickets (needs: P26, P32, P39)
 - [x] P85: The editor's hover card in VS Code drawn as the panel's card: status pill, lines, and chips for Go to definition, Find references, Settle… and Retire it too; pills with a tinted fill in both ([terms](DESIGN.md#terms))
 - [x] P84: Go to definition and Find references for a term in the conversation panel, sidebar and outline, and for near matches there and in documents: card buttons, F12 and Shift+F12, answered by the terms server as in a document; files only until P39 ([index](DESIGN.md#index-and-navigation))

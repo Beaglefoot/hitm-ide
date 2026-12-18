@@ -15,9 +15,10 @@ language are its variants.
   `terms propose <the idea, one sentence> -w <word> @ <file:line> -w <word> -r <term you recommend>`
   (a word without `@` was seen in the conversation). Cite it as `T<N>` in the reply
   and use the recommended word until the user settles it.
-- To find where an idea's words appear in the project's Markdown and code comments, run
-  `terms where <N|term|word>` instead of grepping: it answers from an index of the
-  project's files, kept up to date as they change.
+- To find where an idea's words appear in the project's Markdown, code comments and
+  conversations, run `terms where <N|term|word>` instead of grepping: it answers from
+  an index of the project's files and of the transcripts Claude Code keeps for it, kept
+  up to date as they change.
 - Record what the index cannot see: `terms seen <word>` for a word that came up in
   the conversation, `terms check <file>` for a document outside the project. `terms
   alias <N> -w <word> @ <file:line>` adds a new word for a known idea.

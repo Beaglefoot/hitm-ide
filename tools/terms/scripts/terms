@@ -86,10 +86,15 @@ usage: terms [-d DIR] [COMMAND]
                             that is not dismissed appear in the project's Markdown
                             and in its code files' comments (tracked or not ignored,
                             less what git attributes call vendored or generated),
-                            read as check reads them; only changed
-                            files are read again. Once a glossary sync has run, it
-                            runs again when the glossary or the list changed
+                            read as check reads them, and in the transcripts Claude
+                            Code keeps for the project (the user's messages and
+                            Claude's text, never tool output); only changed files,
+                            and what a transcript added, are read again. Once a
+                            glossary sync has run, it runs again when the glossary
+                            or the list changed
   terms where N|TERM|WORD   every place the words of that entry appear, as path:line,
+                            then as session M7 (S1.M2 in a side discussion) and who
+                            wrote it, with the line it is in,
                             from the index (brought up to date first)
   terms comments [--language ID] PATH... | --text - [--language ID] PATH | --serve
                             a code file's comments, as Pygments' lexer for its name
@@ -1761,7 +1766,160 @@ def build_index(root: str, data: Terms) -> tuple[dict, int]:
         if comments and comments.undecided:
             files[path]["guessed"] = comments.undecided  # the lexer read first, then the others
     index = {"version": INDEX_VERSION, "words": key, "files": files, "glossary": old.get("glossary", {})}
+    index_transcripts(root, entries, old, index)
     return index, read
+
+
+# --- the transcript index -----------------------------------------------------------
+#
+# ADR 20261217-192308: the index also reads the project's transcripts, the user's
+# messages and Claude's replies, never tool output, and what it finds stays local.
+# ADR 20261218-170539: in the same run and file as the files, as their `sessions` part.
+
+TRANSCRIPTS_VERSION = 3  # how messages are read from a transcript; a change starts the sessions over
+WHO = {"user": "you", "assistant": "Claude"}
+
+
+class Said(NamedTuple):
+    """A transcript entry the index reads."""
+    who: str  # "user" or "assistant"
+    text: str  # as the panel shows it
+    numbered: bool  # one of the user's messages, which the panel numbers
+    number: int | None  # the number it carries (`[M7]`, `[S1.M3]`), if any
+    side: int | None = None  # the side discussion it opens or carries the number of
+
+
+def indexed_message(item: Any) -> Said | None:
+    """A transcript entry the index reads: the user's own message, numbered as the
+    panel numbers it (by its `[M7]` or `[S1.M3]`, else the next number) unless it is a
+    command, or Claude's text. A side discussion's first message is what the user
+    typed, without the passage and the gist the panel sends before it. None for the
+    rest: tool calls and their output, thinking, injected context and subagents'
+    messages."""
+    if not isinstance(item, dict) or item.get("isSidechain"):
+        return None
+    if item.get("type") == "assistant":
+        message = item.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"] \
+            if isinstance(content, list) else []
+        text = "\n\n".join(t for t in texts if isinstance(t, str) and t.strip())
+        return Said("assistant", text, False, None) if text else None
+    said = user_message(item)
+    if said is None:
+        return None
+    raw = user_text(item) or ""
+    if tag(raw, "command-name") is not None or tag(raw, "bash-input") is not None:
+        return Said("user", said, False, None)
+    if m := SIDE_NUMBER.match(raw):
+        return Said("user", said, True, int(m.group(2)), int(m.group(1)))
+    if m := SIDE_START.match(said):
+        return Said("user", said[m.end():], True, None, int(m.group(1)))
+    m = PANEL_NUMBER.match(raw)
+    return Said("user", said, True, int(m.group(1)) if m else None)
+
+
+# ADR 20261218-170540: places only, never text.
+# ADR 20261218-170553: a run reads only what a transcript added since the last one.
+def index_transcript(path: str, entries: list[Entry], old: dict | None) -> tuple[dict, bool]:
+    """A transcript's part of the index, and whether the file was read: OLD as it is
+    when the file has not changed, else OLD with what the file added since, or the
+    whole file when it is new or no longer begins as it did. A place is [message id,
+    the number of the user's message it is in or follows (0 before the first), who
+    wrote it, where the message's line starts in the file, line, column, the text
+    matched, the word, and "inflection" for an inflected one]."""
+    st = os.stat(path)
+    stamp = [st.st_size, st.st_mtime_ns]
+    if old and old.get("stamp") == stamp:
+        return old, False
+    with open(path, "rb") as f:
+        head = hashlib.sha1(f.readline()).hexdigest()
+        if old and old.get("head") == head and old.get("offset", 0) <= st.st_size:
+            part = {**old, "hits": list(old["hits"])}
+        else:
+            part = {"head": head, "offset": 0, "number": 0, "time": "", "hits": []}
+        f.seek(part["offset"])
+        data = f.read()
+    end = data.rfind(b"\n") + 1  # a line still being written waits for the next run
+    at = part["offset"]
+    for line in data[:end].splitlines(keepends=True):
+        start, at = at, at + len(line)
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        # ADR 20261218-170552: a fork's copy of its parent's history lists no places,
+        # though it counts in the numbering; it keeps its own times too.
+        copied = isinstance(item, dict) and bool(item.get("forkedFrom"))
+        if isinstance(item, dict) and not copied and not part["time"] and isinstance(item.get("timestamp"), str):
+            part["time"] = item["timestamp"]
+        message = indexed_message(item)
+        if message is None or not isinstance(item.get("uuid"), str):
+            continue
+        who, text, numbered, n, side = message
+        if side and not copied and not part.get("side"):
+            # ADR 20261218-170604: a side discussion numbers its own messages, S1.M1 on.
+            part["side"], part["number"] = side, 0
+        if numbered:
+            n = n if n is not None else part["number"] + 1
+            part["number"] = max(part["number"], n)
+        else:
+            n = part["number"]
+        if copied:
+            continue  # numbered on from, as the panel numbers it; its places are the parent's
+        for h in find_words(entries, text, inflections=True):
+            part["hits"].append([item["uuid"], n, who, start, h.line, h.col, h.matched, h.word,
+                                 *(["inflection"] if h.inflected else [])])
+    part["offset"] += end
+    part["stamp"] = stamp
+    return part, True
+
+
+def index_transcripts(root: str, entries: list[Entry], old: dict, index: dict) -> None:
+    """INDEX's sessions brought up to date with the transcripts Claude Code keeps for
+    ROOT: one part per transcript, those Claude Code has deleted dropped."""
+    # ADR 20261218-170552: only Claude Code's own transcripts, never the origin archive.
+    folder = transcripts_dir(root)
+    was = old.get("transcripts", {})
+    same = old.get("words") == index["words"] and was.get("version") == TRANSCRIPTS_VERSION \
+        and was.get("folder") == folder
+    reuse = old.get("sessions", {}) if same else {}
+    sessions: dict[str, dict] = {}
+    read = 0
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".jsonl"))
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            part, fresh = index_transcript(os.path.join(folder, name), entries, reuse.get(name[:-len(".jsonl")]))
+        except OSError:
+            continue
+        sessions[name[:-len(".jsonl")]] = part
+        read += fresh
+    index["transcripts"] = {"version": TRANSCRIPTS_VERSION, "folder": folder, "read": read}
+    index["sessions"] = sessions
+
+
+def message_line(path: str, at: int, line: int) -> str:
+    """Line LINE of the message whose transcript line starts at byte AT of PATH, as the
+    index read it; "" when the transcript no longer has it."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(at)
+            message = indexed_message(json.loads(f.readline()))
+    except (OSError, ValueError):
+        return ""
+    lines = message.text.splitlines() if message else []
+    return lines[line - 1] if 0 < line <= len(lines) else ""
+
+
+def around(text: str, col: int, width: int = 100) -> str:
+    """TEXT clipped to WIDTH characters around column COL, whitespace collapsed."""
+    if len(text) > width:
+        start = max(0, min(col - width // 3, len(text) - width))
+        text = ("…" if start else "") + text[start:start + width] + ("…" if start + width < len(text) else "")
+    return " ".join(text.split())
 
 
 def guessed_text(index: dict) -> str:
@@ -1838,16 +1996,38 @@ def where_text(data: Terms, index: dict, ref: str) -> str:
         sys.exit(f"terms: T{e['id']} is dismissed, so its words are not indexed")
     places = sorted((path, hit[0], hit[2], hit[3], len(hit) > 4) for path, f in index["files"].items()
                     for hit in f["hits"] if hit[3] in e["words"])
+    sessions = index.get("sessions", {})
+    # Conversations oldest first, each place in the order it was said.
+    talk = [(sid, hit) for sid in sorted(sessions, key=lambda s: (sessions[s].get("time", ""), s))
+            for hit in sessions[sid]["hits"] if hit[7] in e["words"]]
     head = f"T{e['id']} {name(e)} ({e['status']})"
-    if not places:
-        return f"{head}: none of its words appear in the project's Markdown or code comments"
-    files = len({p[0] for p in places})
-    lines = [f"{head}: {len(places)} places in {files} file{'s' * (files != 1)}"]
-    for path, line, matched, word, inflected in places:
+    if not places and not talk:
+        return f"{head}: none of its words appear in the project's Markdown, code comments or conversations"
+
+    def note(word: str, inflected: bool) -> str:
         retired = e["status"] == "settled" and word.lower() != e["term"].lower()
-        note = (f"inflection of retired '{word}'" if retired else f"inflection of '{word}'") if inflected \
+        said = (f"inflection of retired '{word}'" if retired else f"inflection of '{word}'") if inflected \
             else "retired" if retired else ""
-        lines.append(f"{path}:{line}: {matched}" + (f" ({note})" if note else ""))
+        return f" ({said})" if said else ""
+
+    counts = []
+    if places:
+        files = len({p[0] for p in places})
+        counts.append(f"{len(places)} places in {files} file{'s' * (files != 1)}")
+    if talk:
+        talks = len({sid for sid, _ in talk})
+        counts.append(f"{len(talk)} places in {talks} conversation{'s' * (talks != 1)}")
+    lines = [f"{head}: {', '.join(counts)}"]
+    for path, line, matched, word, inflected in places:
+        lines.append(f"{path}:{line}: {matched}{note(word, inflected)}")
+    folder = index.get("transcripts", {}).get("folder", "")
+    for sid, (_, n, who, at, line, col, matched, word, *rest) in talk:
+        # ADR 20261218-170554: session, number, who and the line, read back from the transcript.
+        said = around(message_line(os.path.join(folder, sid + ".jsonl"), at, line), col)
+        side = sessions[sid].get("side")
+        label = f" S{side}.M{n}" if side and n else f" S{side}" if side else f" M{n}" if n else ""
+        where = f"{sid[:8]}{label} ({WHO.get(who, who)})"
+        lines.append(f"{where}: {matched}{note(word, bool(rest))}" + (f": {said}" if said else ""))
     return "\n".join(lines)
 
 
@@ -2795,17 +2975,33 @@ def glossary_analyze(root: str, data: Terms, path: str | None = None, given: str
 
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]+")
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
-PANEL_NUMBER = re.compile(r"^\[M\d+\] ")  # the panel sends a message as "[M7] text"
+PANEL_NUMBER = re.compile(r"^\[M(\d+)\] ")  # the panel sends a message as "[M7] text"
+SIDE_NUMBER = re.compile(r"^\[S(\d+)\.M(\d+)\] ")  # and one in side discussion S1 as "[S1.M3] text"
+# A side discussion's first message: the main conversation's gist in a handoff, the
+# passage the user selected, then what the user typed (src/core/side.ts, firstMessage).
+SIDE_START = re.compile(r"(?:.*?\n---\n)?\[Side discussion S(\d+)\] The user selected this passage to discuss:\n\n"
+                        r"(?:>[^\n]*\n)*\n", re.S)
 SHORT_GIST = 40  # a message shorter than this ("agree") gets Claude's sentence before it
 GIST_LENGTH = 200
+
+
+def claude_dir() -> str:
+    """Where Claude Code keeps its files: `CLAUDE_CONFIG_DIR`, else `~/.claude`."""
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def transcripts_dir(root: str) -> str:
+    """The folder Claude Code keeps the transcripts of sessions started in ROOT in,
+    named as Claude Code names it: ROOT's real path with every character but a letter
+    or a digit as `-`."""
+    return os.path.join(claude_dir(), "projects", re.sub(r"[^a-zA-Z0-9]", "-", os.path.realpath(root)))
 
 
 def transcript_file(session: str) -> str | None:
     """The transcript Claude Code keeps for SESSION, under any project's folder."""
     if not SESSION_ID.fullmatch(session):
         return None
-    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    found = glob.glob(os.path.join(base, "projects", "*", session + ".jsonl"))
+    found = glob.glob(os.path.join(claude_dir(), "projects", "*", session + ".jsonl"))
     return max(found, key=os.path.getmtime) if found else None
 
 
@@ -2814,19 +3010,27 @@ def tag(text: str, name: str) -> str | None:
     return m.group(1) if m else None
 
 
-def user_message(item: dict) -> str | None:
-    """What the user wrote in a transcript entry, as the panel shows it: a slash command as
-    typed; None for a tool result, injected context, a command's output or a status line."""
+def user_text(item: dict) -> str | None:
+    """The text of a user entry in a transcript, reminders taken out; None for a tool
+    result, injected context or a compaction summary."""
     if item.get("type") != "user" or item.get("isMeta") or item.get("isCompactSummary"):
         return None
-    content = item.get("message", {}).get("content")
+    message = item.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list):
         if any(b.get("type") == "tool_result" for b in content if isinstance(b, dict)):
             return None
-        content = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        content = "\n".join(b["text"] for b in content
+                            if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str))
     if not isinstance(content, str):
         return None
-    text = REMINDER.sub("", content).strip()
+    return REMINDER.sub("", content).strip()
+
+
+def user_message(item: dict) -> str | None:
+    """What the user wrote in a transcript entry, as the panel shows it: a slash command as
+    typed; None for a tool result, injected context, a command's output or a status line."""
+    text = user_text(item)
     if not text or text.startswith(("<task-notification>", "[Request interrupted", "<local-command-", "<bash-std")):
         return None
     name, shell = tag(text, "command-name"), tag(text, "bash-input")
@@ -2835,7 +3039,7 @@ def user_message(item: dict) -> str | None:
     if name is not None:
         args = (tag(text, "command-args") or "").strip()
         return f"{name.strip()} {args}".strip()
-    return PANEL_NUMBER.sub("", text)
+    return SIDE_NUMBER.sub("", PANEL_NUMBER.sub("", text))
 
 
 def last_sentence(text: str) -> str:
@@ -3089,6 +3293,9 @@ def main(argv: list[str]) -> None:
         markdown = sum(is_markdown(p) for p in index["files"])
         print(f"{INDEX_FILE}: {markdown} Markdown and {len(index['files']) - markdown} code files ({read} read), "
               f"{places} places of the words of {len(indexed(data))} entries")
+        if index["sessions"]:
+            talk = sum(len(s["hits"]) for s in index["sessions"].values())
+            print(f"and {len(index['sessions'])} conversations ({index['transcripts']['read']} read), {talk} places")
         if guessed_text(index):
             print(guessed_text(index))
         return
