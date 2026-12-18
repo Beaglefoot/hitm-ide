@@ -188,7 +188,8 @@ export async function syncArchive(cwd: string, origins: { ids: Set<string>; comp
     if (!source) continue;
     const target = join(dir, `${id}.jsonl`);
     const [s, t] = await Promise.all([stat(source), stat(target).catch(() => undefined)]);
-    if (t && t.mtimeMs >= s.mtimeMs && t.size === s.size) continue;
+    // In whole milliseconds: utimes sets the copy's dates no finer, and APFS keeps them finer.
+    if (t && Math.floor(t.mtimeMs) >= Math.floor(s.mtimeMs) && t.size === s.size) continue;
     await mkdir(dir, { recursive: true });
     // Copied aside and moved in, so a reader never sees half a file.
     const part = `${target}.part`;
