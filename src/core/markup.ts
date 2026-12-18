@@ -429,7 +429,9 @@ class Scanner {
     if (g.ticket) {
       // The regex is case-insensitive for the term words; tickets need capitals.
       const prefix = g.ticket.split("-")[0];
-      return isTicketPrefix(prefix, this.settings) ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
+      // ADR 20261216-144055: in a document a key counts where its prefix is listed or it has a record.
+      const counts = isTicketPrefix(prefix, this.settings) || this.settings.recorded?.has(g.ticket);
+      return counts ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
     }
     if (g.file) return { kind: "file", key: g.file, label: g.file };
     return undefined;

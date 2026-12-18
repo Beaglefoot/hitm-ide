@@ -120,3 +120,9 @@ test("a ticket's buttons run the window's commands with its project and key", ()
   const card = refHover(at, {}, undefined, { fetchCost: "2k", fetching: false, listing: false, linked: false });
   assert.ok(card.includes(`command:hitm.fetchTicket?${encodeURIComponent(JSON.stringify(["/p", "PLT-12"]))}`));
 });
+
+test("with prefixes listed, a key counts where its prefix is listed or it has a record", () => {
+  const listed = new DocumentReferences(plan, { ticketUrl: "", ticketPrefixes: ["PLT"], recorded: new Set(["INFRA-12"]) });
+  const keys = listed.find("PLT-1 blocks INFRA-12; INFRA-13 and COVID-19 are not tickets").map((r) => r.ref.key);
+  assert.deepEqual(keys, ["PLT-1", "INFRA-12"]);
+});

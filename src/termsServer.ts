@@ -20,6 +20,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, readFile, statSync, unwatchFile, watchFile } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -53,7 +54,7 @@ import { readIssueContext } from "./core/issueFetch.ts";
 import { type IssueContext, isIssueKey, shortKey } from "./core/issues.ts";
 import { citedDecisions, DocumentReferences, type FoundRef } from "./core/markup.ts";
 import { fileItems, type FileItems } from "./core/fileItems.ts";
-import { parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.ts";
+import { keyOfFile, parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.ts";
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
@@ -1228,9 +1229,18 @@ class DocRoot {
       log(`reading Markdown files in ${this.dir} failed: ${String(e)}`);
       return [];
     }));
-    const refs = new DocumentReferences(items, { ...settings, issues: this.issues });
+    const refs = new DocumentReferences(items, { ...settings, issues: this.issues, recorded: await this.recorded() });
     this.finder = { key, refs, index: new DocumentIndex(items), settings };
     return this.finder;
+  }
+
+  /**
+   * The keys the panel has records of. A record is a Markdown file, so the watcher
+   * that reads the project's Markdown again reads these again too.
+   */
+  private async recorded(): Promise<Set<string>> {
+    const names = await readdir(join(this.dir, ".claude", "tickets")).catch(() => []);
+    return new Set(names.map(keyOfFile).filter((k): k is string => k !== undefined));
   }
 
   /** The record of a ticket the conversation panel fetched, if there is one. */

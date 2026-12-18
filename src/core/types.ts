@@ -172,6 +172,8 @@ export interface MarkupSettings {
   ticketPrefixes: string[];
   /** The GitHub or GitLab repository origin points at, and the hosts a link may name; absent outside a repository. */
   issues?: IssueContext;
+  /** The keys with a ticket record, which count whatever their prefix; documents only. */
+  recorded?: ReadonlySet<string>;
 }
 
 /** The kinds of work a turn can be, for the outline. */
