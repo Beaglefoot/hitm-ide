@@ -168,6 +168,8 @@ panel. The main discussion does not move and does not see the side one.
 - ADR 20261208-160110: A side discussion's decisions go to the main session's ledger
 - ADR 20261208-160111: A side discussion comes back by Bring back or Merge, with cost hints in tokens
 - ADR 20261208-160142: The panel expands a skill's shell step itself in a side discussion
+- ADR 20261218-170605: A side discussion numbers its own messages: each shows a badge S1.M1, and Claude gets it as [S1.M1]
+- ADR 20261218-170606: [[S1.M3]] is a reference in every panel, and opens the side discussion at that message
 
 ## Terms
 
