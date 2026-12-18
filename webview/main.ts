@@ -12,7 +12,7 @@ import {
   type CommandInfo, type Completion, type Trigger,
 } from "../src/core/complete.ts";
 import { DocumentIndex } from "../src/core/documents.ts";
-import { createMarkup, missingSelector, unconfirmedSelector, type Known, type Markup } from "../src/core/markup.ts";
+import { createMarkup, missingSelector, recordOnlyKeys, unconfirmedSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
@@ -97,6 +97,14 @@ new MutationObserver(() => reportLook()).observe(document.documentElement, { att
 reportLook();
 const colourCode = (code: string, lang: string) => highlighter?.highlight(code, lang) ?? "";
 let markup: Markup = createMarkup(settings, colourCode);
+/** The keys that are tickets only through their record, as the markup was last made with. */
+let byRecord = "";
+
+/** Makes the markup again from the settings and the records' keys. */
+function remakeMarkup(): void {
+  byRecord = recordOnlyKeys(tickets.keys(), settings).join(" ");
+  markup = createMarkup({ ...settings, recorded: new Set(tickets.keys()) }, colourCode);
+}
 let sides: SideInfo[] = [];
 let attachments: Attachment[] = [];
 let costs: Costs = {};
@@ -1388,7 +1396,7 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       sides = m.sides;
       attachments = m.attachments;
       costs = m.costs;
-      markup = createMarkup(settings, colourCode);
+      remakeMarkup();
       drawMarks();
       setBusy(m.busy);
       renderSidebar();
@@ -1468,6 +1476,11 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
     case "tickets":
       tickets = new Map(m.tickets.map((t) => [t.key, t]));
       fetchCost = m.fetchCost;
+      // A record for a key whose prefix is not listed makes it a ticket: drawn again only then.
+      if (recordOnlyKeys(tickets.keys(), settings).join(" ") !== byRecord) {
+        remakeMarkup();
+        renderAll();
+      }
       markMissing();
       // A ticket's card that is showing picks up the news, such as a finished fetch.
       if (hover.shown?.dataset.kind === "ticket") hover.refresh();

@@ -71,7 +71,7 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 | `[[D5]]`, `[[#5]]` | Decision in the current session's ledger |
 | `[[M7]]` | The user's message 7; Claude cites its own reply as "the answer to [[M7]]" |
 | `[[S2]]` | Side discussion 2 |
-| `PLT-123` | Ticket, from `hitm.ticketPrefixes`, opened with `hitm.ticketUrl` |
+| `PLT-123` | Ticket, from `hitm.ticketPrefixes` or with a record, opened with `hitm.ticketUrl` |
 | `#12`, `owner/repo#12`, `group/project!12`, a link to one | GitHub or GitLab issue, pull or merge request, on origin's host; a bare `#12` once the host confirms it (see Tickets) |
 | `path:line`, `dir/file.ext`, bare `name.ext` | File, linked only when it exists |
 | `@path`, `@"path with spaces"`, `@dir/` | A file or folder the message brings along, as Claude Code reads it; linked only when it exists, `@` and quotes kept. A folder link shows the folder in the Explorer |
@@ -353,7 +353,8 @@ was copied), Go to origin shows the gist.
 
 ## Tickets
 
-Keys matching `hitm.ticketPrefixes` are links to `hitm.ticketUrl`. Every key the
+Keys matching `hitm.ticketPrefixes` are links to `hitm.ticketUrl`, and so are keys with
+a record, such as a ticket linked from another project. Every key the
 conversation cites gets a record of what is known about it:
 
 ```markdown

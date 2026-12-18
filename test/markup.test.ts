@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMarkup, missingSelector } from "../src/core/markup.ts";
+import { createMarkup, findTickets, missingSelector, recordOnlyKeys } from "../src/core/markup.ts";
 import type { Snapshot } from "../src/core/types.ts";
 
 const snapshot: Snapshot = {
@@ -66,6 +66,18 @@ test("ticket keys, with a link when a URL is set", () => {
   assert.match(html, /data-key="PLT-123" data-url="https:\/\/jira\/browse\/PLT-123"/);
   assert.doesNotMatch(html, /UTF-8<\/span>/);
   assert.doesNotMatch(html, /abc-12<\/span>/);
+});
+
+test("with prefixes listed, a key with a record is a ticket too, in the panel and when cited", () => {
+  const settings = { ticketUrl: "", ticketPrefixes: ["PLT"], recorded: new Set(["INFRA-12"]) };
+  const html = createMarkup(settings).render("PLT-1 blocks INFRA-12, not INFRA-13.", snapshot);
+  assert.match(html, /data-key="PLT-1"/);
+  assert.match(html, /data-key="INFRA-12"/);
+  assert.doesNotMatch(html, /data-key="INFRA-13"/);
+  assert.deepEqual(findTickets("PLT-1 blocks INFRA-12, not INFRA-13.", settings), ["PLT-1", "INFRA-12"]);
+  // The panel draws again only when such a key comes or goes.
+  assert.deepEqual(recordOnlyKeys(["PLT-1", "INFRA-12", "github.com/o/r#7"], settings), ["INFRA-12"]);
+  assert.deepEqual(recordOnlyKeys(["PLT-1", "INFRA-12"], { ticketUrl: "", ticketPrefixes: [] }), []);
 });
 
 test("path:line in prose and in inline code", () => {

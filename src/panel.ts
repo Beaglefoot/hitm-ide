@@ -89,6 +89,9 @@ export function settings(): MarkupSettings {
   return { ticketUrl: c.get("ticketUrl", ""), ticketPrefixes: c.get<string[]>("ticketPrefixes", []), issues: issueContextOf(projectDir()) };
 }
 
+/** The settings, with the keys the window has records of, to find the tickets a text cites. */
+const citing = (): MarkupSettings => ({ ...settings(), recorded: new Set(tickets.all().keys()) });
+
 /**
  * Records the tickets an entry cites. A side discussion's entry carries its own
  * session and number. `fetch` is false for history read back, so opening an old
@@ -96,7 +99,7 @@ export function settings(): MarkupSettings {
  */
 export function citeTickets(entry: Entry, sessionId: string, side?: number, fetch = true): void {
   if (entry.kind !== "user" && entry.kind !== "assistant") return;
-  const s = settings();
+  const s = citing();
   for (const { key, raw, bare } of ticketMentions(entry.text, s)) {
     const citation = {
       at: new Date().toISOString(),
@@ -271,7 +274,7 @@ export class ConversationPanel implements Listed {
 
   /** Keeps a tracker read Claude made: the input must name exactly one ticket. */
   noteToolResult(tool: string, input: Record<string, unknown>, text: string): void {
-    const s = settings();
+    const s = citing();
     const named = new Set<string>();
     for (const v of Object.values(input)) {
       if (typeof v === "string" && KEY.test(v.trim())) {

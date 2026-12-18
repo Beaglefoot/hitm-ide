@@ -142,7 +142,22 @@ function isTicketPrefix(prefix: string, settings: MarkupSettings): boolean {
   return allowed.length > 0 ? allowed.includes(prefix) : !NOT_TICKETS.has(prefix);
 }
 
+/**
+ * ADR 20261216-144055: in a document a key is a ticket where its prefix is listed
+ * (any, with none listed) or it has a record, as a ticket linked from another
+ * project does. The panel reads keys by the same rule.
+ */
+function isTicket(key: string, settings: MarkupSettings): boolean {
+  return isTicketPrefix(key.split("-")[0], settings) || settings.recorded?.has(key) === true;
+}
+
+/** The keys among KEYS that count as tickets only through their record, sorted. */
+export function recordOnlyKeys(keys: Iterable<string>, settings: MarkupSettings): string[] {
+  return [...keys].filter((k) => TICKET_KEY.test(k) && !isTicketPrefix(k.split("-")[0], settings)).sort();
+}
+
 const TICKETS = new RegExp(`${NOT_WORD_BEFORE}${TICKET}${NOT_WORD_AFTER}`, "gu");
+const TICKET_KEY = new RegExp(`^${TICKET}$`);
 
 /** The ticket keys in a text, each once, in the order they first appear; the same keys the panel links. */
 export function findTickets(text: string, settings: MarkupSettings, keepBare: (key: string) => boolean = () => true): string[] {
@@ -164,7 +179,7 @@ export function ticketMentions(text: string, settings: MarkupSettings): TicketMe
   const found = new Map<string, TicketMention>();
   const issues = issuePattern(settings);
   if (!issues) {
-    for (const m of text.matchAll(TICKETS)) if (isTicketPrefix(m[1], settings) && !found.has(m[0])) found.set(m[0], { key: m[0], raw: m[0], bare: false });
+    for (const m of text.matchAll(TICKETS)) if (isTicket(m[0], settings) && !found.has(m[0])) found.set(m[0], { key: m[0], raw: m[0], bare: false });
     return [...found.values()];
   }
   // A bare #12 in code is code: a colour, a step, an anchor; blanked so positions stay.
@@ -173,7 +188,7 @@ export function ticketMentions(text: string, settings: MarkupSettings): TicketMe
   for (const m of text.matchAll(all)) {
     const g = m.groups ?? {};
     if (g.ticket) {
-      if (isTicketPrefix(g.ticket.split("-")[0], settings) && !found.has(g.ticket)) found.set(g.ticket, { key: g.ticket, raw: g.ticket, bare: false });
+      if (isTicket(g.ticket, settings) && !found.has(g.ticket)) found.set(g.ticket, { key: g.ticket, raw: g.ticket, bare: false });
       continue;
     }
     if (g.bare && prose.slice(m.index, m.index + g.bare.length) !== g.bare) continue;
@@ -428,10 +443,7 @@ class Scanner {
     }
     if (g.ticket) {
       // The regex is case-insensitive for the term words; tickets need capitals.
-      const prefix = g.ticket.split("-")[0];
-      // ADR 20261216-144055: in a document a key counts where its prefix is listed or it has a record.
-      const counts = isTicketPrefix(prefix, this.settings) || this.settings.recorded?.has(g.ticket);
-      return counts ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
+      return isTicket(g.ticket, this.settings) ? { kind: "ticket", key: g.ticket, label: g.ticket } : undefined;
     }
     if (g.file) return { kind: "file", key: g.file, label: g.file };
     return undefined;
