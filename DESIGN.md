@@ -305,6 +305,7 @@ As language extensions do, HITM indexes in the background.
 | Where a word came up in a conversation | `warning` in session cdf890cd | Local index, rebuilt from the user's transcripts |
 | A person's judgment | "not this idea here" at `api.md:12` | Shared in git, in the term list with its entry |
 | Where a term or decision was coined | session cdf890cd, message 3f2a…, with a gist | Its entry in the term list or its ADR |
+| The transcript an origin names | session cdf890cd's messages | A local copy, kept while something names it |
 
 Navigation, as for code symbols:
 
@@ -320,7 +321,9 @@ conversation references come from its record rather than the transcript index, s
 they outlast transcript cleanup; once the transcript is gone, a reference shows the
 quote the record kept. In Zed, definition
 and file references work through the same server; Go to origin needs HITM's panel.
-Without the transcript (a teammate's, or a deleted one), Go to origin shows the gist.
+Claude Code cleans up its transcripts after a month, so HITM keeps its own copy of
+each one an origin names. Without the transcript (a teammate's, or one gone before it
+was copied), Go to origin shows the gist.
 
 **Decided**
 - ADR 20261209-150019: The repo index lives in the `terms` tool, reads code comments as well as Markdown, and keeps a local cache
@@ -335,6 +338,11 @@ Without the transcript (a teammate's, or a deleted one), Go to origin shows the 
 - ADR 20261217-192328: Every card about a term, a decision, an ADR or a ticket has Go to origin, and a command does it for the editor's cursor
 - ADR 20261217-192329: A card whose item has no origin says so above its buttons, with the reason
 - ADR 20261217-192330: Go to origin lands under a band naming the item, and an old ADR is found where its decision number was settled
+- ADR 20261218-120827: Archived origin transcripts live in ~/.claude/hitm/transcripts/<project>/, outside the editor's storage
+- ADR 20261218-120828: The extension copies an origin's transcript on start and when an origin changes, and again while Claude Code's copy is newer
+- ADR 20261218-120829: The term list, every ADR, the ledgers' settled rows and a ticket's first citation keep their transcripts
+- ADR 20261218-120830: Open session lists sessions only the archive has, marked archived, and Continue puts the transcript back first
+- ADR 20261218-120831: An archived transcript is deleted only when nothing names its session any more
 - ADR 20261216-144052: Open session lists the project's sessions, and one that is not the main conversation opens read-only beside it
 - ADR 20261208-160139: Continue resumes the session, or forks it when a terminal may have it open
 - ADR 20261216-144053: A message is addressed by its session and entry id, through a `vscode://` link that works from anywhere

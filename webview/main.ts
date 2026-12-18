@@ -716,7 +716,7 @@ function renderBar(): void {
   const where = side
     ? `<span class="project">S${side.id} · side discussion · read-only · ${side.mode}</span>`
     : opened
-      ? `<span class="project" title="Session ${escapeHtml(opened.id)}">session ${escapeHtml(opened.id.slice(0, 8))} · read-only · ${opened.source === "panel" ? "kept by the panel" : "from its transcript"}</span>`
+      ? `<span class="project" title="Session ${escapeHtml(opened.id)}">session ${escapeHtml(opened.id.slice(0, 8))} · read-only · ${opened.source === "panel" ? "kept by the panel" : opened.source === "archive" ? "from its archived transcript" : "from its transcript"}</span>`
       : snapshot.noFolder
         ? `<span class="project warn" title="${escapeHtml(snapshot.project)}">no folder open: using ~</span>`
         : `<span class="project" title="${escapeHtml(snapshot.project)}">${escapeHtml(folder)}</span>` +

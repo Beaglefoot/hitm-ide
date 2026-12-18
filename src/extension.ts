@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { ConversationPanel, log, VIEW_TYPE } from "./panel.ts";
+import { ConversationPanel, log, VIEW_TYPE, workspaceDir } from "./panel.ts";
+import { startOriginArchive } from "./originArchive.ts";
 import { registerOutline } from "./outlineView.ts";
 import { registerSessions } from "./sessions.ts";
 import { registerSidebar } from "./sidebarView.ts";
@@ -25,6 +26,9 @@ export function activate(context: vscode.ExtensionContext): void {
   registerGlossaryConflicts(context);
   registerTermsServer(context);
   registerManualTest(context);
+  // P43: the transcripts origins name are archived, so Claude Code's cleanup leaves Go to origin working.
+  const project = workspaceDir();
+  if (project) context.subscriptions.push(startOriginArchive(project, log));
   context.subscriptions.push(
     { dispose: () => tickets.dispose() },
     { dispose: () => termIndex.dispose() },

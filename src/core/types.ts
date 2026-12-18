@@ -299,8 +299,8 @@ export interface Costs {
 export interface SessionHead {
   id: string;
   title: string;
-  /** "panel" when the panel has its history; otherwise it was read from the transcript. */
-  source: "panel" | "transcript";
+  /** "panel" when the panel has its history; otherwise read from Claude Code's transcript, or the origin archive's copy (P43). */
+  source: "panel" | "transcript" | "archive";
 }
 
 export type View = { kind: "main" } | { kind: "side"; side: SideInfo } | { kind: "session"; session: SessionHead };

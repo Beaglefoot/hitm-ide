@@ -13,6 +13,7 @@ import { sideInfo } from "./core/side.ts";
 import { copyLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
 import { settledAt, transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
 import { originNote } from "./core/origin.ts";
+import { archivedOnly, archiveStore, liveTranscript, restoreTranscript, sessionInfo, sessionMessages, WHOLE_ID } from "./core/originArchive.ts";
 import { FileResolver } from "./core/files.ts";
 import type { Entry, FromWebview, Origin, SessionHead, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { Conversations } from "./conversations.ts";
@@ -40,8 +41,7 @@ interface Loaded {
 const short = (id: string) => id.slice(0, 8);
 
 async function load(cwd: string, sessionId: string): Promise<Loaded | undefined> {
-  const { getSessionInfo } = await loadSdk();
-  const info = await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined);
+  const info = await sessionInfo(sessionId, cwd);
   const title = sessionTitle(info?.customTitle ?? info?.summary ?? short(sessionId));
   const kept = new Conversations(globalState(), cwd).archived(sessionId);
   if (kept) return { saved: kept, head: { id: sessionId, title, source: "panel" } };
@@ -50,7 +50,7 @@ async function load(cwd: string, sessionId: string): Promise<Loaded | undefined>
   const t = transcriptEntries(messages);
   return {
     saved: { sessionId, started: true, entries: t.entries, next: t.next },
-    head: { id: sessionId, title, source: "transcript" },
+    head: { id: sessionId, title, source: (await liveTranscript(sessionId, cwd)) ? "transcript" : "archive" },
     anchors: t.anchors,
   };
 }
@@ -61,8 +61,7 @@ async function target(cwd: string, loaded: Loaded, messageId: string): Promise<s
   if (saved.entries.some((e) => e.id === messageId)) return messageId;
   if (loaded.anchors) return loaded.anchors.get(messageId);
   // History the panel kept: its ids are its own, so match the transcript's message by number.
-  const { getSessionMessages } = await loadSdk();
-  const t = transcriptEntries((await getSessionMessages(saved.sessionId, { dir: cwd })) as unknown as TranscriptMessage[]);
+  const t = transcriptEntries((await sessionMessages(saved.sessionId, cwd)) as unknown as TranscriptMessage[]);
   const shown = t.anchors.get(messageId);
   const at = t.entries.findIndex((e) => e.id === shown);
   const n = t.entries.slice(0, at + 1).reverse().find((e) => e.n !== undefined)?.n;
@@ -94,13 +93,27 @@ export async function pickSession(): Promise<void> {
   const sides = conversations.sideSessions();
   const main = ConversationPanel.current?.mainSessionId ?? conversations.main()?.sessionId;
   const now = Date.now();
-  const items = (await listSessions({ dir: cwd }))
+  const live = await listSessions({ dir: cwd });
+  const ids = new Set(live.map((s) => s.sessionId));
+  // ADR 20261218-120830: sessions Claude Code cleaned up that the archive keeps, marked archived.
+  const gone = (await archivedOnly(cwd)).filter((id) => !ids.has(id));
+  const archived = gone.length ? await listSessions({ dir: cwd, sessionStore: archiveStore(cwd) }).catch(() => []) : [];
+  const fromArchive = new Set(gone);
+  const items = [...live, ...archived.filter((s) => fromArchive.has(s.sessionId))]
     .filter((s) => !sides.has(s.sessionId))
     .sort((a, b) => b.lastModified - a.lastModified)
     .map((s) => ({
       label: sessionTitle(s.customTitle ?? s.summary),
       description: [ago(s.lastModified, now), s.gitBranch].filter(Boolean).join(" · "),
-      detail: `session ${short(s.sessionId)}${s.sessionId === main ? " · the main conversation" : conversations.archived(s.sessionId) ? " · kept by the panel" : ""}`,
+      detail: `session ${short(s.sessionId)}${
+        s.sessionId === main
+          ? " · the main conversation"
+          : conversations.archived(s.sessionId)
+            ? " · kept by the panel"
+            : fromArchive.has(s.sessionId)
+              ? " · archived"
+              : ""
+      }`,
       sessionId: s.sessionId,
     }));
   if (!items.length) {
@@ -116,15 +129,13 @@ export async function pickSession(): Promise<void> {
   if (picked) await openSession(picked.sessionId);
 }
 
-/** A whole session id: 36 characters, as Claude Code names its transcripts. */
-const WHOLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The project's session whose id starts with PREFIX, when one does; a whole id as it is. */
+/** The project's session whose id starts with PREFIX, Claude Code's or archived, when one does; a whole id as it is. */
 async function sessionNamed(cwd: string, prefix: string): Promise<string | undefined> {
   if (WHOLE_ID.test(prefix)) return prefix;
   const { listSessions } = await loadSdk();
-  const found = (await listSessions({ dir: cwd }).catch(() => [])).filter((s) => s.sessionId.startsWith(prefix));
-  return found.length === 1 ? found[0].sessionId : undefined;
+  const ids = new Set([...(await listSessions({ dir: cwd }).catch(() => [])).map((s) => s.sessionId), ...(await archivedOnly(cwd))]);
+  const found = [...ids].filter((id) => id.startsWith(prefix));
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** What Go to origin says when the transcript is gone: the gist stands in for it. */
@@ -156,8 +167,7 @@ export async function goToOrigin(origin?: Origin): Promise<void> {
 
 /** The message decision N of SESSION's ledger was settled in, read from its transcript. */
 async function settledIn(cwd: string, session: string, n: number): Promise<string | undefined> {
-  const { getSessionMessages } = await loadSdk();
-  const messages = await getSessionMessages(session, { dir: cwd }).catch(() => []);
+  const messages = await sessionMessages(session, cwd);
   return settledAt(messages as unknown as TranscriptMessage[], n);
 }
 
@@ -428,6 +438,8 @@ class SessionView implements Listed {
     const id = this.loaded.head.id;
     let saved: Saved = structuredClone(this.loaded.saved);
     let forked = false;
+    // A session only the origin archive has goes back where Claude Code resumes it from.
+    await restoreTranscript(id, this.cwd).catch((err: Error) => log(`could not restore session ${id} from the archive: ${err.message}`));
     const { getSessionInfo } = await loadSdk();
     const info = await getSessionInfo(id, { dir: this.cwd }).catch(() => undefined);
     const now = Date.now();

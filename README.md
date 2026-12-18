@@ -39,8 +39,13 @@ writes it into the ADR as `origin:` and `gist:`), or the first citation a ticket
 record keeps. A band above that message names what it is the origin of. An older ADR
 names only its session and its decision's number there: the message is the one before
 Claude's `dec N <answer>` (or the user's `/dec N`) in that transcript, else the session
-opens at its start and the band says the message was not recorded. When the
-transcript is gone (cleaned up, or a teammate's), a message shows the gist instead. A
+opens at its start and the band says the message was not recorded. A transcript an
+origin names is copied to `~/.claude/hitm/transcripts/<project>/` when the window opens
+and whenever the term list, a ledger, an ADR or a ticket record changes, so Claude
+Code's cleanup (`cleanupPeriodDays`) does not take it; **Open session** lists such a
+session marked archived, and Continue puts its transcript back first. When there is no
+transcript (a teammate's, or one gone before it was archived), a message shows the gist
+instead. A
 card whose item records no origin says **Origin not recorded** where the button would
 be, and its tooltip says why.
 
@@ -390,6 +395,11 @@ starts a fresh session with its own ledger.
 - `src/sessions.ts` is **Open session**: the picker, the read-only panel, Continue, and
   opening a session at a message. `src/conversations.ts` keeps the main conversation
   and the ones it replaced in global state.
+- `src/core/originArchive.ts` is the origin archive: which sessions the term list, the
+  ledgers, the ADRs and the ticket records name as origins, the copy of their
+  transcripts, and reading a session from Claude Code's transcript or else the copy
+  (the Agent SDK reads the copy as a `sessionStore`). `src/originArchive.ts` syncs it
+  when the window opens and when those files change.
 - `src/panel.ts` is the main webview panel, and owns the side discussions' state: permission dialogs, AskUserQuestion as quick
   picks, opening files and links, and history kept per project folder in global
   state, so it survives restarts even in a window with no folder open.

@@ -50,7 +50,7 @@ const LABEL_BATCH = 20;
  * it open, so the launch config opens .vscode/dev.code-workspace, which it does
  * open, and sets HITM_PROJECT for a window started without it.
  */
-function workspaceDir(): string | undefined {
+export function workspaceDir(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? (process.env.HITM_PROJECT || undefined);
 }
 
