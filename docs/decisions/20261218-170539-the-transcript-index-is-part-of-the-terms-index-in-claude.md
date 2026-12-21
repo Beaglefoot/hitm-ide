@@ -1,6 +1,6 @@
 ---
 id: 20261218-170539
-status: active
+status: replaced by 20261221-090252
 date: 2026-12-18
 topic: index
 origin: session 89bafd51 #1

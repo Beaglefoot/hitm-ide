@@ -211,7 +211,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-143741: A hint in a sent message offers only Retire it too, run through the panel
 - ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
 - ADR 20261216-143748: Go to definition opens a term's glossary section, and Find references reads the index and the open files
-- ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
+- ADR 20261221-090228: References and term words in code count only in comments, are drawn as decorations, and F12 on a ticket opens its record
 - ADR 20261209-150032: Code comments are read by Pygments in `terms`, which the terms server asks too
 - ADR 20261216-143746: A file name several lexers claim is settled in `.gitattributes`, and the editor asks which when the answer matters
 - ADR 20261209-110848: A code name in a comment is read as its words, and a retired one gets Replace in the name's style
@@ -281,8 +281,9 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261208-160159: `CLAUDE.md` imports the ADR index, which stays short
 - ADR 20261208-160119: The record's tools are in `dec`, so ADRs work from the CLI
 - ADR 20261216-144047: An ADR's file is one document reference keyed by its id, cited as `[[adr:id]]` or `ADR id`
-- ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
+- ADR 20261221-090228: References and term words in code count only in comments, are drawn as decorations, and F12 on a ticket opens its record
 - ADR 20261208-160202: No CodeLens over code that cites an ADR, nor from git blame
+- ADR 20261221-084953: An ADR file has a CodeLens on its title line counting its places in code, which opens Find references
 - ADR 20261208-160203: Claude cites the ADR it carries out in a code comment
 - ADR 20261216-144048: ADRs are cited and completed in commit messages, and linked in the terminal
 - ADR 20261217-115716: `dec` is developed and released in hitm-ide, the whole folder came over, and agent-skills syncs its copy from here
@@ -329,15 +330,15 @@ each one an origin names. Without the transcript (a teammate's, or one gone befo
 was copied), Go to origin shows the gist.
 
 **Decided**
-- ADR 20261209-150019: The repo index lives in the `terms` tool, reads code comments as well as Markdown, and keeps a local cache
+- ADR 20261221-090246: The repo index is a Python tool of its own, reads code comments as well as Markdown, and keeps a local cache
 - ADR 20261209-152621: The index reads the code files Pygments has a lexer for, less what git says is not the project's own
 - ADR 20261216-144049: The editor keeps the term index current, and says so only when a run takes over a second
 - ADR 20261208-160149: The indexer runs glossary sync and shows its conflicts as diagnostics
-- ADR 20261208-160150: Document references stay with the editor's Markdown reader, apart from the term index
+- ADR 20261221-084942: One indexer reads the files and transcripts, and terms and references are its providers
 - ADR 20261208-160154: A not-here mark is a shared judgment about one place
 - ADR 20261216-144051: `terms rm` and `terms reopen` put and take back a not-here mark at a place, and `terms N` lists them
 - ADR 20261217-192308: Transcripts are indexed locally, and an origin is the user's message a term was proposed or a decision settled in
-- ADR 20261218-170539: The transcript index is part of the terms index, in .claude/terms.index.json
+- ADR 20261221-090252: The index reads transcripts in the same run as files, and keeps both in .claude/hitm/index.json
 - ADR 20261218-170540: The transcript index keeps places only, never the text of a message
 - ADR 20261218-170552: The transcript index reads only the transcripts Claude Code still keeps
 - ADR 20261218-170553: The transcript index is brought up to date with every terms index run, reading only what each transcript added
@@ -358,7 +359,9 @@ was copied), Go to origin shows the gist.
 - ADR 20261208-160139: Continue resumes the session, or forks it when a terminal may have it open
 - ADR 20261216-144053: A message is addressed by its session and entry id, through a `vscode://` link that works from anywhere
 - ADR 20261216-144054: A term in the panel has Go to definition and Find references, with the answers it has in a document
-- ADR 20261208-160200: References in Markdown are found by the terms server, with the panel's rules
+- ADR 20261221-084954: A decision's and a ticket's card in the panel have Go to definition and Find references, as a term's has
+- ADR 20261221-084952: A place in a conversation shows in the peek as a read-only view of its transcript, and opening it shows the panel at that message
+- ADR 20261221-090227: References in Markdown are found by the terms server, with the panel's rules, and F12 on a ticket opens its record
 - ADR 20261216-144055: In documents a ticket key counts where its prefix is listed or it has a record, and its card's buttons work without the panel
 - ADR 20261216-144056: An editor's card has an Open button, and a document's references resolve against its workspace folder, else its project
 
