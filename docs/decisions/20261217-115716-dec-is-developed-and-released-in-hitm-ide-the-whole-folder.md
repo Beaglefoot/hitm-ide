@@ -1,6 +1,6 @@
 ---
 id: 20261217-115716
-status: active
+status: replaced by 20261221-091351
 date: 2026-12-17
 topic: decisions
 origin: session 28103115 #4

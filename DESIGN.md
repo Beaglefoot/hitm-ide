@@ -232,8 +232,8 @@ in one step; ADRs are left as they are.
 - ADR 20261216-172609: Paths in code fences are rewritten where a whole word names a moved file from the project's root
 - ADR 20261216-172620: A word in a comment that names a file keeping its name is not renamed
 - ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
-- ADR 20261217-102429: `terms` is developed and released in hitm-ide, and agent-skills syncs its copy from here
-- ADR 20261217-102430: The `terms` folder came over whole: the tool, its tests, and the plugin around it
+- ADR 20261221-091349: HITM's tools are developed in hitm-ide, side by side under tools/, and installed as one hitm plugin
+- ADR 20261221-091350: Each tool's folder keeps its script, data, tests and packaging; the plugin's parts are the hitm plugin's
 - ADR 20261217-102447: The extension always runs the `terms` it ships, whatever else is installed
 - ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
 - ADR 20261217-102449: CI installs `terms` with pip from hitm-ide's git URL at a `terms-v` tag
@@ -286,7 +286,7 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261221-084953: An ADR file has a CodeLens on its title line counting its places in code, which opens Find references
 - ADR 20261208-160203: Claude cites the ADR it carries out in a code comment
 - ADR 20261216-144048: ADRs are cited and completed in commit messages, and linked in the terminal
-- ADR 20261217-115716: `dec` is developed and released in hitm-ide, the whole folder came over, and agent-skills syncs its copy from here
+- ADR 20261221-091351: hitm-ide makes no commitments to agent-skills
 - ADR 20261217-115717: The extension always runs the `dec` it ships, and Claude finds it on PATH with `terms`
 - ADR 20261217-115718: CI installs `dec` with pip from hitm-ide's git URL at a `dec-v` tag
 - ADR 20261217-192318: An ADR's front matter names its origin by whole session and message ids, with the gist on a line of its own
@@ -331,9 +331,12 @@ was copied), Go to origin shows the gist.
 
 **Decided**
 - ADR 20261221-090246: The repo index is a Python tool of its own, reads code comments as well as Markdown, and keeps a local cache
+- ADR 20261221-091335: The shared indexer is called places
+- ADR 20261221-091336: A provider is a Python module the indexer imports, through a fixed interface
+- ADR 20261221-091348: places ships bundled with terms and dec, never as a plugin of its own
 - ADR 20261209-152621: The index reads the code files Pygments has a lexer for, less what git says is not the project's own
 - ADR 20261216-144049: The editor keeps the term index current, and says so only when a run takes over a second
-- ADR 20261208-160149: The indexer runs glossary sync and shows its conflicts as diagnostics
+- ADR 20261221-091337: Glossary sync runs as the terms provider's step after each index run, and its conflicts are kept in its part of the index
 - ADR 20261221-084942: One indexer reads the files and transcripts, and terms and references are its providers
 - ADR 20261208-160154: A not-here mark is a shared judgment about one place
 - ADR 20261216-144051: `terms rm` and `terms reopen` put and take back a not-here mark at a place, and `terms N` lists them
