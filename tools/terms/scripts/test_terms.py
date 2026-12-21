@@ -8,8 +8,6 @@ touched.
 
 Run with: uvx pytest tools/terms/scripts -v
 """
-import importlib.machinery
-import importlib.util
 import json
 import os
 import re
@@ -24,8 +22,9 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parent
-PLUGIN = SCRIPTS.parent
-REPO = PLUGIN.parent.parent
+PLUGIN = SCRIPTS.parent  # the tool's folder
+TOOLS = PLUGIN.parent  # the hitm plugin's folder
+REPO = TOOLS.parent
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
 SESSION = "aaaa1111-2222-3333-4444-555555555555"
 FEATURE_VIEW = ["propose", "a", "named", "set", "of", "features", "-w", "feature", "set", "@", "docs/a.md:3",
@@ -350,10 +349,16 @@ def test_stop_hook_does_nothing_in_a_project_without_terms(terms, tmp_path):
     assert not (other / ".claude").exists()
 
 
+def plugin_hook(event, under):
+    """The script the hitm plugin's hooks.json runs on EVENT from the tool folder UNDER."""
+    entries = json.loads((TOOLS / "hooks" / "hooks.json").read_text())["hooks"][event]
+    [command] = [h["command"] for e in entries for h in e["hooks"] if f"/{under}" in h["command"]]
+    return command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(TOOLS))
+
+
 def session_start(home, project):
-    command = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-    script = command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN))
-    env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(PLUGIN)}
+    script = plugin_hook("SessionStart", "terms/")
+    env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(TOOLS)}
     env.pop("TERMS_BIN_DIR", None)
     return subprocess.run(["bash", script], env=env, input=json.dumps({"cwd": str(project)}),
                           text=True, capture_output=True, timeout=30)
@@ -395,7 +400,7 @@ def test_slash_terms_is_one_command_passing_quotes_as_text_and_errors_as_output(
     home = tmp_path / "home"
     (home / ".local" / "bin").mkdir(parents=True)
     (home / ".local" / "bin" / "terms").symlink_to(SCRIPTS / "terms")
-    block = re.search(r"```!\s*\n?([\s\S]*?)\n?```", (PLUGIN / "SKILL.md").read_text()).group(1).strip()
+    block = re.search(r"```!\s*\n?([\s\S]*?)\n?```", (TOOLS / "skills" / "terms" / "SKILL.md").read_text()).group(1).strip()
     env = {**os.environ, "HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "NO_COLOR": "1"}
 
     assert not re.search(r"\|\||&&|;", block)
@@ -412,22 +417,25 @@ def test_slash_terms_is_one_command_passing_quotes_as_text_and_errors_as_output(
     assert slash("frobnicate") == "terms: unknown command 'frobnicate' (terms -h for usage)\n"
 
 
-def test_marketplace_lists_the_plugin_at_its_source_path():
+def test_the_hitm_plugin_holds_terms_with_its_skill_and_hooks():
+    # ADR 20261221-091349: one plugin over tools/, holding every tool.
     market = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
-    entry = next(p for p in market["plugins"] if p["name"] == "terms")
-    manifest = json.loads((REPO / entry["source"] / ".claude-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == "terms" and len(manifest["version"].split(".")) == 3
+    [entry] = market["plugins"]
+    assert (REPO / entry["source"]).resolve() == TOOLS
+    manifest = json.loads((TOOLS / ".claude-plugin" / "plugin.json").read_text())
+    assert manifest["name"] == entry["name"] == "hitm" and len(manifest["version"].split(".")) == 3
+    assert (TOOLS / "skills" / "terms" / "SKILL.md").exists()
+    assert Path(plugin_hook("Stop", "terms/")).resolve() == SCRIPTS / "terms"
 
 
-def test_the_package_ships_the_plugins_version_with_the_bundled_pygments():
-    # CI installs the package from a terms-v<version> tag, the editor and the plugin run
-    # the script with the wheel in vendor/: all three must be one version reading alike.
+def test_the_package_needs_places_at_the_version_its_folder_has():
+    # ADR 20261221-091348: CI installs terms with pip, and places comes with it, from the
+    # tag of the version tools/places/ holds.
     project = tomllib.loads((PLUGIN / "pyproject.toml").read_text())["project"]
-    manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    wheels = [p.name for p in (SCRIPTS / "vendor").glob("pygments-*.whl")]
-    assert project["version"] == manifest["version"]
-    assert wheels == [f"pygments-{project['dependencies'][0].split('==')[1]}-py3-none-any.whl"]
-    assert project["dependencies"][0].startswith("pygments==")
+    places = tomllib.loads((TOOLS / "places" / "pyproject.toml").read_text())["project"]
+    [dependency] = project["dependencies"]
+    assert dependency == (f"hitm-places @ git+https://github.com/Beaglefoot/hitm-ide.git"
+                          f"@places-v{places['version']}#subdirectory=tools/places")
 
 
 # --- the shared list and the local file -------------------------------------------
@@ -505,13 +513,10 @@ def test_other_settings_in_the_shared_list_are_kept(terms, project):
 # --- glossary templates -----------------------------------------------------------------
 
 def load_terms():
-    """The terms script as a module, for the parts no command reaches yet."""
-    import importlib.machinery
-    import importlib.util
-    loader = importlib.machinery.SourceFileLoader("terms_module", str(SCRIPTS / "terms"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("terms_module", loader))
-    loader.exec_module(module)
-    return module
+    """The terms tool as a module, for the parts no command reaches yet."""
+    sys.path.insert(0, str(SCRIPTS))
+    import terms_core
+    return terms_core
 
 
 T = load_terms()
@@ -954,7 +959,14 @@ def test_sync_in_a_terminal_names_the_term_and_spells_out_each_choice(project, t
 # --- index and where ----------------------------------------------------------------
 
 def index(project):
-    return json.loads((project / ".claude" / "terms.index.json").read_text())
+    """The index `places` keeps, with the terms provider's part where the tests look:
+    each file's and each session's places as "hits", and its glossary record."""
+    data = json.loads((project / ".claude" / "hitm" / "index.json").read_text())
+    terms_part = data["providers"].get("terms", {})
+    return {"files": {p: {**f, "hits": f["places"]["terms"]["hits"], "not_here": f["places"]["terms"]["key"]}
+                      for p, f in data["files"].items()},
+            "sessions": {s: {**v, "hits": v["places"]["terms"]} for s, v in data["sessions"].items()},
+            "glossary": terms_part.get("state", {}).get("glossary", {})}
 
 
 def test_where_lists_every_word_of_an_entry_in_prose_longest_first(terms, project):
@@ -969,7 +981,7 @@ def test_where_lists_every_word_of_an_entry_in_prose_longest_first(terms, projec
     assert lines[0] == "T1 hover card (settled): 3 places in 1 file"
     assert lines[1:] == ["docs/a.md:1: hover card", "docs/a.md:1: pop-up (retired)", "docs/a.md:7: card (retired)"]
     assert terms("where", "2").stdout.splitlines()[1:] == ["README.md:1: feature view", "README.md:1: view"]
-    assert (project / ".git" / "info" / "exclude").read_text().count("/.claude/terms.index.json") == 1
+    assert (project / ".git" / "info" / "exclude").read_text().count("/.claude/hitm/index.json") == 1
 
 
 def test_index_reads_only_the_files_that_changed_and_starts_over_when_words_change(terms, project):
@@ -979,7 +991,7 @@ def test_index_reads_only_the_files_that_changed_and_starts_over_when_words_chan
     (project / ".gitignore").write_text("ignored.md\n")
     (project / "ignored.md").write_text("A pop-up.\n")
     assert terms("index").stdout == \
-        ".claude/terms.index.json: 2 Markdown and 0 code files (2 read), 1 places of the words of 1 entries\n"
+        ".claude/hitm/index.json: 2 Markdown and 0 code files (2 read), 1 places of the words of 1 entries\n"
     assert "0 read" in terms("index").stdout
     (project / "b.md").write_text("Another pop-up.\n")
     assert "(1 read), 2 places" in terms("index").stdout
@@ -1092,10 +1104,9 @@ def test_the_transcript_index_starts_over_when_the_words_change(terms, project):
 
 
 def load_terms():
-    loader = importlib.machinery.SourceFileLoader("terms_module", str(SCRIPTS / "terms"))
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("terms_module", loader))
-    loader.exec_module(module)
-    return module
+    sys.path.insert(0, str(SCRIPTS))
+    import terms_core
+    return terms_core
 
 
 def test_stems_are_the_ones_the_editors_terms_server_gives():
@@ -1235,7 +1246,7 @@ def test_the_index_says_which_names_it_guessed_and_reads_them_again_once_answere
     assert out[1] == "guessed 2 *.fs files as Forth (Forth or F#?): terms language '*.fs' NAME saves the answer in .gitattributes"
     assert terms("where", "1").stdout.startswith("T1 hover card (settled): none")
     terms("language", "*.fs", "F#")
-    assert terms("index").stdout == ".claude/terms.index.json: 0 Markdown and 2 code files (2 read), 2 places of the words of 1 entries\n"
+    assert terms("index").stdout == ".claude/hitm/index.json: 0 Markdown and 2 code files (2 read), 2 places of the words of 1 entries\n"
 
 
 def test_names_split_as_the_editors_terms_server_splits_them():
@@ -1274,7 +1285,7 @@ def test_the_index_leaves_out_code_git_says_is_not_the_projects(terms, project):
     (project / ".gitattributes").write_text(
         "gen/** linguist-generated\nlib/** linguist-vendored\nkept/** linguist-vendored=false\n")
     out = terms("index").stdout
-    assert out.startswith(".claude/terms.index.json: 0 Markdown and 3 code files")
+    assert out.startswith(".claude/hitm/index.json: 0 Markdown and 3 code files")
     # No folder name is guessed at: vendor/ is the project's own unless git says otherwise.
     assert sorted(index(project)["files"]) == ["kept/k.py", "src/a.js", "vendor/lib.js"]
 

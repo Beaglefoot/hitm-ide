@@ -1,22 +1,23 @@
 # `terms` on its own, for CI and anywhere without the editor or the plugin
 # (ADR 20261217-102449):
-#   pip install "git+https://github.com/Beaglefoot/hitm-ide.git@terms-v1.0.2#subdirectory=tools/terms"
-# The script is installed as it is. Pygments comes as a dependency, pinned to the wheel
-# in scripts/vendor/ that the extension and the plugin use, so every copy reads code
-# comments alike; the tests check that this file and .claude-plugin/plugin.json agree.
+#   pip install "git+https://github.com/Beaglefoot/hitm-ide.git@terms-v1.1.0#subdirectory=tools/terms"
+# The script is installed with its modules. `places`, which keeps the index and reads
+# code comments, comes as a dependency from the same repository at its own tag; the
+# tests check that the tag names the version tools/places/ has.
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "hitm-terms"
-version = "1.0.2"
+version = "1.1.0"
 description = "One name for each idea, per project; `terms check` finds retired words"
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = ["pygments==2.21.0"]
+dependencies = ["hitm-places @ git+https://github.com/Beaglefoot/hitm-ide.git@places-v1.0.0#subdirectory=tools/places"]
 
 [tool.setuptools]
 script-files = ["scripts/terms"]
 packages = []
-py-modules = []
+py-modules = ["terms_core", "places_provider_terms"]
+package-dir = { "" = "scripts" }

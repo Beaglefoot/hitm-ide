@@ -67,7 +67,7 @@ export function wordRegExp(word: string): RegExp {
   return new RegExp(`(?<!${WORD_CHAR})${parts.join(String.raw`\s+`)}(?!${WORD_CHAR})`, "giu");
 }
 
-/** The entries whose words are looked for: open and settled ones, as `terms index` reads them. */
+/** The entries whose words are looked for: open and settled ones, as the index's terms provider reads them. */
 export function indexed(entries: TermEntry[]): TermEntry[] {
   return entries.filter((e) => e.status !== "dismissed");
 }
@@ -338,10 +338,10 @@ export function otherWordsLabel(entry: TermEntry): string {
   return entry.status === "settled" ? "Not" : "Other words";
 }
 
-/** The card's last line: `3 places in 1 file of the project's Markdown`; "" when there are none. */
+/** The card's last line: `3 places in 1 file`; "" when there are none. */
 export function placesText(spread: Spread | undefined): string {
   if (!spread?.places) return "";
-  return `${spread.places} ${spread.places === 1 ? "place" : "places"} in ${spread.files} ${spread.files === 1 ? "file" : "files"} of the project's Markdown`;
+  return `${spread.places} ${spread.places === 1 ? "place" : "places"} in ${spread.files} ${spread.files === 1 ? "file" : "files"}`;
 }
 
 /** What an open entry's card says after its name: it is only recommended. */
@@ -432,20 +432,30 @@ export function entryInGlossary(text: string, hits: TermHit[], entry: TermEntry)
   return at && { line: at.line, start: at.start, end: at.end };
 }
 
-/** The files `terms index` found any of WORDS in, from the index's text, and how many places. */
+/** The index `places` keeps (ADR 20261221-084942), as far as the terms provider's part goes. */
+interface PlacesIndex {
+  providers?: { terms?: { state?: { glossary?: { path?: unknown } } } };
+  files?: Record<string, { places?: { terms?: { hits?: unknown[] } } }>;
+}
+
+function parseIndex(indexText: string): PlacesIndex | undefined {
+  try {
+    const data = JSON.parse(indexText) as PlacesIndex | null;
+    return data && typeof data === "object" ? data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The files the terms provider found any of WORDS in, from the index's text, and how many places. */
 export function indexedFiles(indexText: string, words: string[]): Map<string, number> {
   const out = new Map<string, number>();
-  let data: unknown;
-  try {
-    data = JSON.parse(indexText);
-  } catch {
-    return out;
-  }
-  const files = (data as { files?: Record<string, { hits?: unknown[] }> } | null)?.files;
+  const files = parseIndex(indexText)?.files;
   if (!files || typeof files !== "object") return out;
   const wanted = new Set(words);
   for (const [path, file] of Object.entries(files)) {
-    const n = (Array.isArray(file?.hits) ? file.hits : []).filter((h) => Array.isArray(h) && wanted.has(h[3])).length;
+    const hits = file?.places?.terms?.hits;
+    const n = (Array.isArray(hits) ? hits : []).filter((h) => Array.isArray(h) && wanted.has(h[3])).length;
     if (n) out.set(path, n);
   }
   return out;
@@ -453,10 +463,6 @@ export function indexedFiles(indexText: string, words: string[]): Map<string, nu
 
 /** The glossary's path in the project, from the index, once a glossary sync has run; else "". */
 export function glossaryPath(indexText: string): string {
-  try {
-    const g = (JSON.parse(indexText) as { glossary?: { path?: unknown } } | null)?.glossary;
-    return typeof g?.path === "string" ? g.path : "";
-  } catch {
-    return "";
-  }
+  const g = parseIndex(indexText)?.providers?.terms?.state?.glossary;
+  return typeof g?.path === "string" ? g.path : "";
 }

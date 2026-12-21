@@ -1,8 +1,8 @@
-// The window's term index (P38): runs `terms index` when the panel opens a project
-// and again when its files or its term list change: Markdown, and code, whose
-// comments the tool reads (P91). The tool reads only the files that changed, and
-// runs glossary sync when the glossary or the list changed; this keeps what it left
-// for the editor to show.
+// The window's term index (P38): runs `places index` when the window opens a
+// project with a term list, or a panel opens one, and again when its files or its
+// term list change: Markdown, and code, whose comments the tool reads (P91). The
+// tool reads only the files that changed, and runs glossary sync when the glossary
+// or the list changed; this keeps what it left for the editor to show.
 
 import { unwatchFile, watchFile } from "node:fs";
 import * as vscode from "vscode";
@@ -97,7 +97,7 @@ export class TermIndex {
     const shown = setTimeout(() => this.showRunning(), QUIET_MS);
     this.running = runIndex(cwd)
       .then(async (error) => {
-        if (error) this.log(`terms index failed in ${cwd}: ${error}`);
+        if (error) this.log(`places index failed in ${cwd}: ${error}`);
         if (cwd !== this.cwd) return;
         const state = await readGlossary(indexPath(this.termsPath));
         if (JSON.stringify(state) === JSON.stringify(this.state)) return;
@@ -121,7 +121,7 @@ export class TermIndex {
     this.status ??= vscode.window.createStatusBarItem("hitm.termIndex", vscode.StatusBarAlignment.Left);
     this.status.name = "HITM term index";
     this.status.text = "$(sync~spin) Indexing terms";
-    this.status.tooltip = "terms index: finding where each term's words appear in the project's Markdown and code comments";
+    this.status.tooltip = "places index: finding where each term's words appear in the project's Markdown, code comments and conversations";
     this.status.show();
   }
 }

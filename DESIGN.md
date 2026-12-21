@@ -211,7 +211,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-143741: A hint in a sent message offers only Retire it too, run through the panel
 - ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
 - ADR 20261216-143748: Go to definition opens a term's glossary section, and Find references reads the index and the open files
-- ADR 20261221-090228: References and term words in code count only in comments, are drawn as decorations, and F12 on a ticket opens its record
+- ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
 - ADR 20261209-150032: Code comments are read by Pygments in `terms`, which the terms server asks too
 - ADR 20261216-143746: A file name several lexers claim is settled in `.gitattributes`, and the editor asks which when the answer matters
 - ADR 20261209-110848: A code name in a comment is read as its words, and a retired one gets Replace in the name's style
@@ -233,7 +233,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-172620: A word in a comment that names a file keeping its name is not renamed
 - ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
 - ADR 20261221-091349: HITM's tools are developed in hitm-ide, side by side under tools/, and installed as one hitm plugin
-- ADR 20261221-091350: Each tool's folder keeps its script, data, tests and packaging; the plugin's parts are the hitm plugin's
+- ADR 20261217-102430: The `terms` folder came over whole: the tool, its tests, and the plugin around it
 - ADR 20261217-102447: The extension always runs the `terms` it ships, whatever else is installed
 - ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
 - ADR 20261217-102449: CI installs `terms` with pip from hitm-ide's git URL at a `terms-v` tag
@@ -277,11 +277,11 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261208-160157: A ledger decision is open, decided, then promoted, and only the user promotes
 - ADR 20261216-144045: Claude writes an ADR's text from the conversation, and `dec promote` writes the rest
 - ADR 20261216-144046: A decided card offers Promote to ADR and Change answer, and a promoted one links its ADR
-- ADR 20261208-160158: An ADR is replaced by a new one, never rewritten
+- ADR 20261221-101910: An ADR is amended in its file while its title holds, and replaced by a new one when it no longer does
 - ADR 20261208-160159: `CLAUDE.md` imports the ADR index, which stays short
 - ADR 20261208-160119: The record's tools are in `dec`, so ADRs work from the CLI
 - ADR 20261216-144047: An ADR's file is one document reference keyed by its id, cited as `[[adr:id]]` or `ADR id`
-- ADR 20261221-090228: References and term words in code count only in comments, are drawn as decorations, and F12 on a ticket opens its record
+- ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
 - ADR 20261208-160202: No CodeLens over code that cites an ADR, nor from git blame
 - ADR 20261221-084953: An ADR file has a CodeLens on its title line counting its places in code, which opens Find references
 - ADR 20261208-160203: Claude cites the ADR it carries out in a code comment
@@ -301,7 +301,11 @@ threads.
 ## Index and navigation
 
 A newcomer to a big project gets `GLOSSARY.md` but no idea where each term is used.
-As language extensions do, HITM indexes in the background.
+As language extensions do, HITM indexes in the background. One indexer, `places`,
+reads the project's files and transcripts in one pass; what counts as a place is its
+providers' to say, each with its own rules: the terms provider finds the term list's
+words, and a references provider will find where decisions, tickets and document
+items are cited (P103).
 
 | Data | Example | Where it lives |
 |---|---|---|
@@ -336,7 +340,7 @@ was copied), Go to origin shows the gist.
 - ADR 20261221-091348: places ships bundled with terms and dec, never as a plugin of its own
 - ADR 20261209-152621: The index reads the code files Pygments has a lexer for, less what git says is not the project's own
 - ADR 20261216-144049: The editor keeps the term index current, and says so only when a run takes over a second
-- ADR 20261221-091337: Glossary sync runs as the terms provider's step after each index run, and its conflicts are kept in its part of the index
+- ADR 20261208-160149: The indexer runs glossary sync and shows its conflicts as diagnostics
 - ADR 20261221-084942: One indexer reads the files and transcripts, and terms and references are its providers
 - ADR 20261208-160154: A not-here mark is a shared judgment about one place
 - ADR 20261216-144051: `terms rm` and `terms reopen` put and take back a not-here mark at a place, and `terms N` lists them
@@ -364,7 +368,7 @@ was copied), Go to origin shows the gist.
 - ADR 20261216-144054: A term in the panel has Go to definition and Find references, with the answers it has in a document
 - ADR 20261221-084954: A decision's and a ticket's card in the panel have Go to definition and Find references, as a term's has
 - ADR 20261221-084952: A place in a conversation shows in the peek as a read-only view of its transcript, and opening it shows the panel at that message
-- ADR 20261221-090227: References in Markdown are found by the terms server, with the panel's rules, and F12 on a ticket opens its record
+- ADR 20261208-160200: References in Markdown are found by the terms server, with the panel's rules
 - ADR 20261216-144055: In documents a ticket key counts where its prefix is listed or it has a record, and its card's buttons work without the panel
 - ADR 20261216-144056: An editor's card has an Open button, and a document's references resolve against its workspace folder, else its project
 

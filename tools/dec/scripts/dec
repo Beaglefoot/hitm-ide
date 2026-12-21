@@ -39,6 +39,10 @@ usage: dec [-d DIR] [-s SESSION] [COMMAND]
                             rewrite INDEX.md, and import it in CLAUDE.md (and
                             point an existing AGENTS.md at it) where they do not
                             yet; without -t, show what it needs
+  dec promote N --amends ID promote decided N as an amendment of ADR ID, appended
+                            to its file under `## Amended DATE` (what changes and
+                            why on stdin, else the answer), for a change that
+                            leaves the ADR's title true
   dec sync                  list, then remind that /dec sync inside Claude Code
                             files the decisions from the conversation
   dec index                 write docs/decisions/INDEX.md from the lasting
@@ -380,7 +384,8 @@ def table(decisions: list[Decision], width: int, colour: bool) -> str:
 
 def show(d: Decision) -> str:
     state = {"open": "open", "decided": f"decided {d['decided']}",
-             "promoted": f"promoted to ADR {d.get('adr', '')} (decided {d['decided']})"}[d["status"]]
+             "promoted": f"{'amends' if d.get('amends') else 'promoted to'} ADR {d.get('adr', '')} "
+                         f"(decided {d['decided']})"}[d["status"]]
     lines = [f"#{d['id']} {state} (added {d['created']})", f"decision: {d['text']}",
              f"rec:      {d['rec']}", f"answer:   {d['answer']}"]
     if d.get("origin"):
@@ -625,13 +630,15 @@ def write_file(path: str, text: str) -> None:
     os.replace(path + ".tmp", path)
 
 
-PROMOTE_FLAGS = {"-t": "title", "--title": "title", "--topic": "topic", "--replaces": "replaces"}
-PROMOTE_USAGE = "dec promote N -t TITLE... [--topic TOPIC] [--replaces ID], the text on stdin"
+PROMOTE_FLAGS = {"-t": "title", "--title": "title", "--topic": "topic", "--replaces": "replaces",
+                 "--amends": "amends"}
+PROMOTE_USAGE = ("dec promote N -t TITLE... [--topic TOPIC] [--replaces ID], or dec promote N --amends ID; "
+                 "the text on stdin")
 
 
 def promote_flags(tokens: list[str]) -> dict[str, str]:
-    """-t TITLE... --topic TOPIC --replaces ID, each value running to the next flag."""
-    fields: dict[str, list[str]] = {"title": [], "topic": [], "replaces": []}
+    """-t TITLE... --topic TOPIC --replaces ID --amends ID, each value running to the next flag."""
+    fields: dict[str, list[str]] = {"title": [], "topic": [], "replaces": [], "amends": []}
     current = None
     for tok in tokens:
         if tok in PROMOTE_FLAGS:
@@ -684,7 +691,9 @@ def promote_text(d: Decision) -> str:
     """What `dec promote N` without a title shows: the row and what promote needs."""
     return "\n".join([show(d), "",
                       f"To promote it: dec promote {d['id']} -t TITLE... [--topic TOPIC] "
-                      "[--replaces ID], with the decision and its reasons on stdin"])
+                      "[--replaces ID], with the decision and its reasons on stdin;",
+                      f"or, to amend an ADR whose title it leaves true: dec promote {d['id']} --amends ID, "
+                      "with what changes and why on stdin"])
 
 
 def promote(root: str, session: str, data: Ledger, start: str, rest: list[str]) -> None:
@@ -702,6 +711,9 @@ def promote(root: str, session: str, data: Ledger, start: str, rest: list[str]) 
     flags = promote_flags(rest[1:])
     folder = os.path.join(checkout_root(start), DECISIONS_DIR)
     known = read_folder(folder)[0] if os.path.isdir(folder) else {}
+    if flags["amends"]:
+        amend(root, session, data, d, folder, known, flags)
+        return
     if not flags["title"]:
         topics = sorted({k["topic"] for k in known.values() if k["topic"]}, key=str.lower)
         print(promote_text(d))
@@ -748,6 +760,40 @@ def promote(root: str, session: str, data: Ledger, start: str, rest: list[str]) 
     print(f"wrote {DECISIONS_DIR}/{INDEX_NAME}")
     for line in point_agents_at_index(checkout_root(start)):
         print(line)
+
+
+def amend(root: str, session: str, data: Ledger, d: Decision, folder: str, known: dict,
+          flags: dict[str, str]) -> None:
+    """dec promote N --amends ID: append the decided row D to ADR ID's file as an
+    amendment, dated and with its origin, the text above it left as written, and
+    note on the row that it amends that ADR."""
+    # ADR 20261221-101910: a change that leaves an ADR's title true is appended to it.
+    target = flags["amends"]
+    if flags["title"] or flags["replaces"] or flags["topic"]:
+        sys.exit("dec: --amends takes no title, topic or --replaces: the ADR keeps its own")
+    if not DECISION_ID.fullmatch(target):
+        sys.exit(f"dec: --amends takes an id such as 20261106-163402, not '{target}'")
+    old = known.get(target)
+    if old is None:
+        sys.exit(f"dec: no decision file in {DECISIONS_DIR}/ has id {target}")
+    if old["replaced"]:
+        sys.exit(f"dec: ADR {old['id']} is {old['status']}: amend that one instead")
+    body = "" if sys.stdin.isatty() else sys.stdin.read().strip()
+    if not body:
+        body = d["answer"]
+    found = d.get("origin")
+    if found and found.get("message"):
+        origin = f"origin: session {found['session']} message {found['message']}"
+    else:
+        origin = f"origin: session {session} #{d['id']}"
+    path = os.path.join(folder, old["file"])
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    amendment = f"## Amended {time.strftime('%Y-%m-%d')}\n\n{origin}\n\n{body}\n"
+    write_file(path, f"{text.rstrip()}\n\n{amendment}")
+    print(f"#{d['id']} amends ADR {old['id']}: {DECISIONS_DIR}/{old['file']}")
+    d.update(status="promoted", adr=old["id"], amends=True, promoted=now())
+    save(root, session, data)
 
 
 INDEX_PATH = f"{DECISIONS_DIR}/{INDEX_NAME}"
@@ -799,8 +845,10 @@ def point_agents_at_index(root: str) -> list[str]:
 def refuse_promoted(d: Decision) -> None:
     """Exit when row D is promoted: its ADR is replaced, never changed."""
     if d["status"] == "promoted":
-        sys.exit(f"dec: #{d['id']} is promoted to ADR {d.get('adr', '')}, which is not changed: "
-                 f"add a new decision and promote it with dec promote N --replaces {d.get('adr', '')}")
+        adr = d.get("adr", "")
+        sys.exit(f"dec: #{d['id']} is promoted to ADR {adr}, which is not changed in place: add a new "
+                 f"decision and promote it with dec promote N --amends {adr}, or --replaces {adr} "
+                 "when the ADR's title no longer holds")
 
 
 def main(argv: list[str]) -> None:

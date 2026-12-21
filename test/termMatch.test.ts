@@ -78,7 +78,7 @@ test("the hit under a position includes its end", () => {
 test("the card names the term, a retired word, or an open entry's recommendation", () => {
   assert.equal(
     hoverMarkdown({ entry: card, word: "hover card", matched: "Hover card" }, { places: 3, files: 1 }),
-    "**hover card** · T1\n\nThe small card over a term\n\nNot: `pop-up`\n\n3 places in 1 file of the project's Markdown",
+    "**hover card** · T1\n\nThe small card over a term\n\nNot: `pop-up`\n\n3 places in 1 file",
   );
   assert.match(hoverMarkdown({ entry: card, word: "pop-up", matched: "Pop-up" }), /^`Pop-up` is retired: use \*\*hover card\*\* · T1\n/);
   const limit: TermEntry = { id: 3, status: "settled", idea: "", rec: "rate limit", term: "rate limit", words: ["rate limit", "throttle*"] };
@@ -107,18 +107,19 @@ test("in the glossary, a heading naming the term wins over an earlier mention", 
 });
 
 test("the index names the files an entry's words appear in", () => {
+  const terms = (hits: unknown[][]) => ({ places: { terms: { key: "", hits } } });
   const index = JSON.stringify({
+    providers: { terms: { version: 1, key: "k", state: { glossary: { path: "GLOSSARY.md" } } } },
     files: {
-      "a.md": { hits: [[1, 0, "Hover card", "hover card"], [2, 0, "view", "view"]] },
-      "b.md": { hits: [[1, 0, "pop-up", "pop-up"], [3, 0, "pop-up", "pop-up"]] },
-      "c.md": { hits: [] },
+      "a.md": terms([[1, 0, "Hover card", "hover card"], [2, 0, "view", "view"]]),
+      "b.md": terms([[1, 0, "pop-up", "pop-up"], [3, 0, "pop-up", "pop-up"]]),
+      "c.md": terms([]),
     },
-    glossary: { path: "GLOSSARY.md" },
   });
   assert.deepEqual([...indexedFiles(index, card.words)], [["a.md", 1], ["b.md", 2]]);
   assert.equal(indexedFiles("{", card.words).size, 0);
   assert.equal(glossaryPath(index), "GLOSSARY.md");
-  assert.equal(glossaryPath(JSON.stringify({ glossary: {} })), "");
+  assert.equal(glossaryPath(JSON.stringify({ providers: { terms: { state: { glossary: {} } } } })), "");
 });
 
 test("each word is coloured by kind: a term, a retired word, an open entry's word", () => {

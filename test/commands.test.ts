@@ -6,6 +6,8 @@ test("/dec and /terms are recognized, with or without arguments", () => {
   assert.deepEqual(parseCommand("/dec"), { tool: "dec", args: "" });
   assert.deepEqual(parseCommand(" /dec 15 agree \n"), { tool: "dec", args: "15 agree" });
   assert.deepEqual(parseCommand("/terms:terms n"), { tool: "terms", args: "n" });
+  assert.deepEqual(parseCommand("/hitm:dec 3 agree"), { tool: "dec", args: "3 agree" });
+  assert.equal(parseCommand("/hitm:hitm"), undefined);
   assert.equal(parseCommand("/decide"), undefined);
   assert.equal(parseCommand("/brief"), undefined);
   assert.equal(parseCommand("see /dec"), undefined);

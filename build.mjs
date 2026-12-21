@@ -49,16 +49,23 @@ const conversation = {
 // Chunks are named by their hash, so old ones would pile up.
 await rm("dist/chunks", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
-// ADR 20261216-143749: `terms` ships with the extension, and `dec` with it. dist/bin holds
-// the tools alone, as the extension puts it on PATH; `terms` finds its Pygments wheel in
-// vendor/ beside it.
+// ADR 20261216-143749: `terms` ships with the extension, and `dec` with it.
+// ADR 20261221-091348: `places` ships bundled with them. dist/bin holds the tools alone,
+// as the extension puts it on PATH, each with its modules beside it; `places` finds its
+// Pygments wheel in vendor/, and the providers beside it.
 await rm("dist/bin", { recursive: true, force: true });
 await mkdir("dist/bin", { recursive: true });
-for (const tool of ["terms", "dec"]) {
+const modules = {
+  places: ["places_core.py"],
+  terms: ["terms_core.py", "places_provider_terms.py"],
+  dec: [],
+};
+for (const [tool, files] of Object.entries(modules)) {
   await cp(`tools/${tool}/scripts/${tool}`, `dist/bin/${tool}`);
   await chmod(`dist/bin/${tool}`, 0o755);
+  for (const file of files) await cp(`tools/${tool}/scripts/${file}`, `dist/bin/${file}`);
 }
-await cp("tools/terms/scripts/vendor", "dist/bin/vendor", { recursive: true });
+await cp("tools/places/scripts/vendor", "dist/bin/vendor", { recursive: true });
 await copyFile("webview/style.css", "dist/webview.css");
 await copyFile("webview/graph.css", "dist/graph.css");
 await copyFile("webview/sidebar.css", "dist/sidebar.css");

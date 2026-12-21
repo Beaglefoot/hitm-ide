@@ -1,6 +1,6 @@
 ---
 id: 20261208-160200
-status: replaced by 20261221-090227
+status: active
 date: 2026-12-04
 topic: index
 ---
@@ -31,3 +31,18 @@ goes to the definition.
 From the server, so another editor gets them too. A token's colour cannot name a theme
 colour, hence the decorations. A definition provider cannot open a browser, since VS
 Code also asks it while Ctrl is held over a word, hence F12 as HITM's own command.
+
+## Amended 2026-12-21
+
+origin: session 3f45737e-704c-49fa-9c8c-fde22aa62ec9 #2
+
+F12 on a ticket opens its record in `.claude/tickets/`: Go to definition, from the
+server, in every editor. Ctrl+click still opens its page in the browser, as a click in
+the panel does, through the server's document link. F12 is no longer HITM's own
+command.
+
+## Why
+A ticket's record is its definition: what HITM knows of it, readable offline, and
+where Find references and the peek can open at a line, which a page in the browser is
+not. HITM's own F12 command existed only because a definition provider cannot open a
+browser; with the record as the definition, the editor's own Go to definition serves.

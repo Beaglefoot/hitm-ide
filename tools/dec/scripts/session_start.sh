@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Claude Code SessionStart hook for the dec plugin.
+# Claude Code SessionStart hook for dec, in the hitm plugin.
 #
-# 1. Keeps ~/.local/bin/dec (or $DEC_BIN_DIR/dec) pointing at this plugin's dec script.
+# 1. Keeps ~/.local/bin/dec (or $DEC_BIN_DIR/dec) pointing at the plugin's dec script.
 #    A distributed plugin cannot extend the shell PATH, and the plugin's own path can
 #    move on update, so the link is refreshed every session. An existing regular file
 #    at that path is left alone.
@@ -11,7 +11,8 @@
 #    docs/decisions/ (`dec hook session-start` reads the payload).
 # Never fails the session: exits 0 whatever happens.
 set -u
-root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+# The tool's folder in the hitm plugin (tools/dec/), whatever CLAUDE_PLUGIN_ROOT says.
+root="$(cd "$(dirname "$0")/.." && pwd)"
 bin_dir="${DEC_BIN_DIR:-$HOME/.local/bin}"
 link="$bin_dir/dec"
 if [ ! -e "$link" ] || [ -L "$link" ]; then

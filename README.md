@@ -78,9 +78,9 @@ offers the project's decisions by id or title and inserts `ADR id`. In the
 terminal, `ADR id` (in `git log`, say) is a link to the file. The extension starts by
 itself in a workspace with files in `docs/decisions/`.
 
-While a panel is open, `terms index` keeps the project's term index current: where
-each term's words appear in its Markdown and in its code's comments, which `terms
-where "hover card"` lists. It runs when a file of the project or the term list
+While a panel is open, `places index` keeps the project's index current: where each
+term's words appear in its Markdown, in its code's comments and in its conversations,
+which `terms where "hover card"` lists. It runs when a file of the project or the term list
 changes, and reads only the files that changed. Once `GLOSSARY.md` has been synced, a change to it runs glossary sync, and
 the conflicts left show as warnings on the glossary's entries, in the Problems panel
 too; each way to settle one is a quick fix (Ctrl+. on the entry). The glossary sync
@@ -289,7 +289,7 @@ starts a fresh session with its own ledger.
   ones that changed and watches the folder; `src/documents.ts` holds the items for the
   window, tells the panels when they change, and runs `dec index` when the decision
   files do.
-- `src/termIndex.ts` runs `terms index` when the panel opens a project and when its
+- `src/termIndex.ts` runs `places index` when the panel opens a project and when its
   files or term list change; `src/core/termIndex.ts` runs the tool and reads back
   the glossary conflicts the index keeps. A term rename holds it back until the
   term list is renamed too (`hold`). `src/glossaryConflicts.ts` shows them as
@@ -424,18 +424,22 @@ starts a fresh session with its own ledger.
   `src/core/issueFetch.ts` runs `git`, `gh` and `glab`.
 - `src/ticketGraph.ts` and `webview/graph.ts` are the ticket graph panel;
   `webview/ticketCard.ts` is the ticket card both pages show.
-- `tools/` holds the command-line tools HITM is built on, each a folder that is also
-  a Claude Code plugin, listed in `.claude-plugin/marketplace.json`. `tools/terms` is
-  the `terms` tool and `tools/dec` the `dec` tool, each with its skill and hooks,
-  developed and released here; agent-skills syncs its copies from them
-  ([tools/terms/README.md](tools/terms/README.md),
+- `tools/` holds the command-line tools HITM is built on, one folder each, developed
+  and released here, and is itself one Claude Code plugin, `hitm`, listed in
+  `.claude-plugin/marketplace.json`: its manifest, the tools' skills
+  (`tools/skills/`) and their hooks (`tools/hooks/hooks.json`). `tools/places` keeps
+  the project's index, `tools/terms` is the `terms` tool with the index's terms
+  provider, and `tools/dec` the `dec` tool
+  ([tools/places/README.md](tools/places/README.md),
+  [tools/terms/README.md](tools/terms/README.md),
   [tools/dec/README.md](tools/dec/README.md)). The Python is linted by
-  `tools/ruff.toml`. `build.mjs` copies both scripts and the Pygments wheel `terms`
-  reads with into `dist/bin`, and `binary()` in `src/core/commands.ts` always runs
-  those copies. The same folder goes first on PATH in the panel's Claude sessions
+  `tools/ruff.toml`. `build.mjs` copies the scripts, their modules and the Pygments
+  wheel `places` reads comments with into `dist/bin`, and `binary()` in
+  `src/core/commands.ts` always runs those copies. The same folder goes first on PATH in the panel's Claude sessions
   (`src/core/session.ts`) and in VS Code's terminals (`src/bundledTools.ts`, which
   also says once when `python3` is missing or too old). Each tool's `pyproject.toml`
-  makes it a package pip installs from a `terms-v…` or `dec-v…` tag, for CI.
+  makes it a package pip installs from a `places-v…`, `terms-v…` or `dec-v…` tag, for
+  CI; `terms` needs `places` and names its tag.
 
 ## Checks
 
@@ -443,8 +447,8 @@ starts a fresh session with its own ledger.
 npm run typecheck && npm test
 ```
 
-Both also check the Python tools in `tools/` (ruff, and pytest for `tools/terms` and
-`tools/dec`), run through `uvx` at pinned versions, so they need
+Both also check the Python tools in `tools/` (ruff, and pytest for `tools/places`,
+`tools/terms` and `tools/dec`), run through `uvx` at pinned versions, so they need
 [uv](https://docs.astral.sh/uv/). On GitHub, `.github/workflows/tools.yml` runs the
 tools' part (ruff and pytest) on
 every push that touches `tools/` or `.claude-plugin/`; the extension's checks run

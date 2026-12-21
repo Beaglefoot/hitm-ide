@@ -22,8 +22,9 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parent
-PLUGIN = SCRIPTS.parent
-REPO = PLUGIN.parent.parent
+PLUGIN = SCRIPTS.parent  # the tool's folder
+TOOLS = PLUGIN.parent  # the hitm plugin's folder
+REPO = TOOLS.parent
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
 SESSION = "aaaa1111-2222-3333-4444-555555555555"
 OTHER = "aabb2222-3333-4444-5555-666666666666"
@@ -152,7 +153,7 @@ def test_slash_dec_is_one_command_passing_quotes_as_text_and_errors_as_output(pr
     home = tmp_path / "home"
     (home / ".local" / "bin").mkdir(parents=True)
     (home / ".local" / "bin" / "dec").symlink_to(SCRIPTS / "dec")
-    block = re.search(r"```!\s*\n?([\s\S]*?)\n?```", (PLUGIN / "SKILL.md").read_text()).group(1).strip()
+    block = re.search(r"```!\s*\n?([\s\S]*?)\n?```", (TOOLS / "skills" / "dec" / "SKILL.md").read_text()).group(1).strip()
     env = {**os.environ, "HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "NO_COLOR": "1"}
 
     assert not re.search(r"\|\||&&|;", block)
@@ -248,19 +249,18 @@ def test_statusline_appends_the_count_to_another_status_line(dec, project, tmp_p
     assert json.loads(seen.read_text())["workspace"]["project_dir"] == str(project)
 
 
-def test_marketplace_lists_the_plugin_at_its_source_path():
+def test_the_hitm_plugin_holds_dec_with_its_skill_and_hook():
+    # ADR 20261221-091349: one plugin over tools/, holding every tool.
     market = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
-    entry = next(p for p in market["plugins"] if p["name"] == "dec")
-    manifest = json.loads((REPO / entry["source"] / ".claude-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == "dec" and len(manifest["version"].split(".")) == 3
+    [entry] = market["plugins"]
+    assert (REPO / entry["source"]).resolve() == TOOLS
+    manifest = json.loads((TOOLS / ".claude-plugin" / "plugin.json").read_text())
+    assert manifest["name"] == entry["name"] == "hitm" and len(manifest["version"].split(".")) == 3
+    assert (TOOLS / "skills" / "dec" / "SKILL.md").exists()
 
 
-def test_the_package_ships_the_plugins_version():
-    # CI installs the package from a dec-v<version> tag, the editor and the plugin run the
-    # script itself: all three must be one version.
+def test_the_package_needs_only_the_standard_library():
     project = tomllib.loads((PLUGIN / "pyproject.toml").read_text())["project"]
-    manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    assert project["version"] == manifest["version"]
     assert project["dependencies"] == []
 
 
@@ -268,9 +268,10 @@ def run_session_start(tmp_path, cwd):
     """The plugin's SessionStart hook as hooks.json registers it, for a session in CWD."""
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    command = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-    script = command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN))
-    env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(PLUGIN)}
+    entries = json.loads((TOOLS / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"]
+    [command] = [h["command"] for e in entries for h in e["hooks"] if "/dec/" in h["command"]]
+    script = command.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(TOOLS))
+    env = {**os.environ, "HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(TOOLS)}
     env.pop("DEC_BIN_DIR", None)
     payload = json.dumps({"session_id": SESSION, "cwd": str(cwd), "hook_event_name": "SessionStart"})
     result = subprocess.run(["bash", script], env=env, input=payload, text=True, capture_output=True, timeout=30)
@@ -539,6 +540,39 @@ def test_promote_replaces_marks_the_old_file_with_or_without_front_matter(dec, p
     assert "no decision file" in dec("promote", "3", "-t", "X", "--replaces", "20261231-000000").stderr
     assert "takes an id" in dec("promote", "3", "-t", "X", "--replaces", "old").stderr
     assert "not 'X'" in dec("promote", "3", "X").stderr
+
+
+def test_promote_amends_appends_to_the_adr_and_leaves_its_title_and_the_index(dec, project):
+    write_decision(project, "20261106-163402-old.md", "Old way", "panel")
+    dec("add", "Old way, in the sidebar too", "-a", "the sidebar as well")
+    dec("add", "Two", "-a", "x")
+    dec("promote", "2", "-t", "Other")
+    path = project / "docs" / "decisions" / "20261106-163402-old.md"
+    before = path.read_text()
+    index = (project / "docs" / "decisions" / "INDEX.md").read_text()
+    out = dec("promote", "1", "--amends", "20261106-163402", stdin="It shows in the sidebar too.\n\n## Why\nUsers look there.\n")
+    assert out.returncode == 0, out.stderr
+    assert out.stdout == "#1 amends ADR 20261106-163402: docs/decisions/20261106-163402-old.md\n"
+    after = path.read_text()
+    assert after.startswith(before.rstrip())
+    assert re.search(rf"\n\n## Amended \d{{4}}-\d{{2}}-\d{{2}}\n\norigin: session {SESSION} #1\n\n"
+                     r"It shows in the sidebar too.\n\n## Why\nUsers look there.\n$", after)
+    assert len(adr_files(project)) == 2  # the old one and #2's: no new file
+    assert (project / "docs" / "decisions" / "INDEX.md").read_text() == index
+    assert dec("1").stdout.startswith("#1 amends ADR 20261106-163402 (decided ")
+    assert "--amends 20261106-163402" in dec("reopen", "1").stderr
+
+
+def test_promote_amends_refuses_a_title_a_replaced_adr_and_an_unknown_id(dec, project):
+    write_decision(project, "20261106-163402-old.md", "Old way", "panel")
+    dec("add", "One", "-a", "new way")
+    dec("add", "Two", "-a", "more")
+    dec("promote", "1", "-t", "New way", "--replaces", "20261106-163402")
+    refused = dec("promote", "2", "--amends", "20261106-163402")
+    assert refused.returncode == 1 and "is replaced by" in refused.stderr and "amend that one instead" in refused.stderr
+    assert "takes no title" in dec("promote", "2", "-t", "X", "--amends", "20261106-163402").stderr
+    assert "no decision file" in dec("promote", "2", "--amends", "20261231-000000").stderr
+    assert "takes an id" in dec("promote", "2", "--amends", "old").stderr
 
 
 def test_sync_names_the_decided_rows_not_promoted(dec, project):

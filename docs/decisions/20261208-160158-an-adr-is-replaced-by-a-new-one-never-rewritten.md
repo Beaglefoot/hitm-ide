@@ -1,6 +1,6 @@
 ---
 id: 20261208-160158
-status: active
+status: replaced by 20261221-101910
 date: 2026-12-04
 topic: decisions
 ---

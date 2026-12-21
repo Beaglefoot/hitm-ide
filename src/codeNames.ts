@@ -134,7 +134,7 @@ function within(root: string, path: string): boolean {
 }
 
 /**
- * The project's own files, as the index takes them (terms index): those git lists,
+ * The project's own files, as the index takes them (places index): those git lists,
  * tracked or not ignored, less those its attributes call vendored or generated.
  * Undefined outside git, where every file below the project counts.
  */

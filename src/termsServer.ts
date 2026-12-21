@@ -102,7 +102,7 @@ const isProse = (doc: TextDocument) => doc.languageId === "markdown";
 const COMMIT_MESSAGES = new Set(["git-commit", "scminput"]);
 
 /** The comments of code files, from `terms comments --serve`. */
-const commentReader = new CommentReader(binary("terms"), ["comments", "--serve"], log);
+const commentReader = new CommentReader(binary("places"), ["comments", "--serve"], log);
 /** Each document's comments, kept for one version of it. */
 const commentCache = new Map<string, { version: string | number; comments: Promise<string | undefined> }>();
 
@@ -258,9 +258,9 @@ function readJson(path: string): Promise<unknown> {
 }
 
 /** Runs `terms` with ARGS in CWD, writing INPUT to its stdin when given. */
-function run(args: string[], cwd: string, timeout: number, input?: string): Promise<{ out: string; error: string }> {
+function run(args: string[], cwd: string, timeout: number, input?: string, tool: "terms" | "places" = "terms"): Promise<{ out: string; error: string }> {
   return new Promise((resolve) => {
-    const child = execFile(binary("terms"), args, { cwd, timeout, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+    const child = execFile(binary(tool), args, { cwd, timeout, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
       resolve({ out: stdout.trim(), error: err ? stderr.trim() || err.message : "" });
     });
     child.stdin?.end(input ?? "");
@@ -327,8 +327,8 @@ class Project {
 
   /** Brings the index up to date, as `terms where` does before it answers. */
   async refreshIndex(): Promise<void> {
-    const { error } = await run(["index"], this.root, 60_000);
-    if (error) log(`terms index failed in ${this.root}: ${error}`);
+    const { error } = await run(["index"], this.root, 60_000, undefined, "places");
+    if (error) log(`places index failed in ${this.root}: ${error}`);
     this.index = (await readText(indexPath(this.termsPath))) ?? this.index;
   }
 }

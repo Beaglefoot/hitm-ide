@@ -1,6 +1,6 @@
-# The tests and ruff of the tools in tools/ (`terms`, `dec`), on every push that touches
-# them: tools/, the marketplace that lists their plugins (their tests read it), or this
-# file. The extension's
+# The tests and ruff of the tools in tools/ (`places`, `terms`, `dec`), on every push that
+# touches them: tools/, the marketplace that lists their plugin (their tests read it), or
+# this file. The extension's
 # own checks are not run here. Versions are pinned, as in npm test and typecheck, so
 # new ruff rules or pytest changes do not land unasked.
 name: tools
@@ -32,4 +32,4 @@ jobs:
       - name: ruff
         run: uvx ruff@0.17.6 check tools
       - name: pytest
-        run: uvx pytest@9.2.0 tools/terms/scripts tools/dec/scripts -q
+        run: uvx pytest@9.2.0 tools/places/scripts tools/terms/scripts tools/dec/scripts -q

@@ -9,17 +9,20 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
-export type Tool = "dec" | "terms";
+export type Tool = "dec" | "places" | "terms";
 
 export interface Command {
   tool: Tool;
   args: string;
 }
 
-/** `/dec 15 agree`, `/terms`, `/dec:dec n`; anything else is not ours. */
+/**
+ * `/dec 15 agree`, `/terms`, `/hitm:dec n` as the hitm plugin names its skills, or
+ * `/dec:dec n` as the plugins of each tool named them; anything else is not ours.
+ */
 export function parseCommand(text: string): Command | undefined {
-  const m = /^\/(dec|terms)(?::\1)?(?:\s+([\s\S]*))?$/.exec(text.trim());
-  return m ? { tool: m[1] as Tool, args: (m[2] ?? "").trim() } : undefined;
+  const m = /^\/(?:hitm:(dec|terms)|(dec|terms)(?::\2)?)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  return m ? { tool: (m[1] ?? m[2]) as Tool, args: (m[3] ?? "").trim() } : undefined;
 }
 
 /** `/dec promote N` without a title: Claude writes the ADR, then runs it with one. */

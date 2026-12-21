@@ -1,0 +1,22 @@
+# `places` on its own: a dependency of `hitm-terms`, which CI installs (ADR 20261221-091348):
+#   pip install "git+https://github.com/Beaglefoot/hitm-ide.git@places-v1.0.0#subdirectory=tools/places"
+# Pygments comes as a dependency, pinned to the wheel in scripts/vendor/ that the
+# extension and the plugin use, so every copy reads code comments alike; the tests
+# check that they agree.
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hitm-places"
+version = "1.0.0"
+description = "The project's index: where the term list's words and other things are mentioned, in files and conversations"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["pygments==2.21.0"]
+
+[tool.setuptools]
+script-files = ["scripts/places"]
+packages = []
+py-modules = ["places_core"]
+package-dir = { "" = "scripts" }

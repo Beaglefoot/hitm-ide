@@ -1,7 +1,7 @@
-// The `terms` tool's index: where each entry's words appear in the project's
-// Markdown, kept by `terms index` in `.claude/terms.index.json` next to the term
-// list. The editor runs the tool when files change and reads back what the index
-// keeps for it: the conflicts the last glossary sync left, or why it could not run.
+// The project's index, kept by `places index` in `.claude/hitm/index.json` (ADR
+// 20261221-090252), where the terms provider records where each entry's words appear.
+// The editor runs the tool when files change and reads back what the terms provider
+// keeps there: the conflicts the last glossary sync left, or why it could not run.
 // Free of VS Code, so tests run in Node.
 
 import { execFile } from "node:child_process";
@@ -38,9 +38,9 @@ export interface GlossaryState {
 
 export const NO_GLOSSARY: GlossaryState = { path: "", problem: "", conflicts: [] };
 
-/** The index beside the term list (`terms path`). */
+/** The index, in `hitm/` beside the term list (`terms path`). */
 export function indexPath(termsPath: string): string {
-  return join(dirname(termsPath), "terms.index.json");
+  return join(dirname(termsPath), "hitm", "index.json");
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -53,7 +53,9 @@ export function parseGlossary(text: string): GlossaryState {
   } catch {
     return NO_GLOSSARY;
   }
-  const g = (data as { glossary?: Record<string, unknown> } | null)?.glossary;
+  // ADR 20261208-160149: glossary sync's record is the terms provider's state.
+  const g = (data as { providers?: { terms?: { state?: { glossary?: Record<string, unknown> } } } } | null)?.providers?.terms
+    ?.state?.glossary;
   if (!g || typeof g !== "object") return NO_GLOSSARY;
   const conflicts = Array.isArray(g.conflicts) ? g.conflicts : [];
   return {
@@ -78,10 +80,10 @@ export function readGlossary(path: string): Promise<GlossaryState> {
   });
 }
 
-/** Runs `terms index` in CWD; resolves to an error message, or "" when it ran. */
+/** Runs `places index` in CWD; resolves to an error message, or "" when it ran. */
 export function runIndex(cwd: string): Promise<string> {
   return new Promise((resolve) => {
-    execFile(binary("terms"), ["index"], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (err, _stdout, stderr) => {
+    execFile(binary("places"), ["index"], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (err, _stdout, stderr) => {
       resolve(err ? (stderr.trim() || err.message) : "");
     });
   });

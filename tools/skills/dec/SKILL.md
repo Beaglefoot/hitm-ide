@@ -1,7 +1,7 @@
 ---
 name: dec
 description: >-
-  USE WHEN the user types /dec or /dec:dec. This session's decision ledger via the
+  USE WHEN the user types /dec or /hitm:dec. This session's decision ledger via the
   `dec` shell tool: lists decisions (status, recommendation, answer), shows one,
   records an answer (`/dec 3 we keep it`), walks the open ones with `/dec n`, adds one
   (`/dec add text -r rec`), with
@@ -55,8 +55,18 @@ write the decision from this conversation and the row above:
 - A topic: one of the topics in use when one fits, else a short new one.
 
 Read `docs/decisions/INDEX.md` if it exists. If the decision changes an active one
-there, pass `--replaces` with that one's id; if it conflicts with one it does not
-replace, say so to the user and do not promote. Then run, through Bash:
+there and that ADR's title still holds, amend it instead of writing a new one: run
+
+    dec promote N --amends ID <<'EOF'
+    <what changes, standing on its own>
+
+    ## Why
+    <the reasons>
+    EOF
+
+If the change makes that ADR's title false, pass `--replaces` with its id below. If
+the decision conflicts with one it neither amends nor replaces, say so to the user and
+do not promote. Otherwise run, through Bash:
 
     dec promote N -t <title> --topic <topic> [--replaces ID] <<'EOF'
     <the decision>

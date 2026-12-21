@@ -1,0 +1,30 @@
+{
+  "description": "hitm: install terms and dec into ~/.local/bin, inject the term list and the ledger-keeping instruction (SessionStart); ask Claude to restate a reply that used a retired word (Stop)",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/terms/scripts/session_start.sh\""
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/dec/scripts/session_start.sh\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/terms/scripts/terms\" hook stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

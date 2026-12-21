@@ -1,7 +1,7 @@
 ---
 name: terms
 description: >-
-  USE WHEN the user types /terms or /terms:terms. This project's term list via the
+  USE WHEN the user types /terms or /hitm:terms. This project's term list via the
   `terms` shell tool: lists open entries and settled terms with how often each word
   was seen, shows one with every sighting (`/terms 3`), settles one (`/terms 3 feature
   view`), walks the open ones with `/terms n`, checks files for retired words

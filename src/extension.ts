@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import * as vscode from "vscode";
+import { locate } from "./core/snapshot.ts";
 import { ConversationPanel, log, VIEW_TYPE, workspaceDir } from "./panel.ts";
 import { startOriginArchive } from "./originArchive.ts";
 import { registerOutline } from "./outlineView.ts";
@@ -29,6 +31,13 @@ export function activate(context: vscode.ExtensionContext): void {
   // P43: the transcripts origins name are archived, so Claude Code's cleanup leaves Go to origin working.
   const project = workspaceDir();
   if (project) context.subscriptions.push(startOriginArchive(project, log));
+  // ADR 20261216-144049: the index, and the glossary's conflicts with it, are kept from the window's
+  // start in a project with a term list; a panel opening the same project changes nothing.
+  if (project) {
+    void locate(project, "").then((where) => {
+      if (existsSync(where.terms)) termIndex.open(project, where.terms);
+    });
+  }
   context.subscriptions.push(
     { dispose: () => tickets.dispose() },
     { dispose: () => termIndex.dispose() },

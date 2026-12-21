@@ -1,6 +1,6 @@
 ---
 id: 20261209-101043
-status: replaced by 20261221-090228
+status: active
 date: 2026-12-09
 topic: decisions
 origin: session 376215fd #1
@@ -32,3 +32,13 @@ Comments are where code speaks prose; elsewhere a reference's or a word's look-a
 is code, and a card on every identifier would crowd the language's own hover. Not
 semantic tokens, which the server registers for Markdown alone so that a language
 keeps its own colours.
+
+## Amended 2026-12-21
+
+origin: session 3f45737e-704c-49fa-9c8c-fde22aa62ec9 #8
+
+On a ticket key in a comment, F12 opens its record in `.claude/tickets/`, as in
+Markdown; Cmd+click still opens its page in the browser.
+
+## Why
+A reference answers the same keys wherever it is cited.
