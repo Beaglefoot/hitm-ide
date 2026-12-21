@@ -14,7 +14,7 @@ release is a version in `pyproject.toml` and the plugin's `plugin.json`, which m
 agree (a test checks), tagged `dec-v<version>`.
 
 ## Why
-It follows ADR 20261217-102449 for `terms`: a package installs with one line, puts the
+It follows ADR 20261216-143749 (amended) for `terms`: a package installs with one line, puts the
 tool on PATH and pins by tag, without tying CI to extension releases or publishing
 private code to PyPI. CI has a use for it: `dec index --check` fails when
 `docs/decisions/INDEX.md` is out of date or two ADRs share an id. The `dec-` prefix

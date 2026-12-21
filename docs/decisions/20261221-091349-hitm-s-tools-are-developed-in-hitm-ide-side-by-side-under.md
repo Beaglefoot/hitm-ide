@@ -16,7 +16,7 @@ Teammates who installed the `terms` and `dec` plugins apart switch to it once.
 
 ## Why
 The extension ships the tools and the terms server must read files as `terms` does
-(ADR 20261216-143742), so they are tested and released together. A Claude Code plugin
+(ADR 20261208-160115, amended), so they are tested and released together. A Claude Code plugin
 installs from one folder, and `terms` needs `places`; one plugin over `tools/` gets
 every tool to an install with nothing copied. Keeping a plugin per tool would need a
 generated copy of `places` inside `tools/terms/`, kept up to date by the build.

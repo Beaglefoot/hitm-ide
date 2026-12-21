@@ -51,7 +51,7 @@ export const bundledBin: string | undefined = typeof __dirname === "string" ? jo
  * tool's `~/.local/bin` link when there is one, else its name on PATH.
  */
 export function binary(tool: Tool): string {
-  // ADR 20261217-102447: `terms` is always the copy the extension ships.
+  // ADR 20261216-143749 (amended): `terms` is always the copy the extension ships.
   // ADR 20261217-115717: so is `dec`, whose ledger and index the extension reads.
   if (bundledBin) return join(bundledBin, tool);
   const linked = join(homedir(), ".local", "bin", tool);

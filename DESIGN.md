@@ -89,7 +89,6 @@ Document references are found in the project's Markdown files with no setting.
 - ADR 20261208-160122: Inline code is a mention of a word, not a use
 - ADR 20261208-160133: A reference to nothing is an error, and plain forms link only where the item exists
 - ADR 20261208-160140: Document references are found in the project's Markdown with no setting
-- ADR 20261216-144038: Document references are read from the project's git file list, up to 2000 files of 512 KB, in the background
 - ADR 20261216-144039: A heading is cited by its file's name and its anchor or text, and one no project file has is red
 - ADR 20261216-144040: A document reference's card shows the item, whether it is done, and the items it needs
 - ADR 20261216-144041: The markup prompt names the project's item prefixes, and ADRs only where the project has some
@@ -114,16 +113,13 @@ included (see [Index and navigation](#index-and-navigation)).
 - ADR 20261208-160131: A reply shows a finished paragraph at a time
 - ADR 20261208-160132: Code fences are coloured by Shiki with the editor's own theme
 - ADR 20261208-160141: Copy buttons show on hover, and a reply is copied by the turn
-- ADR 20261216-143143: Each of the user's messages and each code fence has its own copy button, in every panel
 - ADR 20261208-160136: A tool call is one line that expands to Claude Code's own record of it
-- ADR 20261216-143144: An expanded edit is a numbered diff as Claude Code draws it, and output shows whole in a box that scrolls
 - ADR 20261208-160129: Every hover card is drawn by the same code
 - ADR 20261216-143138: A hover card waits 500 ms on text and 750 ms on a list row, and stays while the pointer or typing holds it
 - ADR 20261208-160123: A decision is answered from its hover card, as `/dec N` would answer it
 - ADR 20261208-160124: The panel shows what is going on without live counters
 - ADR 20261216-143139: The top bar shows the model the session runs on, and a click switches it for this conversation
 - ADR 20261214-142007: The sidebar is one webview with folding sections, and shows what the tab with focus is about
-- ADR 20261216-143140: The sidebar lists open items first with the done ones folded below, and a row shows only its number and text
 - ADR 20261208-160144: List rows have no buttons; a row's actions are in its card
 - ADR 20261208-160156: The composer has the focus when a panel comes to the front
 - ADR 20261208-160130: Ctrl+C and Esc stop the turn
@@ -131,7 +127,6 @@ included (see [Index and navigation](#index-and-navigation)).
 - ADR 20261208-160137: The `/` list comes from a Claude Code process started only to ask for it
 - ADR 20261216-143145: `@` completes files, folders and the conversation's references in one list, ranked by key and name
 - ADR 20261208-160138: The composer stays a plain text box, with references drawn on a layer beneath
-- ADR 20261216-143146: References show as references in the composer while typed, with cards only once sent
 - ADR 20261216-143141: Up and Down in the composer step through what was sent in this panel, like a shell
 - ADR 20261216-143142: Claude Code's guess at the next message shows as grey text in the empty composer, taken with Tab
 
@@ -200,15 +195,11 @@ in one step; ADRs are left as they are.
 - ADR 20261208-160115: One matcher for every check of terms, not Vale
 - ADR 20261208-160113: Near matches are hints, in the user's messages and documents only
 - ADR 20261208-160114: Near matches use the Orama stemmers, ported to Python for `terms`
-- ADR 20261216-143738: A near match compares a word part by part, as an inflection first, then as a typo of one edit (two in parts of nine letters or more)
-- ADR 20261216-143740: An inflection of a word counts as a use of it everywhere except the exact checks, and only a retired word's inflection or a typo is a hint
-- ADR 20261216-143742: The terms server and `terms` read a file alike, so every count agrees
 - ADR 20261208-160151: The terms language server is TypeScript in this repository, and editor-neutral
 - ADR 20261208-160153: Retired words are diagnostics in open documents, with the terms server's own quick fixes
 - ADR 20261216-172619: A retired word in an ADR gets no diagnostic
 - ADR 20261208-160152: Term words are coloured by kind, the same in the editor and in the panel
 - ADR 20261208-160155: The editor's hover card is drawn as the panel's card, from the same functions
-- ADR 20261216-143741: A hint in a sent message offers only Retire it too, run through the panel
 - ADR 20261209-112600: A not-here mark is taken back with Count here again, on Cmd+. where it applies
 - ADR 20261216-143748: Go to definition opens a term's glossary section, and Find references reads the index and the open files
 - ADR 20261209-101043: References and term words in code count only in comments, and are drawn as decorations
@@ -234,9 +225,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
 - ADR 20261221-091349: HITM's tools are developed in hitm-ide, side by side under tools/, and installed as one hitm plugin
 - ADR 20261217-102430: The `terms` folder came over whole: the tool, its tests, and the plugin around it
-- ADR 20261217-102447: The extension always runs the `terms` it ships, whatever else is installed
 - ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
-- ADR 20261217-102449: CI installs `terms` with pip from hitm-ide's git URL at a `terms-v` tag
 - ADR 20261217-192319: A term's origin is kept in its entry in the shared term list
 
 ## Decisions
@@ -276,7 +265,6 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261208-160118: ADRs are Markdown files in git, one per decision, named by a timestamp id
 - ADR 20261208-160157: A ledger decision is open, decided, then promoted, and only the user promotes
 - ADR 20261216-144045: Claude writes an ADR's text from the conversation, and `dec promote` writes the rest
-- ADR 20261216-144046: A decided card offers Promote to ADR and Change answer, and a promoted one links its ADR
 - ADR 20261221-101910: An ADR is amended in its file while its title holds, and replaced by a new one when it no longer does
 - ADR 20261208-160159: `CLAUDE.md` imports the ADR index, which stays short
 - ADR 20261208-160119: The record's tools are in `dec`, so ADRs work from the CLI
@@ -289,7 +277,6 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261221-091351: hitm-ide makes no commitments to agent-skills
 - ADR 20261217-115717: The extension always runs the `dec` it ships, and Claude finds it on PATH with `terms`
 - ADR 20261217-115718: CI installs `dec` with pip from hitm-ide's git URL at a `dec-v` tag
-- ADR 20261217-192318: An ADR's front matter names its origin by whole session and message ids, with the gist on a line of its own
 
 Later: decisions as comment threads on lines (open, resolved), like review
 threads.
@@ -353,7 +340,6 @@ was copied), Go to origin shows the gist.
 - ADR 20261218-170553: The transcript index is brought up to date with every terms index run, reading only what each transcript added
 - ADR 20261218-170554: A place in a conversation shows its session, the message's number, who wrote it, and its line
 - ADR 20261218-170604: In a side discussion a place is numbered by the side discussion's own messages, as S1.M1
-- ADR 20261218-170555: A term's hover card counts its places in files only, and Find references lists the conversations
 - ADR 20261218-170603: Searching conversations reads the transcripts as it searches, with no index of their text
 - ADR 20261217-192317: An origin's gist quotes the user's message, after Claude's last sentence before it when the message is short
 - ADR 20261217-192328: Every card about a term, a decision, an ADR or a ticket has Go to origin, and a command does it for the editor's cursor
@@ -362,7 +348,6 @@ was copied), Go to origin shows the gist.
 - ADR 20261218-120827: Archived origin transcripts live in ~/.claude/hitm/transcripts/<project>/, outside the editor's storage
 - ADR 20261218-120828: The extension copies an origin's transcript on start and when an origin changes, and again while Claude Code's copy is newer
 - ADR 20261218-120829: The term list, every ADR, the ledgers' settled rows and a ticket's first citation keep their transcripts
-- ADR 20261218-120830: Open session lists sessions only the archive has, marked archived, and Continue puts the transcript back first
 - ADR 20261218-120831: An archived transcript is deleted only when nothing names its session any more
 - ADR 20261216-144052: Open session lists the project's sessions, and one that is not the main conversation opens read-only beside it
 - ADR 20261208-160139: Continue resumes the session, or forks it when a terminal may have it open
@@ -414,12 +399,9 @@ Orders sent during a reconnect are lost; the fix replays the outbox.
 **Decided**
 - ADR 20261208-160125: Ticket records are local files, and the tracker stays the source of truth
 - ADR 20261208-160126: Tickets are fetched by a small background query that finds the tracker's tools with ToolSearch
-- ADR 20261216-144057: A ticket record keeps the tracker's own links, and each field its newest value with when and from where
 - ADR 20261208-160127: A ticket is fetched only when cited or asked for; linked ones are stubs
 - ADR 20261216-144059: A ticket's card shows its fields and their source, and a ticket the tracker says does not exist is an error
 - ADR 20261208-160143: GitHub and GitLab issues are tickets, read through `gh` and `glab`
-- ADR 20261216-144100: An issue's key names its host, and its record keeps the links GitHub or GitLab gives
-- ADR 20261216-144101: An epic's children are a list of their own, up to 100, and its card and graph show the first 8
 
 ## Diagrams
 
@@ -429,7 +411,6 @@ names its term as `[[hover card]]` in its label.
 
 **Decided**
 - ADR 20261208-160112: Diagrams are Mermaid text, with boxes citing terms as `[[term]]`
-- ADR 20261216-144102: Any reference works in a diagram label, and a box whose label is one reference shows its card anywhere on the box
 - ADR 20261208-160145: HITM does not draw `.mmd` files
 
 ## Knowledge state

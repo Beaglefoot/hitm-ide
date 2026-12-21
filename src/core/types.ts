@@ -109,6 +109,8 @@ export interface DecisionRecord {
   topic?: string;
   /** The message it was settled in, from its `origin:` and `gist:` lines. */
   origin?: Origin;
+  /** The message each `## Amended` section was settled in, from its `origin:` line. */
+  amendments?: Origin[];
 }
 
 /** What the panel knows about the project's terms and this session's decisions. */

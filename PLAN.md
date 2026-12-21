@@ -100,6 +100,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P90: Claude cites the ADR it carries out in a code comment where the code carries it out, so the code says why it is like that: the `dec` plugin's session rule, in a checkout with ADRs ([decisions](DESIGN.md#decisions))
 - [ ] P37: Decisions as comment threads on lines (needs: P32)
 - [x] P104: `dec promote N --amends ID` appends a decided row to an ADR whose title it leaves true, under `## Amended <date>` with its origin, the text above left as written; the `/dec promote` skill amends where the title holds and replaces where it does not ([decisions](DESIGN.md#decisions))
+- [x] P106: Fold the ADRs that only changed a detail of an earlier one into it as amendments (19 of them, the index 170 to 151 lines), their citations pointed at the earlier id; the origin archive keeps the transcripts amendments name ([decisions](DESIGN.md#decisions))
 
 ## [Index and navigation](DESIGN.md#index-and-navigation)
 

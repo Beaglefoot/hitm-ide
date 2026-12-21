@@ -736,7 +736,7 @@ def promote(root: str, session: str, data: Ledger, start: str, rest: list[str]) 
     meta = [f"id: {adr}", "status: active", f"date: {adr[:4]}-{adr[4:6]}-{adr[6:8]}"]
     if flags["topic"]:
         meta.append(f"topic: {flags['topic']}")
-    # ADR 20261217-192318: whole session and message ids, the gist a JSON string on its own line.
+    # ADR 20261216-144045 (amended): whole session and message ids, the gist a JSON string on its own line.
     found = d.get("origin")
     if found and found.get("message"):
         meta.append(f"origin: session {found['session']} message {found['message']}")

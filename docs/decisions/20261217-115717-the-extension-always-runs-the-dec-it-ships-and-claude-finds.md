@@ -19,7 +19,7 @@ comes from the plugin: the extension ships the tool, not its hooks.
 ## Why
 The extension reads the ledger files `dec` writes, asks `dec path` where they are, and
 runs `dec index` and `dec promote`; a plugin copy of another version could write
-another shape. This is the reasoning ADR 20261217-102447 gives for `terms`, and the
+another shape. This is the reasoning ADR 20261216-143749 (amended) gives for `terms`, and the
 PATH follows ADR 20261217-102448 for the same reasons: it changes nothing on disk and
 cannot conflict with the plugin's own link. Preferring the user's own copy when present
 would let the two drift apart silently.

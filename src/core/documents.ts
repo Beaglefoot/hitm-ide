@@ -173,6 +173,24 @@ function decisionOrigin(meta: Map<string, string>, lines: string[], of: string):
 }
 
 /**
+ * ADR 20261221-101910: each `## Amended <date>` section names the message it was
+ * settled in on an `origin:` line under its heading, as `dec promote --amends`
+ * writes it: `session <id> message <id>`, or `session <id> #N` from a ledger row
+ * with no message recorded.
+ */
+function amendmentOrigins(lines: string[], of: string): Origin[] {
+  const out: Origin[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^ {0,3}##\s+Amended\b/.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+    const m = /^origin:\s*session\s+([\w.-]+)(?:\s+message\s+([\w.-]+)|\s+#(\d+))?\s*$/.exec(lines[j] ?? "");
+    if (m) out.push({ session: m[1], ...(m[2] ? { message: m[2] } : {}), of, ...(m[3] ? { number: Number(m[3]) } : {}) });
+  }
+  return out;
+}
+
+/**
  * A file's front matter: the `key: value` lines between its opening `---` lines,
  * comments and quotes dropped, and how many lines the block takes. None when the
  * block is not closed.
@@ -222,6 +240,8 @@ export function parseDecision(file: string, path: string, text: string): DocItem
   };
   const origin = decisionOrigin(meta, raw.slice(0, end), `ADR ${id}: ${title || stem || id}`);
   if (origin) decision.origin = origin;
+  const amendments = amendmentOrigins(lines, `ADR ${id}: ${title || stem || id}`);
+  if (amendments.length) decision.amendments = amendments;
   const context = firstParagraph(lines, at >= 0 ? at + 1 : end);
   return {
     key: decisionKey(id),

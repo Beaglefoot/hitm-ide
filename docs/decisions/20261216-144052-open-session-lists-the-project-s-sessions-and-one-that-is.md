@@ -25,3 +25,21 @@ progress, so it opens beside it and changes nothing until continued. One entry p
 keeps every way into a session behaving alike.
 
 Written from DESIGN.md, where it was settled in commit 2968240 (P14, P70).
+
+## Amended 2026-12-18
+
+origin: session 456e1088-9188-4e44-be16-d54bccc4977a message 60967335-d851-4d5c-a16e-520d5605c060
+
+**Open session lists sessions only the archive has, marked archived, and Continue puts the transcript back first**
+
+**Open session** lists the sessions whose transcript only the archive still has, with
+the others by age, marked "archived". Such a session opens read-only from its archived
+copy, and its header says so. **Continue this session** first copies the archived
+transcript back into Claude Code's folder, with its original dates, so Claude Code
+resumes it rather than forking it (ADR 20261208-160139).
+
+## Why
+A session kept for an origin is still the user's work, and it should be reachable
+without a link from a term or a decision. The mark says why Claude Code no longer
+lists it. Claude Code resumes only a transcript in its own folder, and a copy dated
+now would look as if a terminal had just written it.

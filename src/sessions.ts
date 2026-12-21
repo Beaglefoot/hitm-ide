@@ -95,7 +95,7 @@ export async function pickSession(): Promise<void> {
   const now = Date.now();
   const live = await listSessions({ dir: cwd });
   const ids = new Set(live.map((s) => s.sessionId));
-  // ADR 20261218-120830: sessions Claude Code cleaned up that the archive keeps, marked archived.
+  // ADR 20261216-144052 (amended): sessions Claude Code cleaned up that the archive keeps, marked archived.
   const gone = (await archivedOnly(cwd)).filter((id) => !ids.has(id));
   const archived = gone.length ? await listSessions({ dir: cwd, sessionStore: archiveStore(cwd) }).catch(() => []) : [];
   const fromArchive = new Set(gone);

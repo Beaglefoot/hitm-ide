@@ -1,5 +1,5 @@
 # `terms` on its own, for CI and anywhere without the editor or the plugin
-# (ADR 20261217-102449):
+# (ADR 20261216-143749, amended):
 #   pip install "git+https://github.com/Beaglefoot/hitm-ide.git@terms-v1.1.0#subdirectory=tools/terms"
 # The script is installed with its modules. `places`, which keeps the index and reads
 # code comments, comes as a dependency from the same repository at its own tag; the

@@ -22,6 +22,7 @@ const C = "cccccccc-3333-4333-8333-333333333333";
 const D = "dddddddd-4444-4444-8444-444444444444";
 const E = "eeeeeeee-5555-4555-8555-555555555555";
 const F = "ffffffff-6666-4666-8666-666666666666";
+const G = "99999999-7777-4777-8777-777777777777";
 
 /** A project and a Claude Code folder of its own, with the origin sources laid out as the tools write them. */
 function project(): { cwd: string; from: OriginSources } {
@@ -57,6 +58,10 @@ function sources(cwd: string, from: OriginSources): void {
   writeFileSync(join(cwd, "docs", "decisions", "20261217-192308-x.md"), `---\nid: 20261217-192308\norigin: session ${C} message m2\n---\n# X\n`);
   writeFileSync(join(cwd, "docs", "decisions", "20261101-000000-old.md"), `---\nid: 20261101-000000\nstatus: replaced by 20261217-192308\norigin: session eeeeeeee #4\n---\n# Old\n`);
   writeFileSync(
+    join(cwd, "docs", "decisions", "20261102-000000-amended.md"),
+    `---\nid: 20261102-000000\n---\n# Amended\n\nText.\n\n## Amended 2026-12-21\n\norigin: session ${G} message m3\n\nMore.\n\n## Amended 2026-12-22\n\norigin: session 12345678 #7\n\nAgain.\n\n\`\`\`\n## Amended 2026-12-23\n\norigin: session 00000000 #1\n\`\`\`\n`,
+  );
+  writeFileSync(
     join(from.tickets, "FS-1.md"),
     `---\nkey: FS-1\n---\n\n## Cited\n\n- 2026-12-14T14:12:49.539Z session ${F} entry e1: "first"\n- 2026-12-16T15:10:05.861Z session ${D} entry e2: "later"\n`,
   );
@@ -68,8 +73,9 @@ test("origins: term entries, decided ledger rows, every ADR, and a ticket's firs
   const { ids, complete } = await originSessions(cwd, from);
   assert.equal(complete, true);
   // B: a decided row with no origin of its own is its ledger's session; D has open rows only,
-  // and is cited second; F's open row does not count, its first citation does.
-  assert.deepEqual([...ids].sort(), [A, B, C, "eeeeeeee", F].sort());
+  // and is cited second; F's open row does not count, its first citation does. G and
+  // 12345678 are amendments' origins; the one in a code fence is not an amendment.
+  assert.deepEqual([...ids].sort(), [A, B, C, "eeeeeeee", F, G, "12345678"].sort());
 });
 
 test("origins: a source that cannot be read leaves the result incomplete", async () => {

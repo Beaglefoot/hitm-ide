@@ -15,7 +15,7 @@ same way. The repository's `.claude-plugin/marketplace.json` lists them as plugi
 
 ## Why
 The extension ships `terms` and the terms server must read files as `terms` does
-(ADR 20261216-143742), so the two are tested and released together. Bundling a pinned
+(ADR 20261208-160115, amended), so the two are tested and released together. Bundling a pinned
 copy from agent-skills would have kept two places to change, and copying from an
 agent-skills checkout at build time would need that checkout on every machine that
 builds. Installing from agent-skills was not an option either: this repository is on

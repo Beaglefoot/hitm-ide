@@ -88,7 +88,7 @@ export interface OriginSources {
 
 /**
  * ADR 20261218-120829: the sessions named as an origin, whole or by their first
- * characters as an old ADR names them: the term list's entries, every ADR (replaced ones too), the ledgers' decided rows (by their
+ * characters as an old ADR names them: the term list's entries, every ADR (replaced ones too) and each of its amendments, the ledgers' decided rows (by their
  * origin, else the ledger's own session) and each ticket's first citation.
  * COMPLETE is false when a file could not be read, so nothing is deleted on its say.
  */
@@ -140,8 +140,10 @@ export async function originSessions(cwd: string, from: OriginSources): Promise<
     if (!/\.(?:md|markdown)$/i.test(name)) continue;
     const file = `${DECISIONS_DIR}${name}`;
     const text = await read(join(cwd, file));
-    const session = text === undefined ? undefined : parseDecision(file, join(cwd, file), text)?.decision?.origin?.session;
-    if (session) ids.add(session);
+    const decision = text === undefined ? undefined : parseDecision(file, join(cwd, file), text)?.decision;
+    if (decision?.origin?.session) ids.add(decision.origin.session);
+    // ADR 20261218-120829: an amendment's origin keeps its transcript, as the ADR's own does.
+    for (const o of decision?.amendments ?? []) ids.add(o.session);
   }
 
   for (const name of await list(from.tickets)) {
@@ -210,7 +212,7 @@ export async function syncArchive(cwd: string, origins: { ids: Set<string>; comp
 }
 
 /**
- * ADR 20261218-120830: puts an archived transcript back where Claude Code looks for
+ * ADR 20261216-144052 (amended): puts an archived transcript back where Claude Code looks for
  * it, with its dates, so Continue resumes a session only the archive has rather than
  * forking it. False when there is no copy.
  */
