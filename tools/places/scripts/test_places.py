@@ -191,3 +191,19 @@ def test_the_package_pins_the_bundled_pygments():
     wheels = [p.name for p in (SCRIPTS / "vendor").glob("pygments-*.whl")]
     assert wheels == [f"pygments-{project['dependencies'][0].split('==')[1]}-py3-none-any.whl"]
     assert project["dependencies"][0].startswith("pygments==")
+
+
+# uv and pip put a shell trampoline above a script whose interpreter path they will
+# not write as a shebang: a string statement before the script's own lines, after
+# which a `from __future__` import is refused. The launcher must run under it.
+TRAMPOLINE = "#!/bin/sh\n'''exec' python3 \"$0\" \"$@\"\n' '''\n"
+
+
+def test_the_launcher_runs_under_an_installer_s_shell_trampoline(tmp_path):
+    body = (SCRIPTS / "places").read_text().split("\n", 1)[1]
+    script = tmp_path / "places"
+    script.write_text(TRAMPOLINE + body)
+    env = {**os.environ, "PYTHONPATH": str(SCRIPTS)}
+    out = subprocess.run([sys.executable, str(script), "-h"], capture_output=True, text=True, env=env)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.startswith("places:")

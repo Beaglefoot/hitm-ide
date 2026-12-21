@@ -58,7 +58,7 @@ await mkdir("dist/bin", { recursive: true });
 const modules = {
   places: ["places_core.py"],
   terms: ["terms_core.py", "places_provider_terms.py"],
-  dec: [],
+  dec: ["dec_core.py"],
 };
 for (const [tool, files] of Object.entries(modules)) {
   await cp(`tools/${tool}/scripts/${tool}`, `dist/bin/${tool}`);

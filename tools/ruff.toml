@@ -3,7 +3,7 @@
 line-length = 120
 target-version = "py312"
 # Python scripts without a .py suffix, which ruff would otherwise skip.
-extend-include = ["*/scripts/terms", "*/scripts/places"]
+extend-include = ["*/scripts/terms", "*/scripts/places", "*/scripts/dec"]
 
 # Hooks run these with the bare `python3`, which can be macOS's 3.9.
 [per-file-target-version]
@@ -12,6 +12,8 @@ extend-include = ["*/scripts/terms", "*/scripts/places"]
 "terms/scripts/places_provider_*.py" = "py39"
 "places/scripts/places" = "py39"
 "places/scripts/places_core.py" = "py39"
+"dec/scripts/dec" = "py39"
+"dec/scripts/dec_core.py" = "py39"
 
 [lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF"]

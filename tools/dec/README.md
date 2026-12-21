@@ -42,7 +42,7 @@ twice. By hand: link `tools/skills/dec` into `~/.claude/skills/dec` and
 release tag; it needs only the standard library:
 
 ```bash
-pip install "git+https://github.com/Beaglefoot/hitm-ide.git@dec-v1.4.0#subdirectory=tools/dec"
+pip install "git+https://github.com/Beaglefoot/hitm-ide.git@dec-v1.4.1#subdirectory=tools/dec"
 ```
 
 The repository is private, so a CI job outside it needs a token that can read it, in
