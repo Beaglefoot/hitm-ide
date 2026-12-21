@@ -4,7 +4,6 @@ import {
   applyCompletion, commandCompletions, commandList, listStep, fileCompletions, mention, mergeCompletions, refCompletions, triggerAt,
   type RefSource,
 } from "../src/core/complete.ts";
-import type { Entry } from "../src/core/types.ts";
 
 test("/ completes only as the message's first word", () => {
   assert.deepEqual(triggerAt("/de", 3), { char: "/", start: 0, query: "de" });
@@ -72,7 +71,6 @@ test("choosing a file inserts @path", () => {
   assert.equal(fileCompletions(FILES, "README")[0].insert, "@README.md");
 });
 
-const user = (n: number, text: string): Entry => ({ id: `m${n}`, kind: "user", text, n });
 
 const SRC: RefSource = {
   decisions: [
@@ -84,8 +82,8 @@ const SRC: RefSource = {
     { id: 6, status: "open", idea: "A placeholder", rec: "foo", term: "", words: ["bar"] },
     { id: 7, status: "dismissed", idea: "Gone", rec: "x", term: "", words: [] },
   ],
-  entries: [user(1, "Plan the cache"), { id: "r", kind: "assistant", text: "ok" }, user(2, "Ship it")],
-  sides: [{ id: 1, anchorId: "r", quote: "the cache layer", mode: "fork", status: "open", messages: 2 }],
+  messages: [{ key: "M1", text: "Plan the cache" }, { key: "M2", text: "Ship it" }],
+  sides: [{ id: 1, anchorId: "r", quote: "the cache layer", mode: "fork", status: "open", messages: 2, said: [] }],
   tickets: [{ key: "PLT-12", title: "Cache eviction" }],
 };
 
@@ -108,6 +106,12 @@ test("text matches only where the letters are together, and below a key match", 
   const cache = refCompletions(SRC, "cache").map((c) => c.label);
   assert.deepEqual(cache.sort(), ["D2", "M1", "PLT-12", "S1"].sort());
   assert.equal(refCompletions(SRC, "chc").length, 0);
+});
+
+test("a side discussion's message completes by its key, as [[S1.M2]]", () => {
+  const src: RefSource = { ...SRC, messages: [{ key: "M1", text: "Plan the cache" }, { key: "S1.M2", text: "Why evict?" }] };
+  assert.equal(refCompletions(src, "S1.M2")[0].insert, "[[S1.M2]]");
+  assert.equal(refCompletions(src, "evict")[0].label, "S1.M2");
 });
 
 test("an empty @ puts open items and the latest messages before files, the rest after", () => {
@@ -157,7 +161,7 @@ test("Down and Ctrl+N move to the next row, Up and Ctrl+P to the one before; Cmd
 
 test("@ completes numbered items by key and headings by text, with the file as badge", () => {
   const src: RefSource = {
-    decisions: [], terms: [], entries: [], sides: [], tickets: [],
+    decisions: [], terms: [], messages: [], sides: [], tickets: [],
     documents: [
       { key: "P13", file: "PLAN.md", path: "/p/PLAN.md", line: 22, text: "Outline of the conversation", done: true },
       { key: "DESIGN.md#outline", file: "DESIGN.md", path: "/p/DESIGN.md", line: 349, text: "Outline" },

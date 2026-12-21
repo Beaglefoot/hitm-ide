@@ -17,3 +17,22 @@ A side discussion's messages had no number, so they could not be cited or found,
 an index could only give a number the user could not see. A bare M1 would read as the
 main conversation's M1; the S prefix keeps it apart in every panel, as `[[S1]]`
 already names the side discussion.
+
+## Amended 2026-12-21
+
+origin: session a167aa57-629d-4ad9-ac63-b8de412dac9d #2
+
+A side discussion's first message goes to Claude without a number: it is the
+passage the user selected, then what the user typed, as before. The side
+discussion's system prompt says that its first message is S1.M1 and that each one
+after it comes as `[S1.M2] text`, so Claude can still cite every message. From the
+second message on, Claude gets `[S1.M2] text` as decided above.
+
+## Why
+Claude needs the number only to cite the message, and the system prompt already
+names the side discussion and can say that its first message is S1.M1; the second
+message's `[S1.M2]` confirms the count. The transcript index already counts the
+first message as S1.M1 by the side discussion's own order (ADR 20261218-170604), so
+a prefix there would only have made the indexer strip it again. Putting
+`[S1.M1]` after the passage was weighed and lost for that reason: it changed the
+indexer and the first message's format for nothing Claude could not already tell.

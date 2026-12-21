@@ -12,7 +12,7 @@ import { toolCall } from "./toolCalls.ts";
 import { ask, ClaudeSession } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
 import type { Activity, Costs, Entry, FromWebview, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
-import { replaceEntry } from "./core/history.ts";
+import { messageKey, numberEntry, parseMessageKey, replaceEntry } from "./core/history.ts";
 import { askQuestions, citeTickets, log, settings, type ConversationPanel } from "./panel.ts";
 import { documents } from "./documents.ts";
 import { activated } from "./listed.ts";
@@ -52,6 +52,10 @@ export class SidePanel {
   private readonly disposables: vscode.Disposable[] = [];
   /** A side discussion just opened, not one brought back after a restart: the composer takes the focus once the page has it. */
   private focusOnInit: boolean;
+  /** True once the page has asked for its entries: messages posted before then are lost. */
+  private ready = false;
+  /** The entry to show once the page is ready, for [[S1.M3]] clicked before this panel was open. */
+  private revealOnInit: string | undefined;
 
   constructor(main: ConversationPanel, side: Side, revived?: vscode.WebviewPanel) {
     this.main = main;
@@ -142,6 +146,15 @@ export class SidePanel {
     this.panel.reveal();
   }
 
+  /** ADR 20261218-170606: brings the panel forward scrolled to message N, S1.MN. */
+  showMessage(n: number): void {
+    this.panel.reveal();
+    const entry = this.side.entries.find((e) => e.kind === "user" && e.n === n);
+    if (!entry) return;
+    if (this.ready) this.post({ type: "reveal", entryId: entry.id });
+    else this.revealOnInit = entry.id;
+  }
+
   close(): void {
     this.panel.dispose();
   }
@@ -180,7 +193,12 @@ export class SidePanel {
       costs: this.costs(),
       documents: documents.items,
     });
-    if (this.focusOnInit) {
+    this.ready = true;
+    this.postMainMessages();
+    if (this.revealOnInit) {
+      this.post({ type: "reveal", entryId: this.revealOnInit });
+      this.revealOnInit = undefined;
+    } else if (this.focusOnInit) {
       this.focusOnInit = false;
       this.post({ type: "focusComposer" });
     }
@@ -190,13 +208,18 @@ export class SidePanel {
     void this.modelPick.post();
   }
 
+  /** The main conversation's messages, so [[M7]] here has a card and is not red. */
+  postMainMessages(): void {
+    this.post({ type: "mainMessages", messages: this.main.messages });
+  }
+
   private async postTheme(): Promise<void> {
     this.post({ type: "theme", ...(await editorThemes.forPage()) });
   }
 
   /** Bring back: writing the summary reads the side discussion once. Merge: its length joins the main context. */
   private costs(): Costs {
-    const text = transcript(this.side.entries);
+    const text = transcript(this.side.entries, this.side.id);
     if (!text) return {};
     const n = tokens(text);
     const usage = this.main.contextUsage;
@@ -212,8 +235,9 @@ export class SidePanel {
     void this.panel.webview.postMessage(message);
   }
 
-  private addEntry(entry: Entry): void {
+  private addEntry(entry: Entry): Entry {
     if (!replaceEntry(this.side.entries, entry)) {
+      numberEntry(this.side, entry);
       this.side.entries.push(entry);
       if (this.side.entries.length > MAX_ENTRIES) this.side.entries.splice(0, this.side.entries.length - MAX_ENTRIES);
     }
@@ -221,6 +245,7 @@ export class SidePanel {
     this.post({ type: "entry", entry });
     this.postCosts();
     citeTickets(entry, this.side.sessionId, this.side.id);
+    return entry;
   }
 
   private async receive(m: FromWebview): Promise<void> {
@@ -232,9 +257,11 @@ export class SidePanel {
         if (!m.text.trim() || this.side.status === "merged") return;
         if (m.text.trim().startsWith("/")) return this.command(m.text.trim());
         const first = !this.side.entries.some((e) => e.kind === "user");
-        this.addEntry({ id: randomUUID(), kind: "user", text: m.text });
+        const { n } = this.addEntry({ id: randomUUID(), kind: "user", text: m.text });
         const context = this.side.mode === "handoff" ? this.main.handoffContext(this.side.anchorId) : undefined;
-        let text = first ? firstMessage(this.side, m.text, context) : m.text;
+        // ADR 20261218-170605: Claude sees the number, [S1.M2]; the first message is
+        // S1.M1 by the side prompt, after the passage that opens it.
+        let text = first ? firstMessage(this.side, m.text, context) : `[${messageKey(n!, this.side.id)}] ${m.text}`;
         if (this.notes.length) text += "\n\n" + this.notes.splice(0).join("\n\n");
         await this.sendToClaude(text);
         return;
@@ -287,6 +314,15 @@ export class SidePanel {
       case "openSide":
         this.main.openSide(m.id);
         return;
+      case "openMessage": {
+        const at = parseMessageKey(m.key);
+        if (!at) return;
+        if (at.side === this.side.id) this.showMessage(at.n);
+        else if (at.side) this.main.openSideAt(at.side, at.n);
+        // ADR 20261218-170606: a bare M7 here is the main conversation's.
+        else this.main.showMessage(at.n);
+        return;
+      }
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;
@@ -342,7 +378,7 @@ export class SidePanel {
   }
 
   private async bringBack(): Promise<void> {
-    const text = transcript(this.side.entries);
+    const text = transcript(this.side.entries, this.side.id);
     if (!text) return;
     this.post({ type: "working", label: "Writing the summary…" });
     try {
@@ -358,7 +394,7 @@ export class SidePanel {
   }
 
   private async merge(): Promise<void> {
-    const text = transcript(this.side.entries);
+    const text = transcript(this.side.entries, this.side.id);
     if (!text) return;
     const cost = this.costs().merge;
     const choice = await vscode.window.showWarningMessage(

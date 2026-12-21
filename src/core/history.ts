@@ -1,7 +1,7 @@
 // The conversation as the panel saves it, and how its messages are numbered.
 
 import type { Side } from "./side.ts";
-import type { Attachment, Entry } from "./types.ts";
+import type { Attachment, Entry, MessageGist } from "./types.ts";
 
 export interface Saved {
   sessionId: string;
@@ -19,21 +19,70 @@ export interface Saved {
 /** Only the user's messages are numbered; Claude cites a reply as "the answer to M2". */
 export const numbered = (e: Entry) => e.kind === "user";
 
+/** A list of entries the panel numbers: the main conversation, or a side discussion. */
+interface Numbered {
+  entries: Entry[];
+  /** The number the next message gets. */
+  next?: number;
+}
+
 /**
- * Numbers the user's messages in order where they have no number yet. History
+ * Numbers the user's messages in order where they have no number yet, in the main
+ * conversation and in each side discussion, which numbers its own from 1. History
  * from when replies were numbered too is renumbered from M1.
  */
 export function numberMessages(saved: Saved): void {
-  if (saved.entries.some((e) => !numbered(e) && e.n !== undefined)) {
-    for (const e of saved.entries) delete e.n;
-    saved.next = 1;
+  numberList(saved);
+  for (const side of saved.sides ?? []) numberList(side);
+}
+
+function numberList(list: Numbered): void {
+  if (list.entries.some((e) => !numbered(e) && e.n !== undefined)) {
+    for (const e of list.entries) delete e.n;
+    list.next = 1;
   }
-  let next = saved.next ?? 1;
-  for (const e of saved.entries) {
+  let next = list.next ?? 1;
+  for (const e of list.entries) {
     if (numbered(e) && e.n === undefined) e.n = next++;
     else if (e.n !== undefined) next = Math.max(next, e.n + 1);
   }
-  saved.next = next;
+  list.next = next;
+}
+
+/** Gives a new entry the list's next number, if it is a message the user wrote. */
+export function numberEntry(list: Numbered, entry: Entry): void {
+  if (!numbered(entry)) return;
+  entry.n = list.next ?? 1;
+  list.next = entry.n + 1;
+}
+
+/** ADR 20261218-170605: a message's key, M7 in the main conversation and S1.M3 in side discussion S1. */
+export const messageKey = (n: number, side?: number): string => (side ? `S${side}.M${n}` : `M${n}`);
+
+/** The number and side discussion of a message's key; undefined for anything else. */
+export function parseMessageKey(key: string): { n: number; side?: number } | undefined {
+  const m = /^(?:S(\d+)\.)?M(\d+)$/.exec(key);
+  if (!m) return undefined;
+  return m[1] ? { n: Number(m[2]), side: Number(m[1]) } : { n: Number(m[2]) };
+}
+
+const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + "…" : text);
+
+/**
+ * The user's numbered messages, each with the start of its answer: Claude's first
+ * reply after it, before the next message. What a message's card shows in a panel
+ * that does not have the entries.
+ */
+export function messageGists(entries: Entry[], max = 400): MessageGist[] {
+  const out: MessageGist[] = [];
+  let open: MessageGist | undefined;
+  for (const e of entries) {
+    if (e.kind === "user") {
+      open = e.n === undefined ? undefined : { n: e.n, text: clip(e.text, max) };
+      if (open) out.push(open);
+    } else if (e.kind === "assistant" && open && open.answer === undefined) open.answer = clip(e.text, max);
+  }
+  return out;
 }
 
 /**

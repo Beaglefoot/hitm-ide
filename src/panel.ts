@@ -21,11 +21,11 @@ import { startModel } from "./core/models.ts";
 import { ModelPick, modelSetting } from "./modelPick.ts";
 import { findTickets, ticketMentions } from "./core/markup.ts";
 import { KEY, quoteAround } from "./core/tickets.ts";
-import { numbered, numberMessages, replaceEntry, type Saved } from "./core/history.ts";
+import { messageGists, numberEntry, numberMessages, parseMessageKey, replaceEntry, type Saved } from "./core/history.ts";
 import { labelPrompt, parseLabels, turns } from "./core/outline.ts";
 import { attachmentText, digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
 import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
-import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, SideMode, Snapshot, ToWebview } from "./core/types.ts";
+import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, MessageGist, SideInfo, SideMode, Snapshot, ToWebview } from "./core/types.ts";
 import { Conversations } from "./conversations.ts";
 import { activated, closed, lastActive, type Listed } from "./listed.ts";
 import { SidePanel } from "./sidePanel.ts";
@@ -247,6 +247,30 @@ export class ConversationPanel implements Listed {
     return this.saved.entries;
   }
 
+  /** The main conversation's messages, for the cards of [[M7]] in side panels. */
+  get messages(): MessageGist[] {
+    return messageGists(this.saved.entries);
+  }
+
+  /** What side panels were last sent as the main conversation's messages. */
+  private postedMessages = "";
+
+  /** Sends side panels the main conversation's messages when they changed: a new message, or its answer starting. */
+  private postMessagesToSides(): void {
+    if (!this.sidePanels.size) return;
+    const now = JSON.stringify(this.messages);
+    if (now === this.postedMessages) return;
+    this.postedMessages = now;
+    for (const p of this.sidePanels.values()) p.postMainMessages();
+  }
+
+  /** Shows the panel scrolled to message N, from [[M7]] clicked in a side panel. */
+  showMessage(n: number): void {
+    const entry = this.saved.entries.find((e) => e.kind === "user" && e.n === n);
+    if (entry) this.revealEntry(entry.id);
+    else this.reveal();
+  }
+
   get listTitle(): string {
     return "Main conversation";
   }
@@ -339,6 +363,12 @@ export class ConversationPanel implements Listed {
       return;
     }
     this.sidePanels.set(id, new SidePanel(this, side, panel));
+  }
+
+  /** ADR 20261218-170606: opens side discussion ID at its message N, from a click on [[S1.M3]]. */
+  openSideAt(id: number, n: number): void {
+    this.openSide(id);
+    this.sidePanels.get(id)?.showMessage(n);
   }
 
   // --- the main conversation ----------------------------------------------------------
@@ -478,15 +508,13 @@ export class ConversationPanel implements Listed {
   private addEntry(entry: Entry): Entry {
     // A reply growing a paragraph at a time comes again under its id.
     if (!replaceEntry(this.saved.entries, entry)) {
-      if (numbered(entry)) {
-        entry.n = this.saved.next ?? 1;
-        this.saved.next = entry.n + 1;
-      }
+      numberEntry(this.saved, entry);
       this.saved.entries.push(entry);
       if (this.saved.entries.length > MAX_ENTRIES) this.saved.entries.splice(0, this.saved.entries.length - MAX_ENTRIES);
     }
     void this.save();
     this.post({ type: "entry", entry });
+    this.postMessagesToSides();
     citeTickets(entry, this.saved.sessionId);
     ConversationPanel.changed.fire();
     return entry;
@@ -734,6 +762,12 @@ export class ConversationPanel implements Listed {
       case "openSide":
         this.openSide(m.id);
         return;
+      case "openMessage": {
+        const at = parseMessageKey(m.key);
+        if (at?.side) this.openSideAt(at.side, at.n);
+        else if (at) this.showMessage(at.n);
+        return;
+      }
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;

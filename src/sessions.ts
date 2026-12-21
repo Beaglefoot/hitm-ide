@@ -7,7 +7,7 @@ import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { handleCommand, needsClaude, parseCommand } from "./core/commands.ts";
-import { sessionTitle, ago, mustFork, type Saved } from "./core/history.ts";
+import { sessionTitle, ago, mustFork, numberMessages, parseMessageKey, type Saved } from "./core/history.ts";
 import { forkSession, loadSdk } from "./core/session.ts";
 import { sideInfo } from "./core/side.ts";
 import { copyLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
@@ -45,7 +45,11 @@ async function load(cwd: string, sessionId: string): Promise<Loaded | undefined>
   const info = await sessionInfo(sessionId, cwd);
   const title = sessionTitle(info?.customTitle ?? info?.summary ?? short(sessionId));
   const kept = new Conversations(globalState(), cwd).archived(sessionId);
-  if (kept) return { saved: kept, head: { id: sessionId, title, source: "panel" } };
+  if (kept) {
+    // Side discussions kept from before they were numbered get their S1.M1 numbers.
+    numberMessages(kept);
+    return { saved: kept, head: { id: sessionId, title, source: "panel" } };
+  }
   const messages = await readTranscript(sessionId, cwd);
   if (!messages.length) return undefined;
   const t = transcriptEntries(messages);
@@ -412,6 +416,12 @@ class SessionView implements Listed {
       case "openSide":
         this.openSide(m.id);
         return;
+      case "openMessage": {
+        // The page scrolls to this session's own M7; a side discussion's message opens only from the main conversation.
+        const side = parseMessageKey(m.key)?.side;
+        if (side) this.openSide(side);
+        return;
+      }
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;

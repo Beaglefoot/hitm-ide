@@ -1,7 +1,7 @@
 // Completion in the composer: `@` for files, folders and references, `/` for skills
 // and commands. Pure, so the page and the extension share it and tests can run it.
 
-import type { Decision, DocItem, Entry, SideInfo, TermEntry } from "./types.ts";
+import type { Decision, DocItem, SideInfo, TermEntry } from "./types.ts";
 
 export type CompletionKind = "file" | "folder" | "command" | "decision" | "term" | "ticket" | "message" | "side" | "document";
 
@@ -143,7 +143,8 @@ export function fileCompletions(files: string[], query: string, limit = 50): Com
 export interface RefSource {
   decisions: Decision[];
   terms: TermEntry[];
-  entries: Entry[];
+  /** The messages that can be cited, oldest first, this panel's own last: M7, S1.M3. */
+  messages: Array<{ key: string; text: string }>;
   sides: SideInfo[];
   /** label: how the key is written, #12 for an issue in the origin repository. */
   tickets: Array<{ key: string; label?: string; title?: string }>;
@@ -192,10 +193,9 @@ export function refCompletions(src: RefSource, query: string, limit = 50): Compl
     const written = k.label ?? k.key;
     add("ticket", written, k.title ?? "", written, [...new Set([written, k.key])], k.title ?? "", LAST);
   }
-  const messages = src.entries.filter((e) => e.n !== undefined);
-  messages.forEach((e, i) => {
-    const age = messages.length - i;
-    add("message", `M${e.n}`, e.text, `[[M${e.n}]]`, [`M${e.n}`], e.text, age <= RECENT_MESSAGES ? FIRST + 0.1 - age / 100 : LAST);
+  src.messages.forEach((m, i) => {
+    const age = src.messages.length - i;
+    add("message", m.key, m.text, `[[${m.key}]]`, [m.key], m.text, age <= RECENT_MESSAGES ? FIRST + 0.1 - age / 100 : LAST);
   });
   for (const s of src.sides) add("side", `S${s.id}`, s.quote, `[[S${s.id}]]`, [`S${s.id}`], s.quote, LAST);
   // An item reads as its key (P13); a heading by its text, cited by file and anchor;

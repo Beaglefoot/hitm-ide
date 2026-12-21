@@ -286,6 +286,15 @@ export interface SideInfo {
   messages: number;
   /** The side discussion's entries, sent only for merged ones (shown folded in the main). */
   entries?: Entry[];
+  /** The user's messages in it, S1.M1 on, for their cards in every panel. */
+  said: MessageGist[];
+}
+
+/** One of the user's numbered messages, clipped, with the start of its answer: what its card shows. */
+export interface MessageGist {
+  n: number;
+  text: string;
+  answer?: string;
 }
 
 /** Text from a side discussion waiting to go out with the next main message. */
@@ -340,6 +349,8 @@ export type ToWebview =
   /** For each name the webview asked about: the path to open, or null when no such file. */
   | { type: "files"; found: Record<string, string | null> }
   | { type: "sides"; sides: SideInfo[]; view: View }
+  /** For a side panel: the main conversation's messages, so [[M7]] there has a card (ADR 20261218-170606). */
+  | { type: "mainMessages"; messages: MessageGist[] }
   | { type: "attachments"; attachments: Attachment[] }
   | { type: "costs"; costs: Costs }
   /** What is known about tickets, and what a fetch costs, worded ("~41k tokens"). */
@@ -491,6 +502,8 @@ export type FromWebview =
   /** Start a side discussion about text selected in an entry of the main one. */
   | { type: "discuss"; entryId: string; quote: string }
   | { type: "openSide"; id: number }
+  /** A click on [[M7]] or [[S1.M3]] that is not in this panel: the panel that has it shows it. */
+  | { type: "openMessage"; key: string }
   /** Fetch a ticket from the tracker now. */
   | { type: "fetchTicket"; key: string }
   /** List an epic's children now. */

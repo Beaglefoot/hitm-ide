@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attachmentText, digest, firstMessage, formatTokens, pointDecAt, sideInfo, transcript, type Side } from "../src/core/side.ts";
+import { attachmentText, digest, firstMessage, formatTokens, pointDecAt, sideInfo, sidePrompt, transcript, type Side } from "../src/core/side.ts";
 import type { Entry } from "../src/core/types.ts";
 
 const main: Entry[] = [
@@ -37,14 +37,25 @@ test("the first side message quotes the passage before the question", () => {
 
 test("transcripts and attachments read as plain text", () => {
   assert.equal(transcript(side.entries), "User: Why natural size?\n\nClaude: Shrinking makes text unreadable.");
+  const numbered = side.entries.map((e) => (e.kind === "user" ? { ...e, n: 1 } : e));
+  assert.equal(transcript(numbered, 1), "[S1.M1] User: Why natural size?\n\nClaude: Shrinking makes text unreadable.");
   const text = attachmentText({ sideId: 1, kind: "summary", text: "Keep it." }, side);
   assert.equal(text, "[Summary of side discussion S1 about «drawn at natural size»]\nKeep it.");
 });
 
 test("side info counts messages and carries entries only once merged", () => {
   assert.equal(sideInfo(side).messages, 2);
+  assert.deepEqual(sideInfo({ ...side, entries: [{ ...side.entries[0], n: 1 }, side.entries[1]] }).said, [
+    { n: 1, text: "Why natural size?", answer: "Shrinking makes text unreadable." },
+  ]);
   assert.equal(sideInfo(side).entries, undefined);
   assert.equal(sideInfo({ ...side, status: "merged" }).entries?.length, 2);
+});
+
+test("the side prompt tells Claude how the side discussion's messages are numbered", () => {
+  const prompt = sidePrompt(side, "MAIN");
+  assert.match(prompt, /the\s+first is S1\.M1, and each one after it comes as `\[S1\.M2\] text`/);
+  assert.match(prompt, /\[\[S1\.M2\]\], and a message of the main discussion as \[\[M7\]\]/);
 });
 
 test("dec calls in a side session are pointed at the main ledger", () => {

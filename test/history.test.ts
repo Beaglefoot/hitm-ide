@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addArchived, ago, mustFork, numberMessages, replaceEntry, sessionTitle, STILL_OPEN_MS, type Saved } from "../src/core/history.ts";
+import {
+  addArchived, ago, messageGists, messageKey, mustFork, numberEntry, numberMessages, parseMessageKey, replaceEntry, sessionTitle, STILL_OPEN_MS, type Saved,
+} from "../src/core/history.ts";
 import type { Entry } from "../src/core/types.ts";
 
 const entry = (kind: Entry["kind"], n?: number): Entry => ({ id: `${kind}${n ?? ""}`, kind, text: "x", n });
@@ -25,6 +27,41 @@ test("numbered history is left as it is", () => {
   numberMessages(s);
   assert.equal(numbers(s), "user:1 assistant:- user:2");
   assert.equal(s.next, 3);
+});
+
+test("each side discussion numbers its own messages from 1, apart from the main conversation's", () => {
+  const side = { id: 1, anchorId: "a", quote: "q", mode: "fork" as const, status: "open" as const, sessionId: "x", started: true, entries: [entry("user"), entry("assistant"), entry("user")] };
+  const s: Saved = { sessionId: "s", started: true, entries: [entry("user"), entry("user"), entry("user")], sides: [side] };
+  numberMessages(s);
+  assert.equal(numbers(s), "user:1 user:2 user:3");
+  assert.equal(side.entries.map((e) => e.n ?? "-").join(" "), "1 - 2");
+  const next: Entry = { id: "n", kind: "user", text: "y" };
+  numberEntry(side, next);
+  assert.equal(next.n, 3);
+  const reply: Entry = { id: "r", kind: "assistant", text: "z" };
+  numberEntry(side, reply);
+  assert.equal(reply.n, undefined);
+});
+
+test("a message's key names its side discussion, and reads back", () => {
+  assert.equal(messageKey(7), "M7");
+  assert.equal(messageKey(3, 1), "S1.M3");
+  assert.deepEqual(parseMessageKey("M7"), { n: 7 });
+  assert.deepEqual(parseMessageKey("S1.M3"), { n: 3, side: 1 });
+  assert.equal(parseMessageKey("S1"), undefined);
+  assert.equal(parseMessageKey("D3"), undefined);
+});
+
+test("a message's gist is its text with the start of its first answer", () => {
+  const entries: Entry[] = [
+    { id: "u1", kind: "user", n: 1, text: "First?" },
+    { id: "t", kind: "tool", text: "Read" },
+    { id: "a1", kind: "assistant", text: "One." },
+    { id: "a2", kind: "assistant", text: "Two." },
+    { id: "u2", kind: "user", n: 2, text: "x".repeat(10) },
+    { id: "c", kind: "command", text: "/dec" },
+  ];
+  assert.deepEqual(messageGists(entries, 5), [{ n: 1, text: "First?".slice(0, 4) + "…", answer: "One." }, { n: 2, text: "xxxx…" }]);
 });
 
 test("an entry that comes again takes its old place; a new one does not", () => {

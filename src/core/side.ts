@@ -1,6 +1,7 @@
 // Side discussions: what they carry, what they send to Claude, and what they cost.
 // Free of VS Code, so tests run in Node.
 
+import { messageGists, messageKey } from "./history.ts";
 import type { Attachment, Entry, SideInfo, SideMode } from "./types.ts";
 
 /** A side discussion as the panel saves it. */
@@ -14,6 +15,8 @@ export interface Side {
   /** True once the side session has a transcript to resume. */
   started: boolean;
   entries: Entry[];
+  /** The number the user's next message here gets: S1.M1 on (ADR 20261218-170605). */
+  next?: number;
   /** The model picked for this side discussion from its top bar. */
   model?: string;
 }
@@ -27,6 +30,7 @@ export function sideInfo(side: Side, withEntries = side.status === "merged"): Si
     mode: side.mode,
     status: side.status,
     messages,
+    said: messageGists(side.entries),
     ...(withEntries ? { entries: side.entries } : {}),
   };
 }
@@ -74,11 +78,15 @@ export function digest(main: Entry[], anchorId: string): string {
   return `The main discussion so far, as a digest (the user's messages and how each answer began):\n${lines.slice(-30).join("\n")}${source}`;
 }
 
-/** The side discussion as plain text, for Merge and for the Bring back summary. */
-export function transcript(entries: Entry[]): string {
+/**
+ * The side discussion as plain text, for Merge and for the Bring back summary. With
+ * the side discussion's id, each of the user's messages carries its number, [S1.M2],
+ * so the main conversation can cite it.
+ */
+export function transcript(entries: Entry[], sideId?: number): string {
   const parts: string[] = [];
   for (const e of entries) {
-    if (e.kind === "user") parts.push(`User: ${e.text}`);
+    if (e.kind === "user") parts.push(`${sideId && e.n ? `[${messageKey(e.n, sideId)}] ` : ""}User: ${e.text}`);
     else if (e.kind === "assistant") parts.push(`Claude: ${e.text}`);
     else if (e.kind === "tool") parts.push(`(Claude used ${e.tool ?? "a tool"}: ${e.text})`);
     else if (e.kind === "command") parts.push(`(User ran ${e.text}${e.output ? `:\n${e.output}` : ""})`);
@@ -110,6 +118,9 @@ brings it back.
 - Record decisions in the main discussion's ledger: \`dec -s ${mainSessionId} add …\`,
   and settle them with \`dec -s ${mainSessionId} N …\`. Cite them as [[D5]] as usual.
 - Keep answers focused on the passage and the user's questions about it.
+- The user's messages here are numbered S${side.id}.M1, S${side.id}.M2, and so on: the
+  first is S${side.id}.M1, and each one after it comes as \`[S${side.id}.M2] text\`. Cite one as
+  [[S${side.id}.M2]], and a message of the main discussion as [[M7]], as usual.
 `.trim();
 }
 

@@ -22,7 +22,7 @@ test("terms: open proposals and settled terms, dismissed ones left out", () => {
 });
 
 test("side discussions oldest first, open apart from merged", () => {
-  const side = (id: number, status: "open" | "merged") => ({ id, anchorId: "e", quote: "q", mode: "fork" as const, status, messages: 1 });
+  const side = (id: number, status: "open" | "merged") => ({ id, anchorId: "e", quote: "q", mode: "fork" as const, status, messages: 1, said: [] });
   const rows = sideRows([side(3, "open"), side(1, "merged"), side(2, "open"), side(4, "merged")]);
   assert.deepEqual(rows.open.map((s) => s.id), [2, 3]);
   assert.deepEqual(rows.merged.map((s) => s.id), [1, 4]);

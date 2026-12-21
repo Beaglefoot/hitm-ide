@@ -53,6 +53,11 @@ test("the panel's [M7] prefix gives the number and is not shown", () => {
   assert.equal(t.next, 5);
 });
 
+test("a side discussion's [S1.M2] prefix is not shown", () => {
+  const t = transcriptEntries([user("u1", "[M3] Third"), user("u2", "[S1.M2] Why?")]);
+  assert.deepEqual(t.entries.map((e) => [e.n, e.text]), [[3, "Third"], [4, "Why?"]]);
+});
+
 test("subagents, meta messages and reminders stay out", () => {
   assert.deepEqual(
     shown([

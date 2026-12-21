@@ -179,7 +179,7 @@ test("two files with one id: the first is kept and its card names the other", ()
 });
 
 test("completion offers a decision by title or id and inserts [[adr:id]]", () => {
-  const src = { decisions: [], terms: [], tickets: [], entries: [], sides: [], documents: items };
+  const src = { decisions: [], terms: [], tickets: [], messages: [], sides: [], documents: items };
   const found = refCompletions(src, "20261106");
   assert.equal(found[0].label, "Side discussions fork the main session");
   assert.equal(found[0].insert, "[[adr:20261106-163402]]");

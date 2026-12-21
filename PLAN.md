@@ -60,7 +60,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P22: `[[S1]]` references with hover cards; a marker in the main discussion
 - [x] P23: Skills that start with a shell step work in side discussions: the panel runs the step (personal and project skills)
 - [x] P71: Side discussions in the sidebar (a section, `[[S1]]` cards, click opens it) and in the outline (under the message where each started; click scrolls to the passage) ([sidebar](DESIGN.md#conversation-panel), [outline](DESIGN.md#outline))
-- [ ] P101: A side discussion numbers its own messages: each shows a badge **S1.M1**, Claude gets them as `[S1.M1] text`, and `[[S1.M3]]` is a reference in every panel, with a card, that opens the side discussion at that message (`terms where` already prints `S1.M1`, P39)
+- [x] P101: A side discussion numbers its own messages: each shows a badge **S1.M1**, Claude gets them as `[S1.M2] text` (the first, S1.M1, by the side prompt), and `[[S1.M3]]` is a reference in every panel, with a card, that opens the side discussion at that message; `[[M7]]` in a side panel is the main conversation's M7 ([side discussions](DESIGN.md#side-discussions))
 
 ## [Terms](DESIGN.md#terms)
 

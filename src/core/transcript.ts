@@ -43,6 +43,8 @@ const tag = (text: string, name: string) => text.match(new RegExp(`<${name}>([\\
 const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 /** The panel sends a message as "[M7] text", so Claude can cite it. */
 const NUMBERED = /^\[M(\d+)\] /;
+/** And one in side discussion S1 as "[S1.M3] text" (ADR 20261218-170605): shown without it, numbered in order. */
+const SIDE_NUMBERED = /^\[S\d+\.M\d+\] /;
 
 /** What the user's side of the transcript says: plain text, or text blocks. */
 function userText(content: unknown): string | undefined {
@@ -131,7 +133,8 @@ export function transcriptEntries(messages: TranscriptMessage[]): Transcript {
     const numbered = text.match(NUMBERED);
     const n = numbered ? Number(numbered[1]) : next;
     next = Math.max(next, n + 1);
-    add({ id: m.uuid, kind: "user", text: numbered ? text.slice(numbered[0].length) : text, n, ...plain });
+    const said = numbered ? text.slice(numbered[0].length) : text.replace(SIDE_NUMBERED, "");
+    add({ id: m.uuid, kind: "user", text: said, n, ...plain });
   }
 }
 

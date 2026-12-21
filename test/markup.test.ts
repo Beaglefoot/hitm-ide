@@ -30,6 +30,9 @@ test("wiki references to messages and side discussions", () => {
 });
 
 test("numbers in wiki references are read as numbers", () => {
+  // ADR 20261218-170606: message 3 of side discussion S1 is a message reference.
+  assert.match(render("See [[S1.M3]]."), /class="ref ref-message" data-kind="message" data-key="S1\.M3"[^>]*>S1\.M3</);
+  assert.match(render("[[s01.m03]]"), /data-key="S1\.M3"[^>]*>S1\.M3</);
   assert.match(render("[[M07]] [[d003]] [[S02]]"), /data-key="M7"[^>]*>M7<.*data-key="D3"[^>]*>D3<.*data-key="S2"[^>]*>S2</);
   assert.match(render("[[T01]]"), /data-key="T1"[^>]*>hover card</);
 });

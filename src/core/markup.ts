@@ -17,6 +17,7 @@
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
 import { bindDiagram } from "./diagram.ts";
 import { DocumentIndex, isDecisionKey, outsideFences } from "./documents.ts";
+import { messageKey } from "./history.ts";
 import { BARE_ISSUE, ISSUE_URL, issueRef, parseIssueKey, QUALIFIED_ISSUE } from "./issues.ts";
 import { findNear, inflectedUses, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
 import { isRetired, rules as termRules, type Rule, scanLine, splitLines, type TermHit } from "./termMatch.ts";
@@ -113,6 +114,12 @@ function resolveWiki(inner: string, snapshot: Snapshot, docs: DocumentIndex): Re
   }
   const message = /^M(\d+)$/i.exec(label);
   if (message) return { kind: "message", key: `M${Number(message[1])}`, label: `M${Number(message[1])}` };
+  // ADR 20261218-170606: message 3 of side discussion S1.
+  const sideMessage = /^S(\d+)\.M(\d+)$/i.exec(label);
+  if (sideMessage) {
+    const key = messageKey(Number(sideMessage[2]), Number(sideMessage[1]));
+    return { kind: "message", key, label: key };
+  }
   const side = /^S(\d+)$/i.exec(label);
   if (side) return { kind: "side", key: `S${Number(side[1])}`, label: `S${Number(side[1])}` };
   const decision = /^(?:D|#)(\d+)$/i.exec(label);

@@ -12,6 +12,7 @@ import {
   type CommandInfo, type Completion, type Trigger,
 } from "../src/core/complete.ts";
 import { DocumentIndex } from "../src/core/documents.ts";
+import { messageGists, messageKey, parseMessageKey } from "../src/core/history.ts";
 import { createMarkup, missingSelector, recordOnlyKeys, unconfirmedSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
@@ -24,7 +25,7 @@ import { icons, type IconName } from "./icons.ts";
 import { ticketCardHtml } from "./ticketCard.ts";
 import { neighbours, type GraphTicket } from "../src/core/tickets.ts";
 import type {
-  Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, SideInfo, Snapshot, TermEntry, TicketCard, ToolDetail, ToWebview,
+  Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, MessageGist, SideInfo, Snapshot, TermEntry, TicketCard, ToolDetail, ToWebview,
   View,
 } from "../src/core/types.ts";
 
@@ -106,6 +107,8 @@ function remakeMarkup(): void {
   markup = createMarkup({ ...settings, recorded: new Set(tickets.keys()) }, colourCode);
 }
 let sides: SideInfo[] = [];
+/** In a side panel: the main conversation's messages, for [[M7]] (ADR 20261218-170606). */
+let mainMessages: MessageGist[] = [];
 let attachments: Attachment[] = [];
 let costs: Costs = {};
 /** What is known about each ticket, from the project's ticket records. */
@@ -124,7 +127,7 @@ function markMissing(): void {
   const known: Known = {
     term: snapshot.terms.map((t) => `T${t.id}`),
     decision: snapshot.decisions.map((d) => `D${d.id}`),
-    message: entries.flatMap((e) => (e.n === undefined ? [] : [`M${e.n}`])),
+    message: [...messages().keys()],
     side: sides.map((s) => `S${s.id}`),
   };
   const missingTickets = Array.from(tickets.values()).filter((t) => t.missing).map((t) => t.key);
@@ -157,6 +160,27 @@ const isSide = () => view.kind === "side";
 const thisSide = () => (view.kind === "side" ? view.side : undefined);
 /** A session opened read-only from the picker. */
 const thisSession = () => (view.kind === "session" ? view.session : undefined);
+
+/** ADR 20261218-170605: this panel's message N, M7 in the main conversation, S1.M7 in side discussion S1. */
+const ownKey = (n: number) => messageKey(n, thisSide()?.id);
+/** True when this panel shows the message: scrolled to here, not opened elsewhere. */
+const isOwn = (key: string) => {
+  const at = parseMessageKey(key);
+  return !!at && at.side === thisSide()?.id;
+};
+
+/**
+ * Every message this panel can cite, by key, oldest first and this panel's own last:
+ * in the main conversation its M7 and the side discussions' S1.M3; in a side panel
+ * the main conversation's M7, the other side discussions' and its own.
+ */
+function messages(): Map<string, MessageGist> {
+  const out = new Map<string, MessageGist>();
+  if (isSide()) for (const g of mainMessages) out.set(messageKey(g.n), g);
+  for (const s of sides) if (s.id !== thisSide()?.id) for (const g of s.said ?? []) out.set(messageKey(g.n, s.id), g);
+  for (const g of messageGists(entries)) out.set(ownKey(g.n), g);
+  return out;
+}
 
 function saveState(): void {
   vscode.setState({
@@ -242,11 +266,12 @@ function highlight(el: HTMLElement, quote: string, id: number): boolean {
   return true;
 }
 
-function entryElement(entry: Entry): HTMLElement {
+/** An entry as drawn; in SIDE, an entry of that merged side discussion, folded in the main one. */
+function entryElement(entry: Entry, side?: number): HTMLElement {
   const el = document.createElement("article");
   el.className = `entry ${entry.kind}`;
   el.dataset.id = entry.id;
-  if (entry.n !== undefined) el.id = `m${entry.n}`;
+  if (entry.n !== undefined && !side) el.id = `m${entry.n}`;
   if (entry.kind === "tool") {
     if (entry.failed) el.classList.add("failed");
     const d = document.createElement("details");
@@ -277,12 +302,13 @@ function entryElement(entry: Entry): HTMLElement {
   }
   if (entry.kind === "user") el.prepend(copyButton("copy", "message", "Copy this message as typed", entry.id));
   if (entry.n !== undefined) {
+    const key = side ? messageKey(entry.n, side) : ownKey(entry.n);
     const badge = document.createElement("button");
     badge.type = "button";
     badge.className = "msg-n";
-    badge.dataset.n = String(entry.n);
-    badge.title = `Cite M${entry.n} in your message`;
-    badge.textContent = `M${entry.n}`;
+    badge.dataset.key = key;
+    badge.title = `Cite ${key} in your message`;
+    badge.textContent = key;
     el.prepend(badge);
   }
   for (const a of entry.attached ?? []) {
@@ -307,7 +333,7 @@ function entryElement(entry: Entry): HTMLElement {
         const d = document.createElement("details");
         d.className = "side-merged";
         d.innerHTML = `<summary>S${s.id}, merged: ${s.entries.filter((e) => e.kind !== "tool").length} messages</summary>`;
-        for (const e of s.entries) d.append(entryElement(e));
+        for (const e of s.entries) d.append(entryElement(e, s.id));
         el.append(d);
       }
     }
@@ -846,23 +872,20 @@ function cardHtml(el: HTMLElement): string {
     return item ? documentCard(item, documentItem) : missingDocumentCard(key, docIndex.lookedIn(key));
   }
   if (kind === "message") {
-    const n = Number(key.slice(1));
-    const at = entries.findIndex((e) => e.n === n);
-    if (at < 0) return `<p>${escapeHtml(key)} is not in ${isSide() ? "this side discussion" : thisSession() ? "this session" : "the panel's history"}.</p>`;
-    // The answer: Claude's first reply after the message, before the next one.
-    let answer: Entry | undefined;
-    for (const e of entries.slice(at + 1)) {
-      if (e.kind === "user") break;
-      if (e.kind === "assistant") {
-        answer = e;
-        break;
-      }
+    const at = parseMessageKey(key);
+    const gist = messages().get(key);
+    if (!at || !gist) {
+      const where = at?.side
+        ? at.side === thisSide()?.id ? "this side discussion" : sides.some((x) => x.id === at.side) ? `side discussion S${at.side}` : "a side discussion of this session"
+        : isSide() ? "the main discussion" : thisSession() ? "this session" : "the panel's history";
+      return `<p>${escapeHtml(key)} is not in ${where}.</p>`;
     }
+    const click = isOwn(key) ? "Click to scroll to it." : at.side ? `Click to open S${at.side} at it.` : "Click to show it in the main discussion.";
     return (
-      `<div class="card-head"><span class="card-key">${key}</span><span class="badge">your message</span></div>` +
-      `<p>${escapeHtml(excerpt(entries[at].text, 200))}</p>` +
-      (answer ? `<p><span class="muted">Answer:</span> ${escapeHtml(excerpt(answer.text, 200))}</p>` : "") +
-      `<p class="muted">Click to scroll to it.</p>`
+      `<div class="card-head"><span class="card-key">${escapeHtml(key)}</span><span class="badge">your message</span></div>` +
+      `<p>${escapeHtml(excerpt(gist.text, 200))}</p>` +
+      (gist.answer ? `<p><span class="muted">Answer:</span> ${escapeHtml(excerpt(gist.answer, 200))}</p>` : "") +
+      `<p class="muted">${click}</p>`
     );
   }
   if (kind === "side") {
@@ -927,7 +950,14 @@ function activate(ref: HTMLElement): void {
     hover.close();
     vscode.postMessage({ type: "openFile", path: documentItem(key)!.path, line: documentItem(key)!.line });
   }
-  else if (kind === "message") scrollToMessage(Number(key.slice(1)));
+  else if (kind === "message") {
+    // ADR 20261218-170606: another panel's message opens that panel at it.
+    if (isOwn(key)) scrollToMessage(parseMessageKey(key)!.n);
+    else {
+      hover.close();
+      vscode.postMessage({ type: "openMessage", key });
+    }
+  }
   else if (kind === "side") {
     hover.close();
     vscode.postMessage({ type: "openSide", id: Number(key.slice(1)) });
@@ -980,9 +1010,9 @@ function placeOriginNote(): HTMLElement | undefined {
   return note;
 }
 
-/** Inserts [[M<n>]] at the cursor in the composer. */
-function cite(n: number): void {
-  const ref = `[[M${n}]] `;
+/** Inserts [[KEY]] at the cursor in the composer: [[M7]], or [[S1.M3]] in a side discussion. */
+function cite(key: string): void {
+  const ref = `[[${key}]] `;
   const at = input.selectionStart ?? input.value.length;
   const before = input.value.slice(0, at);
   const pad = before && !/\s$/.test(before) ? " " : "";
@@ -999,7 +1029,7 @@ document.addEventListener("click", (e) => {
   const ref = refOf(target);
   if (ref) return activate(ref);
   const badge = target.closest?.(".msg-n") as HTMLElement | null;
-  if (badge) return cite(Number(badge.dataset.n));
+  if (badge) return cite(badge.dataset.key ?? "");
   const copyTarget = target.closest?.("button.copy") as HTMLElement | null;
   if (copyTarget) return copy(copyTarget);
   const anchor = target.closest?.("mark.side-anchor") as HTMLElement | null;
@@ -1130,7 +1160,7 @@ function refSource() {
   return {
     decisions: snapshot.decisions,
     terms: snapshot.terms,
-    entries,
+    messages: [...messages()].map(([key, g]) => ({ key, text: g.text })),
     sides,
     tickets: Array.from(tickets.values()).filter((t) => !t.missing).map((t) => ({ key: t.key, label: t.label, title: t.title?.value })),
     documents: snapshot.documents,
@@ -1465,6 +1495,11 @@ window.addEventListener("message", (event: MessageEvent<ToWebview>) => {
       // each time a side discussion gets a message.
       if (!isSide()) renderAll();
       markMissing();
+      break;
+    case "mainMessages":
+      mainMessages = m.messages;
+      markMissing();
+      if (hover.shown?.dataset.kind === "message") hover.refresh();
       break;
     case "attachments":
       attachments = m.attachments;
