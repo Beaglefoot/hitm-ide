@@ -17,8 +17,8 @@ export interface Command {
 }
 
 /**
- * `/dec 15 agree`, `/terms`, `/hitm:dec n` as the hitm plugin names its skills, or
- * `/dec:dec n` as the plugins of each tool named them; anything else is not ours.
+ * `/dec 15 agree`, `/terms`, `/hitm:dec n` as the hitm plugin the panel loads names its
+ * skills, or `/dec:dec n` as the plugins of each tool named them; anything else is not ours.
  */
 export function parseCommand(text: string): Command | undefined {
   const m = /^\/(?:hitm:(dec|terms)|(dec|terms)(?::\2)?)(?:\s+([\s\S]*))?$/.exec(text.trim());
@@ -43,6 +43,13 @@ export function needsClaude(c: Command): boolean {
  * runs unbundled, as in tests.
  */
 export const bundledBin: string | undefined = typeof __dirname === "string" ? join(__dirname, "bin") : undefined;
+
+/**
+ * `dist/plugin`, the hitm plugin over `tools/` that `build.mjs` copies beside the
+ * bundles: its skills and hooks, which the panel loads into its own sessions only.
+ * Undefined where the source runs unbundled, as in tests.
+ */
+export const bundledPlugin: string | undefined = typeof __dirname === "string" ? join(__dirname, "plugin") : undefined;
 
 /**
  * The tool to run: always the one the extension ships, even when the user has another, so
@@ -85,10 +92,11 @@ export function expandSkill(skill: string, c: Command, output: string): string {
     .trim();
 }
 
+/** The skill the panel expands for `sync` and `scan`, from the plugin the extension ships. */
 export function readSkill(tool: Tool): string | undefined {
-  const path = join(homedir(), ".claude", "skills", tool, "SKILL.md");
+  if (!bundledPlugin) return undefined;
   try {
-    return readFileSync(path, "utf8");
+    return readFileSync(join(bundledPlugin, "skills", tool, "SKILL.md"), "utf8");
   } catch {
     return undefined;
   }

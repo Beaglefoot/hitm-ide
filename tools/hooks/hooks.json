@@ -1,5 +1,5 @@
 {
-  "description": "hitm: install terms and dec into ~/.local/bin, inject the term list and the ledger-keeping instruction (SessionStart); ask Claude to restate a reply that used a retired word (Stop)",
+  "description": "hitm, loaded by the extension into its panel's sessions: inject the term list and the ledger-keeping instruction (SessionStart); ask Claude to restate a reply that used a retired word (Stop)",
   "hooks": {
     "SessionStart": [
       {

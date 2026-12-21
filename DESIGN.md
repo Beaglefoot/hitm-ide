@@ -223,7 +223,7 @@ in one step; ADRs are left as they are.
 - ADR 20261216-172609: Paths in code fences are rewritten where a whole word names a moved file from the project's root
 - ADR 20261216-172620: A word in a comment that names a file keeping its name is not renamed
 - ADR 20261216-143749: `terms` ships with the extension and installs on its own for CI
-- ADR 20261221-091349: HITM's tools are developed in hitm-ide, side by side under tools/, and installed as one hitm plugin
+- ADR 20261221-162050: HITM's tools are developed in hitm-ide under tools/, and only the panel's sessions load them, as the hitm plugin
 - ADR 20261217-102430: The `terms` folder came over whole: the tool, its tests, and the plugin around it
 - ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
 - ADR 20261217-192319: A term's origin is kept in its entry in the shared term list

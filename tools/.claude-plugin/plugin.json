@@ -1,7 +1,7 @@
 {
   "name": "hitm",
   "version": "1.0.0",
-  "description": "The command-line tools HITM is built on, in one plugin. `terms` keeps one name for each idea per project: it lists ideas described with more than one word and the term settled for each, `terms 3 feature view` settles one, `terms check FILE` finds retired words, `/hitm:terms scan PATH` files entries from documents. `dec` keeps the session's decision ledger: `dec 3 answer...` settles one, `/hitm:dec sync` files them from the conversation, `dec promote N` writes an ADR. `places` keeps the project's index, which `terms where` reads. SessionStart hooks install `terms` and `dec` into ~/.local/bin and inject the term list and the ledger-keeping instruction; a Stop hook asks Claude to restate a reply that used a retired word; `terms statusline` and `dec statusline` show the open counts.",
+  "description": "The command-line tools HITM is built on, in one plugin that the extension loads into its panel's sessions only; it is not installed for the user. `terms` keeps one name for each idea per project, `dec` keeps the session's decision ledger and writes ADRs, and `places` keeps the project's index, which `terms where` reads. The skills `/terms` and `/dec` are run by the panel itself. SessionStart hooks inject the term list and the ledger-keeping instruction; a Stop hook asks Claude to restate a reply that used a retired word.",
   "author": {
     "name": "Stanislav Chernov"
   },

@@ -66,6 +66,11 @@ for (const [tool, files] of Object.entries(modules)) {
   for (const file of files) await cp(`tools/${tool}/scripts/${file}`, `dist/bin/${file}`);
 }
 await cp("tools/places/scripts/vendor", "dist/bin/vendor", { recursive: true });
+// ADR 20261221-162050: the hitm plugin, tools/ as it is but for tests, caches and
+// packaging; the panel loads it into its sessions, so it reaches no other session.
+const notShipped = /(^|\/)(test_[^/]*\.py|references_cases\.json|__pycache__|\.ruff_cache|\.pytest_cache|build|[^/]*\.egg-info|pyproject\.toml|ruff\.toml|README\.md)$/;
+await rm("dist/plugin", { recursive: true, force: true });
+await cp("tools", "dist/plugin", { recursive: true, filter: (from) => !notShipped.test(from) });
 await copyFile("webview/style.css", "dist/webview.css");
 await copyFile("webview/graph.css", "dist/graph.css");
 await copyFile("webview/sidebar.css", "dist/sidebar.css");

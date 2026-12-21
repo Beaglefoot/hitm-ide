@@ -364,7 +364,7 @@ def session_start(home, project):
                           text=True, capture_output=True, timeout=30)
 
 
-def test_session_start_hook_links_terms_and_injects_the_rule_and_the_terms(terms, project, tmp_path):
+def test_session_start_hook_injects_the_rule_and_the_terms_and_links_nothing(terms, project, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     terms(*FEATURE_VIEW)
@@ -372,7 +372,7 @@ def test_session_start_hook_links_terms_and_injects_the_rule_and_the_terms(terms
     terms("propose", "y", "-w", "lens", "-w", "glass", "-r", "glass")
     result = session_start(home, project)
     assert result.returncode == 0
-    assert (home / ".local" / "bin" / "terms").resolve() == (SCRIPTS / "terms").resolve()
+    assert not (home / ".local").exists()
     injected = json.loads(result.stdout)["hookSpecificOutput"]
     assert injected["hookEventName"] == "SessionStart"
     context = injected["additionalContext"]
@@ -397,11 +397,10 @@ def test_slash_terms_is_one_command_passing_quotes_as_text_and_errors_as_output(
     command and errors exit 0 to reach the model."""
     if not shutil.which(shell):
         pytest.skip(f"no {shell}")
-    home = tmp_path / "home"
-    (home / ".local" / "bin").mkdir(parents=True)
-    (home / ".local" / "bin" / "terms").symlink_to(SCRIPTS / "terms")
     block = re.search(r"```!\s*\n?([\s\S]*?)\n?```", (TOOLS / "skills" / "terms" / "SKILL.md").read_text()).group(1).strip()
-    env = {**os.environ, "HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "NO_COLOR": "1"}
+    # The panel's sessions have the terms the extension ships first on PATH.
+    path = os.pathsep.join([str(SCRIPTS), os.environ.get("PATH", "")])
+    env = {**os.environ, "PATH": path, "CLAUDE_CODE_SESSION_ID": SESSION, "NO_COLOR": "1"}
 
     assert not re.search(r"\|\||&&|;", block)
 
@@ -418,12 +417,11 @@ def test_slash_terms_is_one_command_passing_quotes_as_text_and_errors_as_output(
 
 
 def test_the_hitm_plugin_holds_terms_with_its_skill_and_hooks():
-    # ADR 20261221-091349: one plugin over tools/, holding every tool.
-    market = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
-    [entry] = market["plugins"]
-    assert (REPO / entry["source"]).resolve() == TOOLS
+    # ADR 20261221-162050: one plugin over tools/, holding every tool, which only the
+    # panel's sessions load: no marketplace lists it.
+    assert not (REPO / ".claude-plugin" / "marketplace.json").exists()
     manifest = json.loads((TOOLS / ".claude-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == entry["name"] == "hitm" and len(manifest["version"].split(".")) == 3
+    assert manifest["name"] == "hitm" and len(manifest["version"].split(".")) == 3
     assert (TOOLS / "skills" / "terms" / "SKILL.md").exists()
     assert Path(plugin_hook("Stop", "terms/")).resolve() == SCRIPTS / "terms"
 

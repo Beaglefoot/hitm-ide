@@ -150,11 +150,10 @@ def test_slash_dec_is_one_command_passing_quotes_as_text_and_errors_as_output(pr
     command and errors exit 0 to reach the model."""
     if not shutil.which(shell):
         pytest.skip(f"no {shell}")
-    home = tmp_path / "home"
-    (home / ".local" / "bin").mkdir(parents=True)
-    (home / ".local" / "bin" / "dec").symlink_to(SCRIPTS / "dec")
     block = re.search(r"```!\s*\n?([\s\S]*?)\n?```", (TOOLS / "skills" / "dec" / "SKILL.md").read_text()).group(1).strip()
-    env = {**os.environ, "HOME": str(home), "CLAUDE_CODE_SESSION_ID": SESSION, "NO_COLOR": "1"}
+    # The panel's sessions have the dec the extension ships first on PATH.
+    path = os.pathsep.join([str(SCRIPTS), os.environ.get("PATH", "")])
+    env = {**os.environ, "PATH": path, "CLAUDE_CODE_SESSION_ID": SESSION, "NO_COLOR": "1"}
 
     assert not re.search(r"\|\||&&|;", block)
 
@@ -250,12 +249,11 @@ def test_statusline_appends_the_count_to_another_status_line(dec, project, tmp_p
 
 
 def test_the_hitm_plugin_holds_dec_with_its_skill_and_hook():
-    # ADR 20261221-091349: one plugin over tools/, holding every tool.
-    market = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
-    [entry] = market["plugins"]
-    assert (REPO / entry["source"]).resolve() == TOOLS
+    # ADR 20261221-162050: one plugin over tools/, holding every tool, which only the
+    # panel's sessions load: no marketplace lists it.
+    assert not (REPO / ".claude-plugin" / "marketplace.json").exists()
     manifest = json.loads((TOOLS / ".claude-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == entry["name"] == "hitm" and len(manifest["version"].split(".")) == 3
+    assert manifest["name"] == "hitm" and len(manifest["version"].split(".")) == 3
     assert (TOOLS / "skills" / "dec" / "SKILL.md").exists()
 
 
@@ -279,11 +277,11 @@ def run_session_start(tmp_path, cwd):
     return home, json.loads(result.stdout)["hookSpecificOutput"]
 
 
-def test_session_start_hook_links_dec_and_injects_the_rule(tmp_path):
+def test_session_start_hook_injects_the_rule_and_links_nothing(tmp_path):
     plain = tmp_path / "plain"
     plain.mkdir()
     home, injected = run_session_start(tmp_path, plain)
-    assert (home / ".local" / "bin" / "dec").resolve() == (SCRIPTS / "dec").resolve()
+    assert not (home / ".local").exists()
     assert injected["hookEventName"] == "SessionStart"
     assert injected["additionalContext"] == (PLUGIN / "rule.md").read_text()
 

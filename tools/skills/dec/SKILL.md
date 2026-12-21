@@ -1,7 +1,7 @@
 ---
 name: dec
 description: >-
-  USE WHEN the user types /dec or /hitm:dec. This session's decision ledger via the
+  USE WHEN the user types /dec or /hitm:dec in HITM's panel. This session's decision ledger via the
   `dec` shell tool: lists decisions (status, recommendation, answer), shows one,
   records an answer (`/dec 3 we keep it`), walks the open ones with `/dec n`, adds one
   (`/dec add text -r rec`), with
@@ -18,7 +18,7 @@ The `dec` command below already ran with the user's arguments (`$ARGUMENTS`; no
 arguments lists the ledger):
 
 ```!
-"$HOME/.local/bin/dec" --stdin 2>&1 <<'DEC_ARGS'
+dec --stdin 2>&1 <<'DEC_ARGS'
 $ARGUMENTS
 DEC_ARGS
 ```
@@ -83,7 +83,6 @@ changed them: they go in the same commit as the ADR.
 Relay the output verbatim: a listing or a full decision in a ```text fence, a
 one-line result as one line. Do not call any tool.
 
-One exception: if it says `.local/bin/dec` was not found ("No such file or
-directory" or "command not found"), the `~/.local/bin/dec` link is missing: the
-`dec` plugin is not installed, or the manual link was never made (see the plugin's
-README.md, beside this file).
+One exception: if it says `dec` was not found ("command not found"), the session
+was not started by HITM's panel, which puts the `dec` it ships on PATH: say so in a
+line.

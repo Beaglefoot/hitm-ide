@@ -436,9 +436,11 @@ starts a fresh session with its own ledger.
 - `src/ticketGraph.ts` and `webview/graph.ts` are the ticket graph panel;
   `webview/ticketCard.ts` is the ticket card both pages show.
 - `tools/` holds the command-line tools HITM is built on, one folder each, developed
-  and released here, and is itself one Claude Code plugin, `hitm`, listed in
-  `.claude-plugin/marketplace.json`: its manifest, the tools' skills
-  (`tools/skills/`) and their hooks (`tools/hooks/hooks.json`). `tools/places` keeps
+  and released here, and is itself one Claude Code plugin, `hitm`: its manifest, the
+  tools' skills (`tools/skills/`) and their hooks (`tools/hooks/hooks.json`). No
+  marketplace lists it: `build.mjs` copies it into `dist/plugin`, and the panel loads
+  that copy into its own sessions (`src/core/session.ts`), turning off any copy of
+  `dec` or `terms` installed for the user there. `tools/places` keeps
   the project's index, `tools/terms` is the `terms` tool with the index's terms
   provider, and `tools/dec` the `dec` tool
   ([tools/places/README.md](tools/places/README.md),
@@ -462,7 +464,7 @@ Both also check the Python tools in `tools/` (ruff, and pytest for `tools/places
 `tools/terms` and `tools/dec`), run through `uvx` at pinned versions, so they need
 [uv](https://docs.astral.sh/uv/). On GitHub, `.github/workflows/tools.yml` runs the
 tools' part (ruff and pytest) on
-every push that touches `tools/` or `.claude-plugin/`; the extension's checks run
+every push that touches `tools/`; the extension's checks run
 only locally.
 
 What only a person can check (a card, a colour, a panel redrawn), try in the dev

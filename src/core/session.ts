@@ -6,7 +6,7 @@ import type { CanUseTool, ModelInfo, Options, Query, SDKMessage, SDKUserMessage,
 import { randomUUID } from "node:crypto";
 import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
-import { pathWithBundled } from "./commands.ts";
+import { bundledPlugin, pathWithBundled } from "./commands.ts";
 import { markupPrompt } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
 import { describeCall, resultText, rowCounts, withResult } from "./toolCall.ts";
@@ -112,6 +112,9 @@ export async function forkSession(sessionId: string, cwd: string, upTo?: string)
 }
 
 /** What Claude Code offers in a folder before any message: the skills and commands, and the models. */
+/** The plugins that hold `dec` and `terms` outside the extension, as a user may have them. */
+const USER_COPIES = { "dec@skills-dir": false, "terms@skills-dir": false, "hitm@hitm": false, "dec@hitm": false, "terms@hitm": false };
+
 export interface Offered {
   commands: SlashCommand[];
   models: ModelInfo[];
@@ -272,6 +275,10 @@ export class ClaudeSession {
       // run the copies the extension ships, first on the session's PATH; nothing is
       // linked into the home folder.
       env: { ...process.env, PATH: pathWithBundled() },
+      // ADR 20261221-162050: the hitm plugin's skills and hooks reach the panel's sessions
+      // only; the extension loads the copy it ships for this session, and turns off any
+      // copy installed for the user, so its rules are not injected twice.
+      ...(bundledPlugin ? { plugins: [{ type: "local" as const, path: bundledPlugin }], settings: { enabledPlugins: USER_COPIES } } : {}),
       // Off on the first turn, in plan mode, and when settings.json has promptSuggestionEnabled: false.
       promptSuggestions: true,
       // Text deltas, so a reply shows a finished paragraph at a time.

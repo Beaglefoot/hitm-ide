@@ -14,7 +14,8 @@ decisions, tickets, messages and files become symbols with hover cards and links
 - [README.md](README.md): how to run it, how the code fits together, and the checks.
 - `tools/`: the command-line tools HITM is built on, one folder each with its own
   README ([tools/places](tools/places/README.md), [tools/terms](tools/terms/README.md),
-  [tools/dec](tools/dec/README.md)); `tools/` is also the one `hitm` plugin.
+  [tools/dec](tools/dec/README.md)); `tools/` is also the one `hitm` plugin, which only
+  the panel's sessions load.
 
 ## Keeping them current
 

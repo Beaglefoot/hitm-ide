@@ -1,6 +1,6 @@
 ---
 id: 20261221-091349
-status: active
+status: replaced by 20261221-162050
 date: 2026-12-21
 topic: architecture
 origin: session 3f45737e #14

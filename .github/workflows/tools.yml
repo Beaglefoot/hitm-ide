@@ -1,7 +1,5 @@
 # The tests and ruff of the tools in tools/ (`places`, `terms`, `dec`), on every push that
-# touches them: tools/, the marketplace that lists their plugin (their tests read it), or
-# this file. The extension's
-# own checks are not run here. Versions are pinned, as in npm test and typecheck, so
+# touches them: tools/ or this file. The extension's own checks are not run here. Versions are pinned, as in npm test and typecheck, so
 # new ruff rules or pytest changes do not land unasked.
 name: tools
 
@@ -9,7 +7,6 @@ on:
   push:
     paths:
       - "tools/**"
-      - ".claude-plugin/**"
       - ".github/workflows/tools.yml"
 
 permissions:

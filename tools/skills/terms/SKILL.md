@@ -1,7 +1,7 @@
 ---
 name: terms
 description: >-
-  USE WHEN the user types /terms or /hitm:terms. This project's term list via the
+  USE WHEN the user types /terms or /hitm:terms in HITM's panel. This project's term list via the
   `terms` shell tool: lists open entries and settled terms with how often each word
   was seen, shows one with every sighting (`/terms 3`), settles one (`/terms 3 feature
   view`), walks the open ones with `/terms n`, checks files for retired words
@@ -20,7 +20,7 @@ The `terms` command below already ran with the user's arguments (`$ARGUMENTS`; n
 arguments lists the entries):
 
 ```!
-"$HOME/.local/bin/terms" --stdin 2>&1 <<'TERMS_ARGS'
+terms --stdin 2>&1 <<'TERMS_ARGS'
 $ARGUMENTS
 TERMS_ARGS
 ```
@@ -65,7 +65,6 @@ missing, relay it as one line and stop. If it says the session writes the settin
 Relay the output verbatim: a listing or an entry in a ```text fence, a one-line
 result as one line. Do not call any tool.
 
-One exception: if it says `.local/bin/terms` was not found ("No such file or
-directory" or "command not found"), the `~/.local/bin/terms` link is missing: the
-`terms` plugin is not installed, or the manual link was never made (see the plugin's
-README.md, beside this file).
+One exception: if it says `terms` was not found ("command not found"), the session
+was not started by HITM's panel, which puts the `terms` it ships on PATH: say so in a
+line.
