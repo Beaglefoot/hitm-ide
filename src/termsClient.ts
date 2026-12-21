@@ -59,6 +59,7 @@ import {
 import { codeNames, codeNamesWithin, HOVER_BUDGET_MS, nameLocations, registerCodeNames, wakeLanguages } from "./codeNames.ts";
 import { bareName, isName, namePlaces, nameRules, renamedName, type CodeName } from "./core/codeNames.ts";
 import type { FileItems } from "./core/fileItems.ts";
+import { TRANSCRIPT_SCHEME } from "./core/indexPlaces.ts";
 import type { NearHit } from "./core/nearMatch.ts";
 import { decodeTokens, encodeTokens, isRetired, REF_TOKEN_TYPES, rules, type Place, type Spread, TOKEN_TYPES } from "./core/termMatch.ts";
 import { filesLabel, groupLabel, IMPORTS_LABEL, isDecisionFile, stemOf, type RenameEdit } from "./core/termRename.ts";
@@ -651,6 +652,9 @@ async function commentsOf(document: vscode.TextDocument): Promise<string | undef
 /** Fires when the server starts, and when the term list or what it reads changed, so what was found in files may have too (its hitm/codeTokensChanged). */
 export const termsChanged = new vscode.EventEmitter<void>();
 
+/** The command an ADR's lens runs: Find references at a place, given as plain values. */
+const FIND_REFERENCES = "hitm.findReferencesAt";
+
 /** The running client, for the panel's requests. */
 let running: LanguageClient | undefined;
 
@@ -696,6 +700,34 @@ export async function codeNamesOfTerm(folder: string, id: number): Promise<CodeN
   } catch {
     return [];
   }
+}
+
+/**
+ * ADR 20261221-084954: Go to definition (P40) for an ADR, a document item or a ticket
+ * the panel shows, as F12 on it in a document would: the item's line, or the ticket's
+ * record; with REFERENCES, also every place it is cited, in files and in
+ * conversations, shown in the peek at the definition, as Shift+F12 would.
+ */
+export async function showRef(folder: string, kind: "document" | "ticket", key: string, references: boolean): Promise<void> {
+  const client = running;
+  if (!client) return;
+  const answer = await client.sendRequest<{ definition: Location | null; references: Location[] }>("hitm/ref", { folder, kind, key, references });
+  const places = answer.references.map((l) => client.protocol2CodeConverter.asLocation(l));
+  // A ticket without a record has no definition: the peek opens at its first place in a file.
+  const anchor = (answer.definition && client.protocol2CodeConverter.asLocation(answer.definition)) ?? (references ? places.find((l) => l.uri.scheme === "file") : undefined);
+  if (!anchor) {
+    const what = kind === "ticket" ? `${key} has no record yet: fetch it first` : `${key} is not defined in this project's documents`;
+    void vscode.window.showInformationMessage(references && places.length ? `${what}, to see where conversations cite it.` : `${what}.`);
+    return;
+  }
+  await vscode.window.showTextDocument(anchor.uri, { viewColumn: vscode.ViewColumn.One, selection: anchor.range });
+  if (references) await vscode.commands.executeCommand("editor.action.showReferences", anchor.uri, anchor.range.start, places);
+}
+
+/** The session and message a line of a transcript's view is in (P40), which opening the view shows in the panel instead. */
+export async function transcriptMessage(uri: vscode.Uri, line: number): Promise<{ session: string; message: string } | undefined> {
+  if (!running) return undefined;
+  return (await running.sendRequest<{ session: string; message: string } | null>("hitm/transcriptMessage", { uri: uri.toString(), line })) ?? undefined;
 }
 
 /** What the open file at URI holds, for the Lists sidebar (P96); undefined before the server has it. */
@@ -767,17 +799,18 @@ async function showWork(doing: string, done: string, key: string, stamp: (r: Tic
 }
 
 /**
- * F12 in any file: a ticket under the cursor opens in the browser, as the panel's
- * click opens it; anything else goes to its definition as F12 always does. A
- * definition provider cannot open a browser: VS Code also asks it while Cmd
- * hovers, which would open the page on a hover.
+ * F12 in any file: a ticket under the cursor opens its record (P40), and one the
+ * panel keeps no record of opens in the browser, as the panel's click opens it;
+ * anything else goes to its definition as F12 always does. A definition provider
+ * cannot open a browser: VS Code also asks it while Cmd hovers, which would open
+ * the page on a hover.
  */
 async function goToDefinition(): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (editor && running) {
     const at = editor.selection.active;
     const { at: ref } = await running.sendRequest<{ at: RefAt | null }>("hitm/refAt", { uri: editor.document.uri.toString(), line: at.line, character: at.character });
-    if (ref?.kind === "ticket" && ref.url) {
+    if (ref?.kind === "ticket" && !ref.card && ref.url) {
       await vscode.env.openExternal(vscode.Uri.parse(ref.url));
       return;
     }
@@ -934,7 +967,9 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
     // hitm.ticketUrl and hitm.ticketPrefixes: the server asks for them, and hears when they change.
     synchronize: { configurationSection: "hitm" },
     // ADR 20261208-160151: the server stays editor-neutral; renaming a term (P28) needs this client, which says it has it.
-    initializationOptions: { renamesTerms: true },
+    // ADR 20261221-084952: it shows transcripts' views, so places in conversations are listed;
+    // ADR 20261221-084953: an ADR's lens runs FIND_REFERENCES.
+    initializationOptions: { renamesTerms: true, transcriptViews: true, referencesCommand: FIND_REFERENCES },
     middleware: {
       // F2 on a term: this client renames it everywhere itself, its code names too,
       // through one Refactor Preview (P28); VS Code is left nothing to apply.
@@ -1000,6 +1035,13 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
   });
   context.subscriptions.push(
     vscode.commands.registerCommand("hitm.goToDefinition", () => goToDefinition()),
+    vscode.commands.registerCommand(FIND_REFERENCES, (uri: string, line: number, character: number) =>
+      vscode.commands.executeCommand("editor.action.findReferences", vscode.Uri.parse(uri), new vscode.Position(line, character)),
+    ),
+    // ADR 20261221-084952: a place in a conversation shows in the peek as a read-only view of its transcript.
+    vscode.workspace.registerTextDocumentContentProvider(TRANSCRIPT_SCHEME, {
+      provideTextDocumentContent: async (uri) => (running && (await running.sendRequest<string | null>("hitm/transcriptView", { uri: uri.toString() }))) ?? "This transcript is gone: Claude Code no longer keeps it.",
+    }),
     vscode.languages.registerCompletionItemProvider([{ language: "scminput" }, { language: "git-commit" }], { provideCompletionItems: decisionCompletions }, " "),
     vscode.window.registerTerminalLinkProvider({
       provideTerminalLinks: decisionLinks,
@@ -1018,6 +1060,7 @@ export function registerTermsServer(context: vscode.ExtensionContext): void {
       showTicketGraph(context, key);
     }),
     vscode.commands.registerCommand(HOVER_COMMANDS.show, (folder: string, id: number, references: boolean) => showTerm(folder, id, references)),
+    vscode.commands.registerCommand(HOVER_COMMANDS.showRef, (folder: string, kind: "document" | "ticket", key: string, references: boolean) => showRef(folder, kind, key, references)),
     vscode.commands.registerCommand(HOVER_COMMANDS.openCodeName, (path: string, line: number, character: number) => openCodeName(path, line, character)),
     vscode.commands.registerCommand(RENAME_NAME, (uri: vscode.Uri, name: string, to: string) => renameName(uri, name, to)),
     vscode.commands.registerCommand(HOVER_COMMANDS.settle, (folder: string, id: number, rec: string, others: string[]) => settleTerm(folder, id, rec, others)),

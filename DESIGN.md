@@ -310,13 +310,14 @@ Navigation, as for code symbols:
 |---|---|---|---|
 | Go to definition (F12), peek | Its `GLOSSARY.md` section; on a retired word, the term that replaced it | Its file in `docs/decisions/` | Its record in `.claude/tickets/` |
 | Go to origin (also in the hover card) | The message it was coined in, opened in the panel | The message it was settled in | Its first citation, from its record's Cited list |
-| Find references (Shift+F12) | **Files** from the repo index, **Conversations** from the transcript index | The same | **Files** from the repo index, **Conversations** from its record's Cited list |
+| Find references (Shift+F12) | **Files** from the repo index, **Conversations** from the transcript index | The same | The same, and the citations its record quotes from sessions whose transcripts are gone |
 
 Conversation results are not files: the language server returns a read-only text view
 of the transcript, and opening it shows the panel at that message. A ticket's
-conversation references come from its record rather than the transcript index, so
-they outlast transcript cleanup; once the transcript is gone, a reference shows the
-quote the record kept. In Zed, definition
+conversation references come from the transcript index, as a term's do, and its
+record keeps them past transcript cleanup: once a transcript is gone, a reference
+shows the quote the record kept. A document item (a plan item, a heading) has Find
+references the same way. In Zed, definition
 and file references work through the same server; Go to origin needs HITM's panel.
 Claude Code cleans up its transcripts after a month, so HITM keeps its own copy of
 each one an origin names. Without the transcript (a teammate's, or one gone before it
@@ -355,6 +356,7 @@ was copied), Go to origin shows the gist.
 - ADR 20261216-144054: A term in the panel has Go to definition and Find references, with the answers it has in a document
 - ADR 20261221-084954: A decision's and a ticket's card in the panel have Go to definition and Find references, as a term's has
 - ADR 20261221-084952: A place in a conversation shows in the peek as a read-only view of its transcript, and opening it shows the panel at that message
+- ADR 20261221-155253: A plan item and a heading have Find references from the index, as an ADR and a ticket have
 - ADR 20261208-160200: References in Markdown are found by the terms server, with the panel's rules
 - ADR 20261216-144055: In documents a ticket key counts where its prefix is listed or it has a record, and its card's buttons work without the panel
 - ADR 20261216-144056: An editor's card has an Open button, and a document's references resolve against its workspace folder, else its project

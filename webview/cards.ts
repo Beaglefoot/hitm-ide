@@ -9,7 +9,7 @@ import { canRetire, type NearHit, nearMessage, retireTitle, wordToRetire } from 
 import { OPEN_STATUS, otherWords, otherWordsLabel, placesText } from "../src/core/termMatch.ts";
 import type { TermColors } from "../src/core/theme.ts";
 import type { Decision, DocItem, FromWebview, SideInfo, TermEntry } from "../src/core/types.ts";
-import { escapeHtml } from "./ticketCard.ts";
+import { escapeHtml, refNav } from "./ticketCard.ts";
 import { noOriginLine, originButton } from "./origin.ts";
 import { NO_ORIGIN } from "../src/core/origin.ts";
 
@@ -226,6 +226,7 @@ export function documentCard(item: DocItem, get: (key: string) => DocItem | unde
     (heading && item.context ? `<p class="muted">${docText(item.context)}</p>` : where) +
     needsList(item, get) +
     (item.also?.length ? `<p class="muted">Also defined in ${item.also.map(fileLink).join(", ")}.</p>` : "") +
+    `<div class="card-actions">${refNav("document", item.key)}</div>` +
     `<p class="muted">Click to open ${escapeHtml(item.file)}:${item.line}.</p>`
   );
 }
@@ -255,7 +256,8 @@ function decisionRecordCard(item: DocItem, get: (key: string) => DocItem | undef
     (item.context ? `<p>${docText(item.context)}</p>` : "") +
     replaced +
     (item.also?.length ? `<p class="muted">The same id is in ${item.also.map(fileLink).join(", ")}: one needs a new id.</p>` : "") +
-    (d.origin ? `<div class="card-actions">${originButton(d.origin)}</div>` : noOriginLine(d.origin, NO_ORIGIN.decision)) +
+    noOriginLine(d.origin, NO_ORIGIN.decision) +
+    `<div class="card-actions">${refNav("document", item.key)}${originButton(d.origin)}</div>` +
     `<p class="muted">Click to open ${escapeHtml(item.file)}.</p>`
   );
 }
@@ -293,12 +295,19 @@ function termNav(t: TermEntry, renames = false): string {
 
 /**
  * F12 or Shift+F12 on a focused term, retired word or near match, as on its
- * words in a document (P84): the message that opens its definition or its references, with
- * the key's default stopped; otherwise nothing.
+ * words in a document (P84), and on an ADR, a document item or a ticket (P40): the
+ * message that opens its definition or its references, with the key's default
+ * stopped; otherwise nothing.
  */
 export function termKey(e: KeyboardEvent, el: HTMLElement | undefined): FromWebview | undefined {
-  const m = /^T(\d+)$/.exec(el?.dataset.key ?? "");
-  if (e.key !== "F12" || !m || !["term", "retired", "hint"].includes(el?.dataset.kind ?? "")) return undefined;
-  e.preventDefault();
-  return { type: "showTerm", id: Number(m[1]), references: e.shiftKey };
+  if (e.key !== "F12") return undefined;
+  const { kind = "", key = "" } = el?.dataset ?? {};
+  const m = /^T(\d+)$/.exec(key);
+  let go: FromWebview | undefined;
+  if (m && ["term", "retired", "hint"].includes(kind)) go = { type: "showTerm", id: Number(m[1]), references: e.shiftKey };
+  // ADR 20261221-084954: an ADR (a document reference, or the sidebar's ADR row), a document item or a ticket, the same way (P40).
+  else if (key && (kind === "document" || kind === "adr")) go = { type: "showRef", kind: "document", key, references: e.shiftKey };
+  else if (key && kind === "ticket") go = { type: "showRef", kind: "ticket", key, references: e.shiftKey };
+  if (go) e.preventDefault();
+  return go;
 }

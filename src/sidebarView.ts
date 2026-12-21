@@ -17,7 +17,7 @@ import { documents } from "./documents.ts";
 import type { CodeNamesMessage, FromSidebar, ToSidebar } from "./core/types.ts";
 import { conversationFocused, listedChanged } from "./listed.ts";
 import { ConversationPanel, listedPanel, openProjectFile, settings } from "./panel.ts";
-import { askRenameTerm, codeNamesOfTerm, fileItemsOf, showTerm, termsChanged } from "./termsClient.ts";
+import { askRenameTerm, codeNamesOfTerm, fileItemsOf, showRef, showTerm, termsChanged } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { tickets } from "./tickets.ts";
@@ -148,6 +148,11 @@ class SidebarView implements vscode.WebviewViewProvider {
       case "showTerm": {
         const folder = this.folder();
         if (folder) await showTerm(folder, m.id, m.references);
+        return;
+      }
+      case "showRef": {
+        const folder = this.folder();
+        if (folder) await showRef(folder, m.kind, m.key, m.references);
         return;
       }
       case "renameTerm": {

@@ -20,7 +20,7 @@ import { tickets } from "./tickets.ts";
 import { commandsFor } from "./completion.ts";
 import { startModel } from "./core/models.ts";
 import { ModelPick, modelSetting } from "./modelPick.ts";
-import { askRenameTerm, codeNamesOfTerm, setCardLook, showTerm } from "./termsClient.ts";
+import { askRenameTerm, codeNamesOfTerm, setCardLook, showRef, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -262,6 +262,9 @@ export class SidePanel {
         return;
       case "showTerm":
         await showTerm(this.main.cwd, m.id, m.references);
+        return;
+      case "showRef":
+        await showRef(this.main.cwd, m.kind, m.key, m.references);
         return;
       case "renameTerm":
         await askRenameTerm(this.main.cwd, m.id);

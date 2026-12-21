@@ -24,3 +24,21 @@ text view of the transcript gives both without a second way of listing reference
 while the panel stays where a conversation is read: the view is only what the peek
 shows. The labels are the ones the user sees on the panel's badges and in
 `terms where`, so a place reads the same everywhere.
+
+## Amended 2026-12-21
+
+origin: session b006cca5-a476-4419-98c4-2f456f934e7c message 8da51442-23a8-4698-a1d4-8c68ad91c93e
+
+**A ticket's places in conversations also include the Cited rows of its record whose transcript is gone, each shown by its quote**
+
+Find references lists a ticket's places in conversations from the transcript index,
+as it does a term's or an ADR's. A Cited row of the ticket's record whose session
+Claude Code no longer keeps is listed too: its view says the transcript is gone and
+shows the quote the record keeps, headed by the message's label marked as quoted
+(`M3 (quoted)`). Opening such a place says there is no transcript for that session,
+since there is no conversation to show.
+
+## Why
+The transcript index reads only the transcripts Claude Code still keeps, so a ticket
+cited in an old conversation would lose that place. The record already keeps the
+quote, so the place is shown by it rather than dropped.

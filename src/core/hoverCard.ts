@@ -28,6 +28,7 @@ export const HOVER_COMMANDS = {
   ticketGraph: "hitm.showTicketGraph",
   openCodeName: "hitm.openCodeName",
   origin: "hitm.goToOrigin",
+  showRef: "hitm.showRef",
 } as const;
 
 /** Where the hover is: the document's folder, which names the project, and the document and line, for Retire it too. */
@@ -405,7 +406,7 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages, action
       replacedLine(d, at.replacedBy, c, images),
       item.also?.length ? muted(`The same id is in ${item.also.map(fileLink).join(", ")}: one needs a new id.`) : "",
       noOrigin(d.origin, NO_ORIGIN.decision),
-      row([linkChip("Open", fileHref(item.path, item.line), false, images), originChip(d.origin, images)]),
+      row([linkChip("Open", fileHref(item.path, item.line), false, images), referencesChip("document", item.key, folderOf(item.path), images), originChip(d.origin, images)]),
     ]);
   }
   if (at.kind === "document") {
@@ -417,7 +418,7 @@ export function refHover(at: RefAt, c: StateColours, images?: CardImages, action
       heading ? (item.context ? muted(docText(item.context)) : "") : item.context ? muted(`Under ${docText(item.context)}`) : "",
       ...needsLines(item, at.needs, c, images),
       item.also?.length ? muted(`Also defined in ${item.also.map(fileLink).join(", ")}.`) : "",
-      linkChip("Open", fileHref(item.path, item.line), false, images),
+      row([linkChip("Open", fileHref(item.path, item.line), false, images), referencesChip("document", item.key, folderOf(item.path), images)]),
     ]);
   }
   if (at.kind === "missing") {
@@ -479,9 +480,21 @@ function ticketButtons(at: Extract<RefAt, { kind: "ticket" }>, a: TicketActions,
     out.push(chip(`${t?.childrenListed ? "List children again" : "List children"} · ${a.listCost}`, HOVER_COMMANDS.listChildren, [at.root, at.key], false, images));
   }
   if (a.linked) out.push(chip("Show graph", HOVER_COMMANDS.ticketGraph, [at.root, at.key], false, images));
+  out.push(referencesChip("ticket", at.key, at.root, images));
   if (t?.origin) out.push(originChip(t.origin, images));
   return out;
 }
+
+/**
+ * Find references on an ADR's, a document item's or a ticket's card (P40), as the
+ * panel's card has it; Open is its Go to definition here. FOLDER names the project.
+ */
+function referencesChip(kind: "document" | "ticket", key: string, folder: string, images?: CardImages): string {
+  return chip("Find references", HOVER_COMMANDS.showRef, [folder, kind, key, true], false, images);
+}
+
+/** The folder a file is in, which names its project. */
+const folderOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
 
 /** What replaced a decision: its id, a click opening it, and its title; or that no file has it. */
 function replacedLine(d: NonNullable<DocItem["decision"]>, by: DocItem | undefined, c: StateColours, images?: CardImages): string {

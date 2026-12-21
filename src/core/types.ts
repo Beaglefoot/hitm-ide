@@ -473,6 +473,8 @@ export type FromWebview =
   | { type: "cardLook"; look: CardLook }
   /** Go to definition, or with references Find references, for term T<id> (P84), as F12 and Shift+F12 in a document. */
   | { type: "showTerm"; id: number; references: boolean }
+  /** Go to definition, or with references Find references, for an ADR, a document item or a ticket (P40), as F12 and Shift+F12 in a document. */
+  | { type: "showRef"; kind: "document" | "ticket"; key: string; references: boolean }
   /** Go to origin on a card (P41): the panel at the message, or the gist when the transcript is gone. */
   | { type: "goToOrigin"; origin: Origin }
   /** Rename… on a settled term's card (P28): asks for the new term, then renames it as F2 does. */

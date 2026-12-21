@@ -23,7 +23,8 @@ import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
 import { readTranscript, toolCall } from "./toolCalls.ts";
-import { askRenameTerm, originAtCursor, setCardLook, showTerm } from "./termsClient.ts";
+import { askRenameTerm, originAtCursor, setCardLook, showRef, showTerm, transcriptMessage } from "./termsClient.ts";
+import { TRANSCRIPT_SCHEME } from "./core/indexPlaces.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
@@ -76,6 +77,7 @@ export function registerSessions(ctx: vscode.ExtensionContext): void {
   ctx.subscriptions.push(
     vscode.commands.registerCommand("hitm.openSession", () => pickSession()),
     vscode.commands.registerCommand(HOVER_COMMANDS.origin, (origin?: Origin) => goToOrigin(origin)),
+    vscode.window.onDidChangeActiveTextEditor((editor) => void openedView(editor)),
     vscode.window.registerWebviewPanelSerializer(SESSION_VIEW_TYPE, {
       async deserializeWebviewPanel(panel, state: { sessionId?: string } | undefined) {
         if (state?.sessionId) await openSession(state.sessionId, undefined, panel);
@@ -127,6 +129,22 @@ export async function pickSession(): Promise<void> {
     matchOnDetail: true,
   });
   if (picked) await openSession(picked.sessionId);
+}
+
+/**
+ * ADR 20261221-084952: a transcript's view is only what the peek shows. Opened in an
+ * editor, from the peek or the references list, it closes again and the panel shows
+ * the message the cursor was in, as Go to origin does.
+ */
+async function openedView(editor: vscode.TextEditor | undefined): Promise<void> {
+  if (editor?.document.uri.scheme !== TRANSCRIPT_SCHEME) return;
+  const uri = editor.document.uri;
+  // The editor is given the place's selection once it is shown.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const at = await transcriptMessage(uri, editor.selection.active.line);
+  const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString());
+  await vscode.window.tabGroups.close(tabs);
+  if (at) await openSession(at.session, at.message);
 }
 
 /** The project's session whose id starts with PREFIX, Claude Code's or archived, when one does; a whole id as it is. */
@@ -378,6 +396,9 @@ class SessionView implements Listed {
         return;
       case "showTerm":
         await showTerm(this.cwd, m.id, m.references);
+        return;
+      case "showRef":
+        await showRef(this.cwd, m.kind, m.key, m.references);
         return;
       case "renameTerm":
         await askRenameTerm(this.cwd, m.id);

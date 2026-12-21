@@ -63,6 +63,7 @@ export function rowCard(el: HTMLElement, c: CardContext): string {
       graph: "show",
       linked: neighbours(c.tickets as Map<string, GraphTicket>, key).length > 0,
       goto: el.dataset.cited === "1",
+      nav: true,
     });
   }
   return "";

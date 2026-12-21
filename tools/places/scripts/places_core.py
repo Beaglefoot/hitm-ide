@@ -17,6 +17,9 @@ usage: places [-d DIR] COMMAND
   places index              bring the index up to date and say what it holds
   places where KEY...       every place a provider recorded for KEY (a word of the
                             term list, ...), in files, then in conversations
+  places view SESSION...    each session's transcript as the text a place in it is
+                            shown in, as JSON: {SESSION: {"text", "messages"}},
+                            MESSAGES each message's [id, first line], lines from 0
   places comments [--language ID] PATH...
                             each file's comments as JSON: {"path", "language",
                             "text"}, TEXT the file with everything but its comments
@@ -787,15 +790,8 @@ def index_transcript(path: str, providers: list[Provider], old: dict | None) -> 
         message = indexed_message(item)
         if message is None or not isinstance(item.get("uuid"), str):
             continue
-        who, text, numbered, n, side = message
-        if side and not copied and not part.get("side"):
-            # ADR 20261218-170604: a side discussion numbers its own messages, S1.M1 on.
-            part["side"], part["number"] = side, 0
-        if numbered:
-            n = n if n is not None else part["number"] + 1
-            part["number"] = max(part["number"], n)
-        else:
-            n = part["number"]
+        who, text = message.who, message.text
+        n = numbered(part, message, copied)
         if copied:
             continue  # numbered on from, as the panel numbers it; its places are the parent's
         for p in providers:
@@ -806,6 +802,51 @@ def index_transcript(path: str, providers: list[Provider], old: dict | None) -> 
     part["offset"] += end
     part["stamp"] = stamp
     return part, True
+
+
+def numbered(part: dict, message: Said, copied: bool) -> int:
+    """The number of the user's message MESSAGE is or follows, as the panel numbers it,
+    PART's count moved on: 0 before the first."""
+    if message.side and not copied and not part.get("side"):
+        # ADR 20261218-170604: a side discussion numbers its own messages, S1.M1 on.
+        part["side"], part["number"] = message.side, 0
+    if not message.numbered:
+        return part["number"]
+    n = message.number if message.number is not None else part["number"] + 1
+    part["number"] = max(part["number"], n)
+    return n
+
+
+def message_label(side: int | None, n: int, who: str) -> str:
+    """How a message is labelled: the number of the user's message it is or follows
+    (`M2`, `S1.M2` in a side discussion), and who wrote it."""
+    label = f"S{side}.M{n} " if side and n else f"S{side} " if side else f"M{n} " if n else ""
+    return f"{label}({WHO.get(who, who)})"
+
+
+def transcript_view(path: str) -> dict:
+    """A transcript as one text, for an editor to show a place in a conversation in
+    (ADR 20261221-084952): a block per message the index reads, each headed by its
+    label (`## M7 (you)`) and holding its lines as the index read them, so a place's
+    line and column land on it. MESSAGES gives each message's id and the line of the
+    text its first line is on, from 0."""
+    sid = os.path.basename(path)[:-len(".jsonl")]
+    part = {"number": 0}
+    out, messages = [f"# Session {sid[:8]}", ""], []
+    with open(path, "rb") as f:
+        for line in f:
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            message = indexed_message(item)
+            if message is None or not isinstance(item.get("uuid"), str):
+                continue
+            n = numbered(part, message, bool(item.get("forkedFrom")))
+            out += [f"## {message_label(part.get('side'), n, message.who)}", ""]
+            messages.append([item["uuid"], len(out)])
+            out += [*message.text.splitlines(), ""]
+    return {"text": "\n".join(out), "messages": messages}
 
 
 def index_transcripts(root: str, providers: list[Provider], old: dict) -> tuple[dict, dict]:
@@ -881,10 +922,7 @@ def talk_label(index: dict, sid: str, hit: list) -> str:
     """Where a place in a conversation is: the session's first 8 characters, the number
     of the user's message (`M2`, `S1.M2` in a side discussion), and who wrote it."""
     # ADR 20261218-170554: session, number, who and the line, read back from the transcript.
-    side = index.get("sessions", {}).get(sid, {}).get("side")
-    n = hit[1]
-    label = f" S{side}.M{n}" if side and n else f" S{side}" if side else f" M{n}" if n else ""
-    return f"{sid[:8]}{label} ({WHO.get(hit[2], hit[2])})"
+    return f"{sid[:8]} {message_label(index.get('sessions', {}).get(sid, {}).get('side'), hit[1], hit[2])}"
 
 
 def guessed_text(index: dict, prog: str = "places") -> str:
@@ -953,6 +991,18 @@ def main(argv: list[str]) -> None:
             sys.exit("places: where needs a key, such as a word of the term list")
         index, _ = update(root)
         print(where_text(index, " ".join(rest)))
+        return
+    if cmd == "view":
+        if not rest:
+            sys.exit("places: view needs a session id")
+        folder = transcripts_dir(root)
+        views = {}
+        for sid in rest:
+            try:
+                views[sid] = transcript_view(os.path.join(folder, sid + ".jsonl"))
+            except OSError:
+                continue
+        print(json.dumps(views, ensure_ascii=False))
         return
     if cmd == "language":
         if len(rest) < 2:

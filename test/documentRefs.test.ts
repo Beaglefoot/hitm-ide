@@ -70,7 +70,8 @@ test("a document reference's hover card reads as its panel card, with Open for t
   const p68 = item("P68")!;
   const at: RefAt = { kind: "document", item: p68, needs: (p68.needs ?? []).map((key) => ({ key, item: item(key) })) };
   const panel = words(documentCard(p68, item)).replace(/ Click to open PLAN\.md:6\.$/, "");
-  assert.equal(words(refHover(at, {})).replace(/ Open$/, ""), panel);
+  // The panel's Go to definition is the editor's Open.
+  assert.equal(words(refHover(at, {})).replace(/ Open Find references$/, " Go to definition Find references"), panel);
 });
 
 test("a missing reference's hover card reads as its panel card", () => {
@@ -97,17 +98,21 @@ test("a ticket with no record shows its key and the tracker's link, and nothing 
   assert.doesNotMatch(card, /href=|command:/);
 });
 
-test("a document reference's card ends with Open alone, its file named once, in its head", () => {
-  const card = refHover({ kind: "document", item: item("P26")!, needs: [] }, {});
-  assert.match(card, /Open&ensp;<\/span><\/a>$/);
+test("a document reference's card ends with Open and Find references, its file named once, in its head", () => {
+  const p26 = item("P26")!;
+  const card = refHover({ kind: "document", item: p26, needs: [] }, {});
+  assert.match(words(card), /Open Find references$/);
   assert.doesNotMatch(card, /PLAN\.md:5/);
+  // P40: Find references asks for the item by its key, in the project of its file's folder.
+  const args = encodeURIComponent(JSON.stringify([p26.path.slice(0, p26.path.lastIndexOf("/")), "document", "P26", true]));
+  assert.ok(card.includes(`command:hitm.showRef?${args}`));
 });
 
 test("a ticket's card has the panel's buttons, Open left to the editor's link line", () => {
   const at: RefAt = { kind: "ticket", key: "PLT-12", label: "PLT-12", root: "/p", url: "https://t/PLT-12" };
   const actions = { fetchCost: "2k tokens", listCost: "40k tokens", fetching: false, listing: false, linked: true };
   const card = words(refHover(at, {}, undefined, actions));
-  assert.match(card, /Fetch · 2k tokens List children · 40k tokens Show graph$/);
+  assert.match(card, /Fetch · 2k tokens List children · 40k tokens Show graph Find references$/);
   assert.doesNotMatch(card, /Open/);
   const busy = words(refHover(at, {}, undefined, { ...actions, fetching: true, listing: true, linked: false }));
   assert.match(busy, /Fetching…/);

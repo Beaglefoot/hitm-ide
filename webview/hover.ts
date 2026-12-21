@@ -257,6 +257,10 @@ export class Hover {
     } else if (action === "term-definition" || action === "term-references") {
       this.close();
       this.page.post({ type: "showTerm", id: Number(button.dataset.id), references: action === "term-references" });
+    } else if (action === "ref-definition" || action === "ref-references") {
+      this.close();
+      const kind = button.dataset.kind === "ticket" ? "ticket" : "document";
+      this.page.post({ type: "showRef", kind, key: button.dataset.key ?? "", references: action === "ref-references" });
     } else if (action === "rename-term") {
       this.close();
       this.page.post({ type: "renameTerm", id: Number(button.dataset.id) });

@@ -318,6 +318,17 @@ starts a fresh session with its own ledger.
   Pygments' lexer for the file's name finds them, so the server and `terms` read the
   same comments; in a file it has none for, only the decisions cited
   (`citedDecisions` in `src/core/markup.ts`).
+  Find references (P40) reads the `places` index with `src/core/indexPlaces.ts`: a
+  term's words, or the ADR, ticket or document item under the cursor (or defined on
+  its line, such as an ADR's title), in files, an open file by its text now, then in
+  conversations, each place a location in a read-only view of its transcript that
+  `places view` writes (`hitm-transcript:` URIs, served by the client's content
+  provider through `hitm/transcriptView`); a ticket's citations in sessions whose
+  transcripts are gone come from its record's quotes. An opened view closes again and
+  `src/sessions.ts` shows the panel at its message (`hitm/transcriptMessage`). F12 on a
+  ticket opens its record; an ADR file gets a lens counting its places in code; the
+  panel's cards ask `hitm/ref` and `hitm/term`. VS Code's client says it shows views
+  (`transcriptViews`) and names the lens's command; another editor gets places in files.
   Term words count in those comments too, read as Markdown, and
   `src/core/codeNames.ts` splits the code names in them (`hoverCard`, `pop_up`)
   into words and matches them, as `terms` does with a Python port that both test

@@ -20,7 +20,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, readFile, statSync, unwatchFile, watchFile } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -54,10 +54,29 @@ import { readIssueContext } from "./core/issueFetch.ts";
 import { type IssueContext, isIssueKey, shortKey } from "./core/issues.ts";
 import { citedDecisions, DocumentReferences, type FoundRef } from "./core/markup.ts";
 import { fileItems, type FileItems } from "./core/fileItems.ts";
-import { keyOfFile, parseRecord, recordFile, ticketCard, ticketLink } from "./core/tickets.ts";
+import { keyOfFile, parseRecord, recordFile, ticketCard, ticketLink, type TicketRecord } from "./core/tickets.ts";
 import { canRetire, findNear, inflectedUses, type NearHit, nearHints, nearMessage, nearReplacement, nearRules, retireTitle, wordToRetire } from "./core/nearMatch.ts";
 import { localTermsPath, parseTerms } from "./core/snapshot.ts";
 import { indexPath } from "./core/termIndex.ts";
+import {
+  citedPlace,
+  citedView,
+  codeLensTitle,
+  filePlaces,
+  goneCitations,
+  isMarkdownPath,
+  messageAt,
+  namesKey,
+  parseViewUri,
+  type PlacesIndex,
+  readPlacesIndex,
+  type TalkPlace,
+  talkPlaces,
+  type TranscriptView,
+  utf16Column,
+  viewPlace,
+  viewUri,
+} from "./core/indexPlaces.ts";
 import { diagramEdits, fileMoves, importPathEdits, isDecisionFile, knownPaths, namesKeptFile, pathEdits, renameEdits, renameProblem, type FileMove, type RenameEdit, type Taken } from "./core/termRename.ts";
 import {
   charColumn,
@@ -574,10 +593,23 @@ let canRefreshTokens = false;
  */
 let tokensLater = false;
 const TOKENS_LEGEND = { tokenTypes: [...TOKEN_TYPES, ...REF_TOKEN_TYPES], tokenModifiers: [] };
+/**
+ * Whether the client shows a transcript's read-only view, so places in conversations
+ * can be listed (ADR 20261221-084952); VS Code's does, another editor gets places in files.
+ */
+let transcriptViews = false;
+/** The client's command that opens Find references at a place, which an ADR's lens runs (ADR 20261221-084953); none, no lens. */
+let referencesCommand = "";
+/** Whether the editor can be asked for the lenses again, once the index changes. */
+let canRefreshLenses = false;
 
 connection.onInitialize(({ capabilities, workspaceFolders, initializationOptions }) => {
   // Renaming a term (P28) also renames its code names and the term list, which only VS Code's client does.
-  const renamesTerms = !!(initializationOptions as { renamesTerms?: boolean } | undefined)?.renamesTerms;
+  const options = initializationOptions as { renamesTerms?: boolean; transcriptViews?: boolean; referencesCommand?: string } | undefined;
+  const renamesTerms = !!options?.renamesTerms;
+  transcriptViews = !!options?.transcriptViews;
+  referencesCommand = typeof options?.referencesCommand === "string" ? options.referencesCommand : "";
+  canRefreshLenses = !!capabilities.workspace?.codeLens?.refreshSupport;
   canRefreshTokens = !!capabilities.workspace?.semanticTokens?.refreshSupport;
   tokensLater = !!capabilities.textDocument?.semanticTokens?.dynamicRegistration;
   canConfigure = !!capabilities.workspace?.configuration;
@@ -594,6 +626,7 @@ connection.onInitialize(({ capabilities, workspaceFolders, initializationOptions
       ...(renamesTerms ? { renameProvider: { prepareProvider: true } } : {}),
       ...(tokensLater ? {} : { semanticTokensProvider: { legend: TOKENS_LEGEND, full: true } }),
       documentLinkProvider: {},
+      ...(referencesCommand ? { codeLensProvider: {} } : {}),
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [NOT_HERE, RETIRE_TOO, COUNT_AGAIN, ANSWER_LANGUAGE] },
     },
@@ -673,7 +706,9 @@ connection.onDefinition(async ({ textDocument, position }) => {
 
 connection.onReferences(async ({ textDocument, position, context }) => {
   const found = await entryUnder(textDocument.uri, position.line, position.character);
-  return found ? references(found.project, found.entry, context.includeDeclaration) : null;
+  if (found) return references(found.project, found.entry, context.includeDeclaration);
+  const cited = await citedUnder(textDocument.uri, position.line, position.character);
+  return cited ? citedReferences(cited.root, cited.at, context.includeDeclaration) : null;
 });
 
 /**
@@ -716,12 +751,17 @@ async function references(project: Project, entry: TermEntry, withDefinition: bo
   for (const { uri, hits } of await placesOf(project, entry)) out.push(...hits.map((h) => location(uri, h)));
   if (withDefinition) {
     const def = await definition(project, entry);
-    if (def && !out.some((l) => l.uri === def.uri && l.range.start.line === def.range.start.line && l.range.start.character === def.range.start.character)) {
-      out.unshift(def);
-    }
+    if (def && !out.some((l) => sameStart(l, def))) out.unshift(def);
   }
+  // ADR 20261221-084952: then the places in conversations, in their transcripts' views.
+  const words = new Set(entry.words);
+  const index = readPlacesIndex(project.index);
+  out.push(...(await talkLocations(project.root, index, talkPlaces(index, "terms", (w) => words.has(w)))));
   return out;
 }
+
+const sameStart = (a: Location, b: Location) =>
+  a.uri === b.uri && a.range.start.line === b.range.start.line && a.range.start.character === b.range.start.character;
 
 /** An entry as a card shows it, without its marks. */
 function cardEntry(e: TermEntry): TermEntry {
@@ -1244,13 +1284,64 @@ class DocRoot {
   }
 
   /** The record of a ticket the conversation panel fetched, if there is one. */
-  async record(key: string) {
+  async record(key: string): Promise<TicketRecord | undefined> {
     const text = await readText(join(this.dir, ".claude", "tickets", recordFile(key)));
     return text === undefined ? undefined : parseRecord(text);
   }
 
+  /** Where a ticket's record starts, for Go to definition. */
+  recordLocation(key: string): Location {
+    return { uri: pathToFileURL(join(this.dir, ".claude", "tickets", recordFile(key))).href, range: range({ line: 0, start: 0, end: 0 }) };
+  }
+
+  private indexDir?: Promise<string>;
+  private indexRead?: { mtime: number; index: PlacesIndex | undefined };
+  private indexRun?: Promise<void>;
+  private watched?: string;
+
+  /**
+   * The folder `places` keeps this folder's index in: the main checkout of its git
+   * repository, so worktrees share one, as `places` finds it; the folder itself outside git.
+   */
+  placesRoot(): Promise<string> {
+    return (this.indexDir ??= new Promise((resolve) =>
+      execFile("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: this.dir, timeout: 5000 }, (err, out) => {
+        const common = err ? "" : out.trim();
+        resolve(common && common.endsWith(`${sep}.git`) ? dirname(common) : this.dir);
+      }),
+    ));
+  }
+
+  /**
+   * The index as it is on disk, read again when it changed. The first read watches it,
+   * so an ADR's lens counts again when the editor's runs bring it up to date (P105).
+   */
+  async placesIndex(): Promise<PlacesIndex | undefined> {
+    const path = join(await this.placesRoot(), ".claude", "hitm", "index.json");
+    if (!this.watched) {
+      this.watched = path;
+      watchFile(path, { interval: 2000 }, this.indexChanged);
+    }
+    const mtime = await stat(path).then((s) => s.mtimeMs, () => 0);
+    if (this.indexRead?.mtime !== mtime) this.indexRead = { mtime, index: mtime ? readPlacesIndex(await readText(path)) : undefined };
+    return this.indexRead.index;
+  }
+
+  private readonly indexChanged = () => {
+    if (canRefreshLenses) void connection.sendRequest("workspace/codeLens/refresh").catch(() => undefined);
+  };
+
+  /** Brings the index up to date, as `places where` does before it answers; one run at a time. */
+  refreshIndex(): Promise<void> {
+    return (this.indexRun ??= run(["index"], this.dir, 60_000, undefined, "places").then(({ error }) => {
+      if (error) log(`places index failed in ${this.dir}: ${error}`);
+      this.indexRun = undefined;
+    }));
+  }
+
   dispose(): void {
     this.stop();
+    if (this.watched) unwatchFile(this.watched, this.indexChanged);
   }
 }
 
@@ -1366,7 +1457,9 @@ async function resolve(uri: string, root: DocRoot, reader: Awaited<ReturnType<Do
     if (!record && !isIssueKey(ref.key) && !reader.settings.ticketPrefixes.includes(ref.key.split("-")[0])) return undefined;
     const label = shortKey(ref.key, root.issues);
     const card = record && { ...ticketCard(record, false), label };
-    return { found, at: { kind: "ticket", key: ref.key, label, root: root.dir, url: ticketLink(ref.key, reader.settings.ticketUrl, record?.url), ...(card ? { card } : {}) } };
+    // P40: Go to definition opens the record the panel keeps, where there is one.
+    const target = record ? root.recordLocation(ref.key) : undefined;
+    return { found, at: { kind: "ticket", key: ref.key, label, root: root.dir, url: ticketLink(ref.key, reader.settings.ticketUrl, record?.url), ...(card ? { card } : {}) }, ...(target ? { target } : {}) };
   }
   // A path: beside the document first, as a Markdown link reads it; else as the panel resolves it in the project.
   const docPath = fileURLToPath(uri);
@@ -1449,6 +1542,211 @@ connection.onRequest("hitm/comments", async ({ uri, text, language }: { uri: str
 connection.onRequest("hitm/refAt", async ({ uri, line, character }: { uri: string; line: number; character: number }): Promise<{ at: RefAt | null }> => {
   const ref = await refUnder(uri, line, character);
   return { at: ref?.at ?? null };
+});
+
+// ---- Find references for ADRs, tickets and document items (P40) ----
+
+/** What a cited thing is, as Find references asks for it: a document item (an ADR too) or a ticket. */
+type CitedAt = { kind: "document"; item: DocItem } | { kind: "ticket"; key: string };
+
+const citedKey = (at: CitedAt) => (at.kind === "document" ? at.item.key : at.key);
+
+/**
+ * What Find references at a place is about: the ADR, ticket or document item cited
+ * there; else the item defined on that line, such as an ADR's title or a plan item,
+ * so an ADR's lens can open its references from its title line.
+ */
+async function citedUnder(uri: string, line: number, character: number): Promise<{ root: DocRoot; at: CitedAt } | undefined> {
+  const ref = await refUnder(uri, line, character);
+  const root = await rootFor(uri);
+  if (!root) return undefined;
+  if (ref?.at.kind === "document") return { root, at: { kind: "document", item: ref.at.item } };
+  if (ref?.at.kind === "ticket") return { root, at: { kind: "ticket", key: ref.at.key } };
+  if (ref || !uri.startsWith("file:")) return undefined;
+  const path = fileURLToPath(uri);
+  const item = (await root.reader()).index.items.find((i) => i.path === path && i.line - 1 === line);
+  return item ? { root, at: { kind: "document", item } } : undefined;
+}
+
+/** Where a cited thing is defined: a document item's line, or a ticket's record when the panel keeps one. */
+async function citedDefinition(root: DocRoot, at: CitedAt): Promise<Location | undefined> {
+  if (at.kind === "document") return { uri: pathToFileURL(at.item.path).href, range: range({ line: at.item.line - 1, start: 0, end: 0 }) };
+  return (await root.record(at.key)) ? root.recordLocation(at.key) : undefined;
+}
+
+/**
+ * Every place AT is cited: in files, from the index, an open file by its text now;
+ * its definition first when asked; then, for a client that shows transcripts, the
+ * places in conversations (ADR 20261221-084952), and for a ticket the citations its
+ * record quotes from sessions whose transcripts are gone (its 2026-12-21 amendment).
+ * ADR 20261221-155253: a plan item and a heading are answered here too, as an ADR is.
+ */
+async function citedReferences(root: DocRoot, at: CitedAt, withDefinition: boolean): Promise<Location[]> {
+  await root.refreshIndex();
+  const [index, reader, base] = await Promise.all([root.placesIndex(), root.reader(), root.placesRoot()]);
+  const key = citedKey(at);
+  const wanted = namesKey(reader.index, key);
+  const out: Location[] = [];
+  const open = new Set<string>();
+  for (const doc of documents.all()) {
+    if (!doc.uri.startsWith("file:") || !inside(base, fileURLToPath(doc.uri))) continue;
+    open.add(fileURLToPath(doc.uri));
+    for (const { found, at: a } of await resolvedRefs(doc.uri)) {
+      if ((a.kind === "document" && a.item.key === key) || (a.kind === "ticket" && a.key === key)) out.push(location(doc.uri, found));
+    }
+  }
+  const byPath = new Map<string, Array<{ line: number; column: number; matched: string }>>();
+  for (const p of filePlaces(index, "references", wanted)) {
+    const full = join(base, ...p.path.split("/"));
+    if (!open.has(full)) byPath.set(full, [...(byPath.get(full) ?? []), p]);
+  }
+  for (const [full, places] of byPath) {
+    const lines = splitLines((await readText(full)) ?? "");
+    const uri = pathToFileURL(full).href;
+    for (const p of places) {
+      const start = utf16Column(lines[p.line] ?? "", p.column);
+      out.push(location(uri, { line: p.line, start, end: start + p.matched.length }));
+    }
+  }
+  out.sort((a, b) => a.uri.localeCompare(b.uri) || a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+  if (withDefinition) {
+    // A plan item's line holds its key, which is listed already; an ADR's title line does not.
+    const def = await citedDefinition(root, at);
+    if (def && !out.some((l) => l.uri === def.uri && l.range.start.line === def.range.start.line)) out.unshift(def);
+  }
+  out.push(...(await talkLocations(root.dir, index, talkPlaces(index, "references", wanted))));
+  if (at.kind === "ticket" && transcriptViews) out.push(...goneLocations(root.dir, index, at.key, (await root.record(at.key))?.cited ?? []));
+  return out;
+}
+
+/** A session's view, kept while its transcript is unchanged. */
+const views = new Map<string, { stamp: string; view: TranscriptView; lines: string[] }>();
+
+/** The views of SESSIONS, from the transcripts in the index's folder, `places view` writing those that changed. */
+async function viewsOf(dir: string, index: PlacesIndex | undefined, sessions: string[]): Promise<Map<string, { view: TranscriptView; lines: string[] }>> {
+  const folder = index?.transcripts?.folder;
+  const out = new Map<string, { view: TranscriptView; lines: string[] }>();
+  if (!folder) return out;
+  const stale: Array<{ session: string; stamp: string }> = [];
+  for (const session of sessions) {
+    const stamp = await stat(join(folder, `${session}.jsonl`)).then((s) => `${s.size}:${s.mtimeMs}`, () => "");
+    const had = views.get(session);
+    if (!stamp) continue;
+    if (had?.stamp === stamp) out.set(session, had);
+    else stale.push({ session, stamp });
+  }
+  if (stale.length) {
+    const { out: json, error } = await run(["view", ...stale.map((s) => s.session)], dir, 60_000, undefined, "places");
+    if (error) log(`places view failed in ${dir}: ${error}`);
+    let read: Record<string, TranscriptView> = {};
+    try {
+      read = JSON.parse(json || "{}") as Record<string, TranscriptView>;
+    } catch {
+      log(`places view gave no JSON in ${dir}`);
+    }
+    for (const { session, stamp } of stale) {
+      const view = read[session];
+      if (!view) continue;
+      const kept = { stamp, view, lines: splitLines(view.text) };
+      views.set(session, kept);
+      out.set(session, kept);
+    }
+  }
+  return out;
+}
+
+/** PLACES in conversations, as locations in their transcripts' views; none for a client that cannot show them. */
+async function talkLocations(dir: string, index: PlacesIndex | undefined, places: TalkPlace[]): Promise<Location[]> {
+  if (!transcriptViews || !places.length) return [];
+  const found = await viewsOf(dir, index, [...new Set(places.map((p) => p.session))]);
+  const out: Location[] = [];
+  for (const p of places) {
+    const v = found.get(p.session);
+    const at = v && viewPlace(v.view, v.lines, p);
+    if (at) out.push(location(viewUri({ root: dir, session: p.session }), at));
+  }
+  return out;
+}
+
+/** A ticket's citations in sessions whose transcripts are gone, each at its quote in the view its record makes of them. */
+function goneLocations(dir: string, index: PlacesIndex | undefined, key: string, cited: Parameters<typeof goneCitations>[1]): Location[] {
+  const out: Location[] = [];
+  const gone = goneCitations(index, cited);
+  for (const session of new Set(gone.map((c) => c.session))) {
+    const view = citedView(session, key, cited);
+    const lines = splitLines(view.text);
+    for (const c of gone.filter((x) => x.session === session)) {
+      const at = citedPlace(view, lines, c, key);
+      if (at) out.push(location(viewUri({ root: dir, session, cited: key }), at));
+    }
+  }
+  return out;
+}
+
+/** The view a transcript's URI names, as text, with its messages' places; undefined when it cannot be made. */
+async function viewAt(uri: string): Promise<TranscriptView | undefined> {
+  const a = parseViewUri(uri);
+  const root = a && (await rootIn(a.root));
+  if (!a || !root) return undefined;
+  if (a.cited) {
+    const record = await root.record(a.cited);
+    return record && citedView(a.session, a.cited, record.cited);
+  }
+  return (await viewsOf(a.root, await root.placesIndex(), [a.session])).get(a.session)?.view;
+}
+
+/** The text of a transcript's view, for VS Code's content provider. */
+connection.onRequest("hitm/transcriptView", async ({ uri }: { uri: string }): Promise<string | null> => (await viewAt(uri))?.text ?? null);
+
+/** The session and message a line of a transcript's view is in, which opening it shows in the panel. */
+connection.onRequest("hitm/transcriptMessage", async ({ uri, line }: { uri: string; line: number }): Promise<{ session: string; message: string } | null> => {
+  const a = parseViewUri(uri);
+  const view = a && (await viewAt(uri));
+  const message = view && messageAt(view, line);
+  return a && message ? { session: a.session, message } : null;
+});
+
+/** What the panel asks of an ADR, a document item or a ticket it shows (P40): its definition, and when asked its references. */
+interface RefRequest {
+  folder: string;
+  kind: "document" | "ticket";
+  key: string;
+  references: boolean;
+}
+
+/**
+ * ADR 20261221-084954: Go to definition and Find references for a decision, a ticket
+ * or a document item in the conversation panel, the same answers F12 and Shift+F12
+ * give on it in a document.
+ */
+connection.onRequest("hitm/ref", async ({ folder, kind, key, references: all }: RefRequest): Promise<{ definition: Location | null; references: Location[] }> => {
+  const root = await rootIn(folder);
+  if (!root) return { definition: null, references: [] };
+  let at: CitedAt | undefined;
+  if (kind === "ticket") at = { kind: "ticket", key };
+  else {
+    const item = (await root.reader()).index.get(key);
+    at = item && { kind: "document", item };
+  }
+  if (!at) return { definition: null, references: [] };
+  return { definition: (await citedDefinition(root, at)) ?? null, references: all ? await citedReferences(root, at, true) : [] };
+});
+
+/**
+ * ADR 20261221-084953: an ADR file has a lens on its title line counting the places
+ * in the project's code that cite it, which opens Find references; none when no code does.
+ */
+connection.onCodeLens(async ({ textDocument }) => {
+  if (!referencesCommand || !textDocument.uri.startsWith("file:")) return [];
+  const root = await rootFor(textDocument.uri);
+  if (!root) return [];
+  const path = fileURLToPath(textDocument.uri);
+  const item = (await root.reader()).index.items.find((i) => i.decision && i.path === path);
+  if (!item) return [];
+  const n = filePlaces(await root.placesIndex(), "references", (k) => k === item.key).filter((p) => !isMarkdownPath(p.path)).length;
+  if (!n) return [];
+  const at = range({ line: item.line - 1, start: 0, end: 0 });
+  return [{ range: at, command: { title: codeLensTitle(n), command: referencesCommand, arguments: [textDocument.uri, item.line - 1, 0] } }];
 });
 
 documents.onDidChangeContent(({ document }) => void publish(document));

@@ -30,7 +30,7 @@ import { Conversations } from "./conversations.ts";
 import { activated, closed, lastActive, type Listed } from "./listed.ts";
 import { SidePanel } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
-import { askRenameTerm, codeNamesOfTerm, setCardLook, showTerm } from "./termsClient.ts";
+import { askRenameTerm, codeNamesOfTerm, setCardLook, showRef, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
 import { issueContextOf, tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
@@ -706,6 +706,9 @@ export class ConversationPanel implements Listed {
         return;
       case "showTerm":
         await showTerm(this.cwd, m.id, m.references);
+        return;
+      case "showRef":
+        await showRef(this.cwd, m.kind, m.key, m.references);
         return;
       case "renameTerm":
         await askRenameTerm(this.cwd, m.id);

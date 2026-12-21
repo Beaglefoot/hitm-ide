@@ -153,6 +153,20 @@ def test_where_lists_a_key_in_files_then_in_conversations(places, project, tmp_p
     assert places("where", "pear").stdout == "nothing recorded for 'pear'\n"
 
 
+def test_view_writes_a_transcript_as_the_text_its_places_land_on(places, project, tmp_path):
+    transcript(tmp_path, project, ("u1", "[M1] first"), ("u2", "two lines\nwith an apple"), ("u3", "<command-name>/dec</command-name><command-args>3</command-args>"))
+    places("index")
+    view = json.loads(places("view", SESSION, "missing").stdout)
+    assert list(view) == [SESSION]
+    text, starts = view[SESSION]["text"].split("\n"), dict(view[SESSION]["messages"])
+    assert text[:7] == ["# Session aaaa1111", "", "## M1 (you)", "", "first", "", "## M2 (you)"]
+    # A place's line and column, from the index, land on its text in the view.
+    uuid, _, _, _, line, col, matched = index(project)["sessions"][SESSION]["places"]["fruit"][0][:7]
+    assert text[starts[uuid] + line - 1][col:col + len(matched)] == "apple"
+    # A command is not numbered: it follows M2.
+    assert text[starts["u3"] - 2] == "## M2 (you)"
+
+
 def test_the_index_is_local_and_the_one_terms_kept_before_is_removed(places, project):
     old = project / ".claude" / "terms.index.json"
     old.parent.mkdir()

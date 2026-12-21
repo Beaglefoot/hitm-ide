@@ -147,7 +147,7 @@ test("a decision's card: id, status, topic, title, date and opening paragraph", 
   assert.equal(
     words(documentCard(fork, get)),
     "ADR 20261106-163402 active side-discussions Side discussions fork the main session Decided 2026-11-06. " +
-      "A side discussion starts as a fork of the main session. Go to origin Click to open docs/decisions/20261106-163402-side-discussions-fork.md.",
+      "A side discussion starts as a fork of the main session. Go to definition Find references Go to origin Click to open docs/decisions/20261106-163402-side-discussions-fork.md.",
   );
 });
 
@@ -162,7 +162,8 @@ test("the editor's card reads as the panel's, with Open for the panel's click", 
     const replacedBy = item.decision?.replacedBy ? get(`adr:${item.decision.replacedBy}`) : undefined;
     const at: RefAt = { kind: "document", item, needs: [], ...(replacedBy ? { replacedBy } : {}) };
     const panel = words(documentCard(item, get)).replace(/ Click to open \S+\.$/, "");
-    assert.equal(words(refHover(at, {})).replace(/ Open( Go to origin)?$/, "$1"), panel);
+    // The panel's Go to definition is the editor's Open.
+    assert.equal(words(refHover(at, {})).replace(/ Open Find references( Go to origin)?$/, " Go to definition Find references$1"), panel);
     assert.doesNotMatch(refMarkdown(at), /<[a-z]/);
   }
   const key = "adr:20990101-000000";

@@ -878,6 +878,7 @@ function cardHtml(el: HTMLElement): string {
       fetchLabel: "Fetch",
       graph: "show",
       linked: neighbours(tickets as Map<string, GraphTicket>, key).length > 0,
+      nav: true,
     });
   }
   if (kind === "path") {

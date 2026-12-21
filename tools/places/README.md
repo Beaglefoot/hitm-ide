@@ -27,6 +27,10 @@ It is developed and released here, in hitm-ide, and ships bundled with `terms` a
   holds, each provider's places in files and in conversations; `places where KEY`
   lists every place a provider recorded for KEY (a word of the term list, say), files
   first, then conversations as `aaaa1111 M4 (you): pop-up (terms): <the line>`.
+  `places view SESSION…` writes each session's transcript as one text, a block per
+  message headed by its label (`## M7 (you)`), as JSON with each message's first
+  line, so a place's line and column land on the text the index read: the editor
+  shows a place in a conversation in it.
   `places comments PATH…` gives a code file's comments as JSON (the file with
   everything else blanked, at its places), `places comments --serve` answers one
   request a line for the editor's terms server, and `places language '*.fs' F#` saves

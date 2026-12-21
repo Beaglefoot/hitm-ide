@@ -25,6 +25,19 @@ function asOf(f: TicketField): string {
   return `as of ${when(f.at)} via ${escapeHtml(f.via)}`;
 }
 
+/**
+ * ADR 20261221-084954: Go to definition and Find references on the card of an ADR,
+ * a document item or a ticket, as a term's card has them (P40), the answers F12 and
+ * Shift+F12 give on it in a document.
+ */
+export function refNav(kind: "document" | "ticket", key: string): string {
+  const data = `data-kind="${kind}" data-key="${escapeHtml(key)}"`;
+  return (
+    `<button type="button" class="secondary" data-action="ref-definition" ${data} title="F12 on a focused reference">Go to definition</button>` +
+    `<button type="button" class="secondary" data-action="ref-references" ${data} title="Shift+F12 on a focused reference">Find references</button>`
+  );
+}
+
 export interface CardOptions {
   fetchCost: string;
   /** The link from hitm.ticketUrl, or the tracker's own. */
@@ -37,6 +50,8 @@ export interface CardOptions {
   linked?: boolean;
   /** Go to where the conversation cites it, in the sidebar. */
   goto?: boolean;
+  /** Go to definition and Find references (P40), where the extension answers them: not in the graph. */
+  nav?: boolean;
 }
 
 export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOptions): string {
@@ -91,6 +106,7 @@ export function ticketCardHtml(key: string, t: TicketCard | undefined, o: CardOp
   }
   if (o.graph === "show" && (o.linked ?? Boolean(t?.links.length))) buttons.push(`<button type="button" class="secondary" data-action="ticket-graph" data-key="${escapeHtml(key)}">Show graph</button>`);
   if (o.graph === "center") buttons.push(`<button type="button" class="secondary" data-action="center-ticket" data-key="${escapeHtml(key)}">Centre here</button>`);
+  if (o.nav) buttons.push(refNav("ticket", key));
   if (o.goto) buttons.push(`<button type="button" class="secondary" data-action="goto-ticket" data-key="${escapeHtml(key)}">Go to</button>`);
   if (o.url) buttons.push(`<button type="button" class="secondary" data-action="open-ticket" data-url="${escapeHtml(o.url)}">Open</button>`);
   // P41: its first citation the record keeps.
