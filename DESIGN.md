@@ -304,8 +304,10 @@ A newcomer to a big project gets `GLOSSARY.md` but no idea where each term is us
 As language extensions do, HITM indexes in the background. One indexer, `places`,
 reads the project's files and transcripts in one pass; what counts as a place is its
 providers' to say, each with its own rules: the terms provider finds the term list's
-words, and a references provider will find where decisions, tickets and document
-items are cited (P103).
+words, and the references provider finds where ADRs, tickets and issues, and document
+items are cited, by the panel's rules. A provider judges each file on its own; whoever
+reads the index applies what depends on the whole project or on a user's settings:
+which items exist, the ticket prefixes, the hosts known as a forge.
 
 | Data | Example | Where it lives |
 |---|---|---|

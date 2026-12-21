@@ -16,8 +16,8 @@
 
 import markdownit, { type Env as MdEnv, type MarkdownIt, type Token } from "markdown-it";
 import { bindDiagram } from "./diagram.ts";
-import { DocumentIndex, outsideFences } from "./documents.ts";
-import { BARE_ISSUE, ISSUE_URL, issueRef, QUALIFIED_ISSUE } from "./issues.ts";
+import { DocumentIndex, isDecisionKey, outsideFences } from "./documents.ts";
+import { BARE_ISSUE, ISSUE_URL, issueRef, parseIssueKey, QUALIFIED_ISSUE } from "./issues.ts";
 import { findNear, inflectedUses, type NearRule, nearHints, nearRules } from "./nearMatch.ts";
 import { isRetired, rules as termRules, type Rule, scanLine, splitLines, type TermHit } from "./termMatch.ts";
 import { ticketLink } from "./tickets.ts";
@@ -700,15 +700,18 @@ const CODE_SPAN = /`[^`\n]*`/g;
  * references, tickets and issues, file paths. Fenced code is code. Inline code is
  * a mention, left alone unless it is wholly a path or a heading
  * (`src/x.ts:12`, `DESIGN.md#outline`), as the panel links those. A bare #12 is
- * left out: only the host could say it is an issue. Whether a ticket or a file
- * exists is for the caller to check.
+ * left out: only the host could say it is an issue. With MESSAGES, the text is a
+ * message in a conversation, where the panel links a bare #12, so it counts. Whether
+ * a ticket or a file exists is for the caller to check.
  */
 export class DocumentReferences {
   private readonly scanner: Scanner;
+  private readonly messages: boolean;
 
-  constructor(items: DocItem[], settings: MarkupSettings) {
+  constructor(items: DocItem[], settings: MarkupSettings, messages = false) {
     const snapshot: Snapshot = { sessionId: "", project: "", terms: [], decisions: [], documents: items };
     this.scanner = new Scanner(snapshot, settings, false, false, false);
+    this.messages = messages;
   }
 
   find(text: string): FoundRef[] {
@@ -727,7 +730,7 @@ export class DocumentReferences {
           col += part.length;
           continue;
         }
-        if (IN_DOCUMENTS.has(part.ref.kind) && !part.ref.bare) out.push({ line: i, start: col, end: col + part.raw.length, ref: part.ref });
+        if (IN_DOCUMENTS.has(part.ref.kind) && (this.messages || !part.ref.bare)) out.push({ line: i, start: col, end: col + part.raw.length, ref: part.ref });
         col += part.raw.length;
       }
       out.push(...codes);
@@ -758,4 +761,57 @@ export function citedDecisions(text: string, docs: DocumentIndex): FoundRef[] {
     }
   });
   return out;
+}
+
+/** A place the references provider recorded in the index: [line from 1, column, text as typed, key, ...flags]. */
+export type IndexedPlace = [number, number, string, string, ...string[]];
+
+/**
+ * The places the references provider (tools/places) recorded in a file or a message,
+ * judged as DocumentReferences judges what it reads, with the project's items and the
+ * user's settings: the provider records every form without them.
+ * ADR 20261221-091336 (amended): ticket keys count by the prefixes and the records,
+ * plain items and ADRs only where they exist, a heading's file is resolved against the
+ * project's files, and an issue counts on a host known as a forge.
+ */
+export function citedPlaces(places: IndexedPlace[], docs: DocumentIndex, settings: MarkupSettings): FoundRef[] {
+  const out: FoundRef[] = [];
+  for (const [line, column, text, key, ...flags] of places) {
+    const ref = judgedPlace(text, key, flags, docs, settings);
+    if (ref) out.push({ line: line - 1, start: column, end: column + text.length, ref });
+  }
+  return out;
+}
+
+function judgedPlace(text: string, key: string, flags: string[], docs: DocumentIndex, settings: MarkupSettings): RefMeta | undefined {
+  const plain = flags.includes("plain");
+  const inner = text.replace(/^\[\[|\]\]$/g, "").trim();
+  if (isDecisionKey(key)) {
+    if (plain) return docs.get(key) ? { kind: "document", key, label: text } : undefined;
+    return documentRef(key, docs, inner);
+  }
+  const issue = parseIssueKey(key);
+  if (issue) {
+    if (!settings.issues?.hosts[issue.host]) return undefined;
+    return { kind: "ticket", key, label: text, ...(flags.includes("bare") ? { bare: true } : {}) };
+  }
+  if (TICKET_KEY.test(key)) return isTicket(key, settings) ? { kind: "ticket", key, label: text } : undefined;
+  const hash = key.indexOf("#");
+  if (hash > 0) {
+    const file = key.slice(0, hash);
+    const anchor = key.slice(hash + 1);
+    if (!plain) {
+      const heading = docs.headingKey(file, anchor);
+      return heading ? documentRef(heading, docs, inner) : undefined;
+    }
+    // As anchorRef: a heading only in one of the project's Markdown files, red when it has no such heading.
+    const found = docs.file(file);
+    if (!found) return undefined;
+    const heading = `${found}#${anchor}`;
+    return docs.get(heading) ? { kind: "document", key: heading, label: text } : { kind: "document", key: heading, label: text, missing: true };
+  }
+  const item = docs.itemKey(key);
+  if (!item) return undefined;
+  if (plain) return docs.get(item) ? { kind: "document", key: item, label: text } : undefined;
+  return documentRef(item, docs, item);
 }

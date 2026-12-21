@@ -56,7 +56,7 @@ await mkdir("dist", { recursive: true });
 await rm("dist/bin", { recursive: true, force: true });
 await mkdir("dist/bin", { recursive: true });
 const modules = {
-  places: ["places_core.py"],
+  places: ["places_core.py", "places_provider_references.py"],
   terms: ["terms_core.py", "places_provider_terms.py"],
   dec: ["dec_core.py"],
 };

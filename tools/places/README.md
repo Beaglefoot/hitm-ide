@@ -11,7 +11,13 @@ named `places_provider_*`, found beside `places_core.py`, in the other tools' fo
 beside it (`tools/*/scripts/`), or wherever Python finds modules. Each provider keeps
 its own part of each file's and each conversation's record. `tools/terms` brings the
 terms provider, which finds the words of the term list; `terms index` and
-`terms where` read its part.
+`terms where` read its part. The references provider, here, finds where ADRs, tickets
+and issues, and document items are cited, by the rules the conversation panel reads
+them with: every form as written, judged by whoever reads the index (which items
+exist, the ticket prefixes, the hosts known as a forge), so the index is the same
+whoever runs it. Its keys are `adr:20261221-084942`, `P13`, a heading as
+`DESIGN#outline` or `DESIGN.md#outline` (its file as written), `PLT-12` and
+`github.com/owner/repo#12`; `places where` takes them as they are.
 
 It is developed and released here, in hitm-ide, and ships bundled with `terms` and
 `dec`: in the extension's `dist/bin`, in the `hitm` plugin, and as a dependency of
@@ -52,9 +58,12 @@ reader for the project, or None when it has nothing to find there. A reader has:
 
 ## Tests
 
-`uvx pytest tools/places/scripts -q`, which `npm test` runs, with two providers of the
-tests' own: each provider's part, what a run reads again and for which provider,
-transcripts, `places where`, the old index's removal, and the Pygments pin.
+`uvx pytest tools/places/scripts -q`, which `npm test` runs. The references provider
+runs the cases in `scripts/references_cases.json`, which `test/citedPlaces.test.ts`
+runs too against the panel's rules, so the two read references alike. The indexer's
+own tests run with two providers of the tests' own: each provider's part, what a run
+reads again and for which provider, transcripts, `places where`, the old index's
+removal, and the Pygments pin.
 `npm run typecheck` runs ruff over `tools/` with `tools/ruff.toml`.
 
 **A release** is a version in `pyproject.toml`, tagged `places-v<version>`, before the

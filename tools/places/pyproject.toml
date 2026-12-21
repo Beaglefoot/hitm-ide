@@ -18,5 +18,5 @@ dependencies = ["pygments==2.21.0"]
 [tool.setuptools]
 script-files = ["scripts/places"]
 packages = []
-py-modules = ["places_core"]
+py-modules = ["places_core", "places_provider_references"]
 package-dir = { "" = "scripts" }

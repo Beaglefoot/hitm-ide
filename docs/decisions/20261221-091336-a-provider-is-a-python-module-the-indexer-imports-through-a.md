@@ -59,3 +59,41 @@ the set of defined items would make part of.
 Collecting the defined items first would tie every file's places to every other
 file: a new plan item would have the whole project read again for this provider.
 Judging at read time keeps each file's places to that file.
+
+## Amended 2026-12-21
+
+origin: session 4f3aa9cb-7025-495e-a4fd-78d55d2332f3 message a20b0741-b3f1-42f7-8c1f-00e0bc38ec9f
+
+The references provider records a heading reference's file as written, resolved
+against the citing file's folder when it is written from there (`./x.md`, `../x.md`):
+`[[DESIGN#outline]]` is recorded as `DESIGN#outline`, and `../DESIGN.md#outline` in
+`docs/notes.md` as `DESIGN.md#outline`. Whoever reads the index resolves a bare name
+against the project's Markdown files, as the panel does: by its path, else by a name
+only one file has. So `places where docs/DESIGN.md#outline` does not list a place
+written `DESIGN#outline`.
+
+## Why
+Which file a bare name means depends on the project's files as a whole (a second
+`DESIGN.md` makes the name ambiguous), which a provider judging each file on its own
+cannot know. A path written from the citing file is that file's own business, so the
+provider resolves it. Resolving every name in the provider was weighed: it would tie
+each file's places to every other file, as collecting the defined items would.
+
+## Amended 2026-12-21
+
+origin: session 4f3aa9cb-7025-495e-a4fd-78d55d2332f3 message a20b0741-b3f1-42f7-8c1f-00e0bc38ec9f
+
+The references provider keys a GitHub or GitLab issue without the hosts a user is
+logged in to. `owner/repo#12` and a bare `#12` take their host and repository from the
+clone's `origin` remote, which is the provider's key for the whole project, so a new
+remote reads everything again; on github.com a repository is `owner/repo` and `!12`
+is nothing, on any other host groups nest and `!12` is a merge request. A link is an
+issue by its shape: one with `/-/` is GitLab's (`/-/issues/3`, `/-/merge_requests/4`,
+`groups/…/-/epics/6`), `owner/repo/issues/12` or `/pull/12` GitHub's. Whoever reads
+the index keeps an issue only on a host it knows as a forge.
+
+## Why
+Which hosts are GitLab comes from the hosts glab is logged in to, a fact about one
+person, so a provider that asked it would build a different index for each person, as
+a provider reading the ticket prefixes would. The remote belongs to the clone and is
+the same whoever runs the index, from the editor, the command line or CI.
