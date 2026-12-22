@@ -615,7 +615,8 @@ function setActivity(list: Activity[]): void {
 function renderAll(): void {
   const top = log.scrollTop;
   const stick = nearBottom();
-  log.replaceChildren(...entries.map(entryElement));
+  // Not .map(entryElement): its index would be taken for a side discussion's number.
+  log.replaceChildren(...entries.map((e) => entryElement(e)));
   if (entries.length) placeOriginNote();
   linkFiles(log);
   void drawDiagrams(log);
