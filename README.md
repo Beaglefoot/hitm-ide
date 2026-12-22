@@ -277,6 +277,24 @@ repository through `.vscode/dev.code-workspace`, since VS Code will not open the
 folder itself in a second window. **HITM: New conversation**
 starts a fresh session with its own ledger.
 
+## In another editor
+
+The terms server needs nothing from VS Code. An editor that runs language servers
+(Zed, say) can start it for Markdown with `node dist/termsServer.cjs --stdio` from a
+build, which runs the `terms` and `places` it finds in `dist/bin` beside it. It gets
+what any language client asks for: the term list's words as hover cards (plain
+Markdown), go to definition and find references, diagnostics on retired words with
+their quick fixes, hints on near matches, colours by semantic token, and the cards of
+document references, tickets and file paths. VS Code's client asks for more, which
+the server offers only to it: the cards drawn with chips, colours in code comments,
+term rename, places in conversations and the CodeLens on an ADR.
+`test/editorNeutral.test.ts` keeps it so: the server and `src/core/` import nothing
+from VS Code, and the server answers a plain client.
+
+The conversation panel, the sidebar and the outline are VS Code's. Another editor
+would show Claude in its own agent panel, with the `hitm` plugin's tools, hooks and
+skills (`tools/`) for the terms and the ledger; that is P108.
+
 ## How it fits together
 
 - `src/core/session.ts` holds one Claude session through the Agent SDK, in

@@ -59,7 +59,7 @@ Claude ◄─Agent SDK─► extension host (Node) ◄─messages─► webview:
 - `src/core/` holds everything free of VS Code; the panel page is plain web code.
 
 **Decided**
-- ADR 20261208-160104: VS Code first, with the terms server and the panel page kept editor-neutral
+- ADR 20261222-093543: VS Code first, and what carries to another editor is the tools and the terms server, not the panel
 - ADR 20261208-160105: HITM builds its own conversation panel on the Agent SDK
 - ADR 20261208-160106: What the team shares is in git; session ledgers stay local
 
@@ -424,9 +424,18 @@ names its term as `[[hover card]]` in its label.
 
 ## Portability
 
-Keep the terms server and the panel page editor-neutral. Zed extensions cannot draw
-panels or webviews today; they can use language servers, so the terms server works
-there as is.
+What carries to another editor is the tools and the terms server. The tools in
+`tools/` (`terms`, `dec`, `places`, and the `hitm` plugin's hooks and skills) work
+wherever Claude Code runs. The terms server runs in any editor with a language
+client, which gets the plain tier: hover cards as Markdown, definition, references,
+diagnostics, quick fixes and semantic tokens; VS Code's client asks for the rest.
+The conversation panel, the sidebar and the outline are VS Code's: Zed extensions
+cannot draw panels or webviews, and Zed shows Claude in its own agent panel, so a
+page kept neutral would have nowhere to show.
+
+**Decided**
+- ADR 20261222-093543: VS Code first, and what carries to another editor is the tools and the terms server, not the panel
+- ADR 20261208-160151: The terms language server is TypeScript in this repository, and editor-neutral
 
 ## Development
 

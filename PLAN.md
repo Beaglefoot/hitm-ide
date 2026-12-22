@@ -144,7 +144,8 @@ direct needs are listed; the list stays after the item is done.
 
 ## [Portability](DESIGN.md#portability)
 
-- [ ] P52: Keep the terms server and the panel page editor-neutral, so Zed can follow (needs: P26)
+- [x] P52: The terms server and `src/core/` stay usable without VS Code, checked by tests: neither imports it, and the server answers a plain LSP client with no HITM options (hover, go to definition, diagnostics, quick fixes); the panel page is VS Code's (needs: P26) ([portability](DESIGN.md#portability))
+- [ ] P108: Zed: an extension that starts the terms server for Markdown, and a way to install the `hitm` plugin into Claude Code outside the panel, so Zed's agent panel gets the terms and the ledger (needs: P52)
 
 ## [Development](DESIGN.md#development)
 

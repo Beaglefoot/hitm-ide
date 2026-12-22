@@ -1,6 +1,6 @@
 ---
 id: 20261208-160104
-status: active
+status: replaced by 20261222-093543
 date: 2026-11-06
 topic: architecture
 ---
