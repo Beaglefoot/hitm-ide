@@ -8,6 +8,8 @@ export function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewOptions 
   return {
     enableScripts: true,
     retainContextWhenHidden: true,
+    // Cmd+F opens VS Code's find widget over the page.
+    enableFindWidget: true,
     localResourceRoots: [vscode.Uri.joinPath(extensionUri, "dist")],
   };
 }
