@@ -280,9 +280,6 @@ for a hover card in HITM, and is replaced by a new one rather than edited.
 - ADR 20261217-115717: The extension always runs the `dec` it ships, and Claude finds it on PATH with `terms`
 - ADR 20261217-115718: CI installs `dec` with pip from hitm-ide's git URL at a `dec-v` tag
 
-Later: decisions as comment threads on lines (open, resolved), like review
-threads.
-
 **Open**
 - Whether a promotion can also go to the user level (the user's `CLAUDE.md` or
   Claude's memory) for decisions about how the user works, not about the project.

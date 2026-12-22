@@ -98,7 +98,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P36: Decisions cited in code and commit messages: hover cards and F12 on `ADR id` and `[[adr:id]]` in any file (Markdown had them with P32); coloured as in Markdown; decisions offered in the commit message box; `ADR id` in the terminal links its file ([decisions](DESIGN.md#decisions))
 - ~~P88: A CodeLens from git blame: lines whose last commit cites a decision, though the code does not ("why is this line like that?")~~ Dropped: Claude writes most code and can cite the decision in a comment there ([why](DESIGN.md#decisions))
 - [x] P90: Claude cites the ADR it carries out in a code comment where the code carries it out, so the code says why it is like that: the `dec` plugin's session rule, in a checkout with ADRs ([decisions](DESIGN.md#decisions))
-- [ ] P37: Decisions as comment threads on lines (needs: P32)
+- ~~P37: Decisions as comment threads on lines~~ Dropped: open decisions are the ledger's rows, and a settled one is cited in a comment at the line it shapes ([why](DESIGN.md#decisions))
 - [x] P104: `dec promote N --amends ID` appends a decided row to an ADR whose title it leaves true, under `## Amended <date>` with its origin, the text above left as written; the `/dec promote` skill amends where the title holds and replaces where it does not ([decisions](DESIGN.md#decisions))
 - [x] P106: Fold the ADRs that only changed a detail of an earlier one into it as amendments (19 of them, the index 170 to 151 lines), their citations pointed at the earlier id; the origin archive keeps the transcripts amendments name ([decisions](DESIGN.md#decisions))
 
