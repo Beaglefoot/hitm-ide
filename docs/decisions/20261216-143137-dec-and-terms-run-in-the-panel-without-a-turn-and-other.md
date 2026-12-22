@@ -1,6 +1,6 @@
 ---
 id: 20261216-143137
-status: active
+status: replaced by 20261222-161102
 date: 2026-12-16
 topic: conversation-panel
 origin: session f4dc8cb2 #6

@@ -123,7 +123,9 @@ included (see [Index and navigation](#index-and-navigation)).
 - ADR 20261208-160144: List rows have no buttons; a row's actions are in its card
 - ADR 20261208-160156: The composer has the focus when a panel comes to the front
 - ADR 20261208-160130: Ctrl+C and Esc stop the turn
-- ADR 20261216-143137: `/dec` and `/terms` run in the panel without a turn, and other slash commands go to Claude as typed
+- ADR 20261222-161102: `/dec`, `/terms` and `/clear` run in the panel without a turn, and other slash commands go to Claude Code as typed
+- ADR 20261222-161109: A slash command Claude Code shows only in its terminal opens in a VS Code terminal, in a session of its own
+- ADR 20261222-161110: `/resume` opens the session picker
 - ADR 20261208-160137: The `/` list comes from a Claude Code process started only to ask for it
 - ADR 20261216-143145: `@` completes files, folders and the conversation's references in one list, ranked by key and name
 - ADR 20261208-160138: The composer stays a plain text box, with references drawn on a layer beneath

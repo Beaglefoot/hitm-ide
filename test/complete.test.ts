@@ -130,8 +130,20 @@ test("/ lists Claude Code's commands with the panel's own, without internal or r
     { name: "compact", description: "Free up context", argumentHint: "<instructions>" },
     { name: "compact", description: "again", argumentHint: "" },
   ]);
-  assert.deepEqual(list.map((c) => c.name), ["dec", "compact", "terms"]);
+  assert.deepEqual(list.map((c) => c.name), ["dec", "compact", "terms", "clear"]);
   assert.equal(list[0].description, "ledger skill");
+});
+
+test("/clear is listed as the panel runs it, a new conversation, even when Claude Code describes it", () => {
+  const list = commandList([{ name: "clear", description: "Clear conversation history and free up context", argumentHint: "" }]);
+  assert.deepEqual(list.map((c) => c.name), ["clear", "dec", "terms"]);
+  assert.match(list[0].description, /new conversation/);
+});
+
+test("/resume is listed as the panel runs it, the session picker", () => {
+  const list = commandList([{ name: "resume", description: "Resume a conversation", argumentHint: "[id]" }]);
+  assert.match(list[0].description, /session picker/);
+  assert.equal(list[0].argumentHint, "");
 });
 
 test("/ matches names at the start first, and inserts the command", () => {

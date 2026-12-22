@@ -39,7 +39,8 @@
       {
         "command": "hitm.newConversation",
         "title": "New conversation",
-        "category": "HITM"
+        "category": "HITM",
+        "icon": "$(add)"
       },
       {
         "command": "hitm.openSession",
@@ -202,6 +203,11 @@
     },
     "menus": {
       "editor/title": [
+        {
+          "command": "hitm.newConversation",
+          "when": "activeWebviewPanelId == 'hitm.conversation'",
+          "group": "navigation"
+        },
         {
           "command": "hitm.openSession",
           "when": "activeWebviewPanelId == 'hitm.conversation'",

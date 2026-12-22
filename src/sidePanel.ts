@@ -5,7 +5,8 @@ import * as vscode from "vscode";
 import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { randomUUID } from "node:crypto";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
-import { handleCommand, isPromote, parseCommand } from "./core/commands.ts";
+import { handleCommand, isNewConversation, isPromote, isResume, parseCommand, typedCommand } from "./core/commands.ts";
+import { openInTerminal } from "./terminalCommand.ts";
 import { expandTypedSkill } from "./core/skills.ts";
 import { toolSummary } from "./core/activity.ts";
 import { toolCall } from "./toolCalls.ts";
@@ -156,6 +157,8 @@ export class SidePanel {
       },
       {
         entry: (entry) => this.addEntry(entry),
+        // ADR 20261222-161109: a command Claude Code shows only in its terminal opens in one.
+        terminalOnly: (command) => void this.openInTerminal(command),
         busy: (busy) => {
           this.busy = busy;
           this.post({ type: "busy", busy });
@@ -387,9 +390,21 @@ export class SidePanel {
    * A slash command. `/dec` and `/terms` run here against the main session's
    * ledger; their skills would use this side session's own. A skill with a shell
    * step goes to Claude with the step already run: permission mode "default"
-   * cannot check it. Other commands go to Claude as typed.
+   * cannot check it. `/clear` is refused: it belongs to the main conversation.
+   * `/resume` opens the session picker. Other commands go to Claude as typed; one
+   * Claude Code shows only in its terminal UI opens in a terminal.
    */
   private async command(text: string): Promise<void> {
+    // ADR 20261222-161110: `/resume` opens the session picker.
+    if (isResume(text)) {
+      await vscode.commands.executeCommand("hitm.openSession");
+      return;
+    }
+    if (isNewConversation(text)) {
+      // ADR 20261222-161102: refused in a side discussion, whose messages and numbers clearing Claude's context would leave.
+      this.addEntry({ id: randomUUID(), kind: "command", text, output: "A side discussion cannot be cleared. Type /clear in the main conversation to start a new one." });
+      return;
+    }
     const c = parseCommand(text);
     if (!c) {
       this.addEntry({ id: randomUUID(), kind: "command", text });
@@ -405,6 +420,14 @@ export class SidePanel {
     this.addEntry({ id: randomUUID(), kind: "command", text, output: done.output });
     if (done.note) this.notes.push(done.note);
     if (done.prompt) await this.sendToClaude([...this.notes.splice(0), done.prompt].join("\n\n"));
+  }
+
+  /** Opens COMMAND, which Claude Code shows only in its terminal UI, in a terminal, and says so under the line typed. */
+  private async openInTerminal(command: string): Promise<void> {
+    const typed = typedCommand(command, this.side.entries);
+    const said = await openInTerminal(typed, this.main.cwd);
+    const entry = this.side.entries.findLast((e) => e.kind === "command" && e.text === typed);
+    this.addEntry(entry ? { ...entry, output: said } : { id: randomUUID(), kind: "status", text: said });
   }
 
   private async sendToClaude(text: string): Promise<void> {

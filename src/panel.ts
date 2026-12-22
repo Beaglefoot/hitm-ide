@@ -12,7 +12,8 @@ import type { CanUseTool, PermissionResult } from "@anthropic-ai/claude-agent-sd
 import { toolSummary } from "./core/activity.ts";
 import { toolCall } from "./toolCalls.ts";
 import { ask, ClaudeSession, forkSession, type ContextUsage } from "./core/session.ts";
-import { handleCommand, parseCommand } from "./core/commands.ts";
+import { handleCommand, isNewConversation, isResume, parseCommand, typedCommand } from "./core/commands.ts";
+import { openInTerminal } from "./terminalCommand.ts";
 import { FileResolver } from "./core/files.ts";
 import { adrFile } from "./core/documentStore.ts";
 import type { Completion } from "./core/complete.ts";
@@ -440,6 +441,8 @@ export class ConversationPanel implements SideOwner {
       },
       {
         entry: (entry) => this.addEntry(entry),
+        // ADR 20261222-161109: a command Claude Code shows only in its terminal opens in one.
+        terminalOnly: (command) => void this.openInTerminal(command),
         busy: (busy) => {
           this.busy = busy;
           this.post({ type: "busy", busy });
@@ -669,10 +672,19 @@ export class ConversationPanel implements SideOwner {
 
   /**
    * A slash command. `/dec` and `/terms` run here, and Claude hears about them with
-   * the next message. Other commands go to Claude as typed, without a message
-   * number, which would stop Claude Code from reading them as commands.
+   * the next message. `/clear` starts a new conversation and `/resume` opens the
+   * session picker. Other commands go to Claude as typed, without a message number,
+   * which would stop Claude Code from reading them as commands; one Claude Code
+   * shows only in its terminal UI opens in a terminal.
    */
   private async command(text: string): Promise<void> {
+    // ADR 20261222-161102: `/clear` starts a new conversation here; Claude Code would clear only its own context.
+    if (isNewConversation(text)) return this.reset();
+    // ADR 20261222-161110: `/resume` opens the session picker.
+    if (isResume(text)) {
+      await vscode.commands.executeCommand("hitm.openSession");
+      return;
+    }
     const c = parseCommand(text);
     if (!c) {
       this.addEntry({ id: randomUUID(), kind: "command", text });
@@ -682,6 +694,14 @@ export class ConversationPanel implements SideOwner {
     this.addEntry({ id: randomUUID(), kind: "command", text, output: done.output });
     if (done.note) this.notes.push(done.note);
     if (done.prompt) await this.sendToClaude([...this.notes.splice(0), done.prompt].join("\n\n"));
+  }
+
+  /** Opens COMMAND, which Claude Code shows only in its terminal UI, in a terminal, and says so under the line typed. */
+  private async openInTerminal(command: string): Promise<void> {
+    const typed = typedCommand(command, this.saved.entries);
+    const said = await openInTerminal(typed, this.cwd);
+    const entry = this.saved.entries.findLast((e) => e.kind === "command" && e.text === typed);
+    this.addEntry(entry ? { ...entry, output: said } : { id: randomUUID(), kind: "status", text: said });
   }
 
   /** Sends text to Claude; a user message's transcript entry takes the id of its entry here. */

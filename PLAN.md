@@ -48,6 +48,8 @@ direct needs are listed; the list stays after the item is done.
 - [x] P78: A plan item's hover card lists what it needs (`(needs: P26, P39)`), each by its text and whether it is done, and says when the item is ready ([references](DESIGN.md#references-in-text))
 - [x] P75: The model in use (from the session's `init`) at the right end of the top bar, the spinner to its left; click to switch it for this conversation. Side discussions show their own ([panel](DESIGN.md#conversation-panel))
 - [x] P116: Cmd+F finds text in the conversation panel, side discussions and sessions open read-only, with VS Code's own find widget; a folded tool call's text is found once it is opened ([panel](DESIGN.md#conversation-panel))
+- [x] P117: Start a new conversation from the panel: `/clear` (or `/reset`, `/new`) does what **New conversation** does, and a **+** button in the panel's title bar runs it; in a side discussion `/clear` says it belongs to the main conversation ([panel](DESIGN.md#conversation-panel))
+- [x] P118: A slash command Claude Code shows only in its terminal UI (`/mcp`, `/permissions`, `/plugin`, …, found from its answer) opens in a VS Code terminal as `claude "/mcp"`, a session of its own, and the conversation says so; `/resume` opens Open session ([panel](DESIGN.md#conversation-panel))
 
 ## [Side discussions](DESIGN.md#side-discussions)
 

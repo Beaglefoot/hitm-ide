@@ -35,7 +35,8 @@ Or run **Extensions: Install from VSIX…** from the command palette.
 ## Start
 
 Open a project folder and run **HITM: Open conversation** from the command palette.
-**HITM: New conversation** starts a fresh session with its own decision ledger.
+**HITM: New conversation**, the **+** in the panel's title bar or `/clear` in the
+composer starts a fresh session with its own decision ledger.
 
 ## Using it
 
@@ -151,8 +152,12 @@ Stop hook included, not only a hint here.
 tokens; Claude reads it with your next message. `/dec sync`, `/dec promote N`,
 `/terms sync` and `/terms scan` go to Claude with the skill's instructions;
 `/dec promote N` from a side discussion goes to the main conversation, since a side
-discussion never edits files. Other slash commands go to
-Claude as typed.
+discussion never edits files. `/clear` starts a new conversation, as **New
+conversation** does, and `/resume` opens **Open session**. Other slash commands go
+to Claude Code as typed, and its answer shows as a reply, as `/usage` and
+`/context` do. A command Claude Code shows only in its own terminal screen, such
+as `/mcp`, `/permissions` or `/plugin`, opens in a VS Code terminal instead, in a
+Claude Code session of its own, and the conversation says so under the command.
 
 Select a word or a short phrase (up to six words) in any message, in any panel, and
 **Propose term** shows beside **Discuss** when no entry has the word yet. It asks

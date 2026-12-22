@@ -223,16 +223,27 @@ export function commandCompletions(commands: CommandInfo[], query: string): Comp
   return query ? out.sort(byScore) : out.sort((a, b) => a.label.localeCompare(b.label));
 }
 
+const NEW_CONVERSATION = "Starts a new conversation; this one stays in Open session.";
+
 /** The panel's own commands, which run without Claude: listed even when their skills are not installed. */
 const PANEL_COMMANDS: CommandInfo[] = [
   { name: "dec", description: "This session's decision ledger. Runs in the panel.", argumentHint: "[N [answer] | add text -r rec | sync | reopen N]" },
   { name: "terms", description: "The project's term list. Runs in the panel.", argumentHint: "[N [term] | scan PATH... | sync]" },
+  { name: "clear", description: NEW_CONVERSATION, argumentHint: "" },
 ];
 
+/** Claude Code's commands the panel runs itself, described as the panel does them, in place of Claude Code's text. */
+const PANEL_RUNS: Record<string, string> = {
+  clear: NEW_CONVERSATION,
+  reset: NEW_CONVERSATION,
+  new: NEW_CONVERSATION,
+  resume: "Opens a session of this project, from the session picker.",
+};
+
 /**
- * The list `/` completes: Claude Code's, with the panel's `/dec` and `/terms` added
- * when missing, and without internal commands (names starting with `_`) or
- * repeated names.
+ * The list `/` completes: Claude Code's, with the panel's `/dec`, `/terms` and
+ * `/clear` added when missing, the panel's text for the commands it runs itself,
+ * and without internal commands (names starting with `_`) or repeated names.
  */
 export function commandList(fromClaude: CommandInfo[]): CommandInfo[] {
   const seen = new Set<string>();
@@ -240,7 +251,8 @@ export function commandList(fromClaude: CommandInfo[]): CommandInfo[] {
   for (const c of [...fromClaude, ...PANEL_COMMANDS]) {
     if (c.name.startsWith("_") || seen.has(c.name)) continue;
     seen.add(c.name);
-    out.push({ name: c.name, description: c.description ?? "", argumentHint: c.argumentHint ?? "" });
+    const own = PANEL_RUNS[c.name];
+    out.push({ name: c.name, description: own ?? c.description ?? "", argumentHint: own ? "" : (c.argumentHint ?? "") });
   }
   return out;
 }

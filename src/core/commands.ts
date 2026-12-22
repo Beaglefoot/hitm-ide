@@ -24,6 +24,36 @@ export function parseCommand(text: string): Command | undefined {
   return m ? { tool: (m[1] ?? m[2]) as Tool, args: (m[3] ?? "").trim() } : undefined;
 }
 
+/**
+ * `/clear`, or Claude Code's other names for it, `/reset` and `/new`: the panel
+ * starts a new conversation, as New conversation does, rather than send it to Claude.
+ */
+export function isNewConversation(text: string): boolean {
+  return /^\/(?:clear|reset|new)$/.test(text.trim());
+}
+
+/** `/resume`: the panel opens its own session picker, since a terminal resuming the panel's session would run it twice. */
+export function isResume(text: string): boolean {
+  return /^\/resume(?:\s|$)/.test(text.trim());
+}
+
+/**
+ * The command, such as `/mcp`, when Claude Code's answer to it says it shows it only
+ * in its terminal UI: "/help isn't available in this environment.", or "… Use `/mcp`
+ * in the terminal for details." Read from the answer, so commands Claude Code adds or
+ * changes are handled without a list here.
+ */
+export function terminalOnly(answer: string): string | undefined {
+  if (!/isn't available in this environment|in the terminal for details/.test(answer)) return undefined;
+  return /(?:^|[\s`])(\/[\w:-]+)/.exec(answer)?.[1];
+}
+
+/** The line the user typed for COMMAND, the last of ENTRIES' commands that starts with it, or the command alone. */
+export function typedCommand(command: string, entries: Array<{ kind: string; text: string }>): string {
+  const typed = entries.findLast((e) => e.kind === "command" && e.text.split(/\s+/)[0] === command);
+  return typed?.text ?? command;
+}
+
 /** `/dec promote N` without a title: Claude writes the ADR, then runs it with one. */
 export function isPromote(c: Command): boolean {
   const words = c.args.split(/\s+/);

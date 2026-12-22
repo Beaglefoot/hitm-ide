@@ -6,7 +6,7 @@ import type { CanUseTool, ModelInfo, Options, Query, SDKMessage, SDKUserMessage,
 import { randomUUID } from "node:crypto";
 import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
-import { bundledPlugin, pathWithBundled } from "./commands.ts";
+import { bundledPlugin, pathWithBundled, terminalOnly } from "./commands.ts";
 import { claudeCode } from "./claudeCode.ts";
 import { markupPrompt } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
@@ -55,6 +55,12 @@ export interface SessionEvents {
   model?(id: string): void;
   /** An MCP tool Claude called returned, such as a tracker read. */
   toolResult?(call: ToolResult): void;
+  /**
+   * Claude Code answered a slash command, such as `/mcp`, by saying it shows it only in
+   * its terminal UI. With this event the answer is not shown as a reply: the listener
+   * opens the command there.
+   */
+  terminalOnly?(command: string): void;
 }
 
 /** What an MCP tool was asked and what it returned. */
@@ -347,6 +353,13 @@ export class ClaudeSession {
     if (m.type === "assistant") {
       // Subagents' own messages stay out of the conversation.
       if (m.parent_tool_use_id) return;
+      // A command's answer is a message Claude Code writes itself, under the model "<synthetic>".
+      const answer = m.message.model === "<synthetic>" ? m.message.content.map((b) => (b.type === "text" ? b.text : "")).join("") : "";
+      const command = answer && this.on.terminalOnly ? terminalOnly(answer) : undefined;
+      if (command) {
+        this.on.terminalOnly!(command);
+        return;
+      }
       this.lastReply = m.uuid;
       for (const block of m.message.content) {
         if (block.type === "text" && block.text.trim()) {
