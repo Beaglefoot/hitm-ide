@@ -1,5 +1,9 @@
 {
   // The debugger's network view sometimes makes the dev host abort while it
   // starts, so the F5 window vanishes. Nothing here uses the view.
-  "debug.javascript.enableNetworkView": false
+  "debug.javascript.enableNetworkView": false,
+  // The build copies tools/ into dist/ on every run; Pylance ignores .gitignore,
+  // so it would analyse each copy again and see every module three times.
+  // include, not exclude, keeps Pylance's own excludes (node_modules, dot folders).
+  "python.analysis.include": ["tools"]
 }
