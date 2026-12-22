@@ -2,7 +2,7 @@
   "name": "hitm-ide",
   "displayName": "HITM",
   "description": "A conversation panel for working with Claude: replies with hover cards for terms, decisions, tickets and files, and diagrams.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "beaglefoot",
   "icon": "media/hitm.png",
   "repository": {
