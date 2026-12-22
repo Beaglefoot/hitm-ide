@@ -152,7 +152,7 @@ direct needs are listed; the list stays after the item is done.
 - [x] P110: One VSIX for every platform from `npm run package`: the Agent SDK under `dist/node_modules`, and no other `node_modules`; the panel runs the Claude Code installed on the machine (`hitm.claudePath`, else `PATH`), and says what to do when there is none, or its version is older than the SDK's or of another major version (needs: P109) ([release](DESIGN.md#release))
 - [x] P111: `THIRD-PARTY-NOTICES.md` in the VSIX, written by the build from the bundles' metafiles, with the SDK, Pygments and the stemmers' Python port, each with its source ([release](DESIGN.md#release))
 - [x] P112: README.md for the extension's users, which is also its page in VS Code; how to build, run, check and release it in DEVELOPMENT.md ([release](DESIGN.md#release))
-- [ ] P113: Release on a `v…` tag: the checks, the VSIX, and a GitHub Release with the CHANGELOG's notes, in `.github/workflows/release.yml`; done once a tag has run it (needs: P110, P111) ([release](DESIGN.md#release))
+- [x] P113: Release on a `v…` tag: the checks, the VSIX, and a GitHub Release with the CHANGELOG's notes, in `.github/workflows/release.yml`; first run for v0.1.0 (needs: P110, P111) ([release](DESIGN.md#release))
 - [ ] P114: Windows: launchers for `terms`, `dec` and `places`, which run by their `#!` line today, and Python found as `python` or `py` too (needs: P110)
 - [x] P115: An icon designed for HITM: a hover card over a word in the term colour, as the extension's own and, as a glyph, in the activity bar (needs: P109)
 
