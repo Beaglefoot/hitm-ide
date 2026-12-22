@@ -19,6 +19,11 @@ language are its variants.
   conversations, run `terms where <N|term|word>` instead of grepping: it answers from
   an index of the project's files and of the transcripts Claude Code keeps for it, kept
   up to date as they change.
+- To find where something was said in this project's conversations, the user's
+  messages or your replies, run `places search <text>` instead of grepping the
+  transcripts: it lists each message that holds the text, in any case, the session
+  changed last first, as `cdf890cd M4 (you): <the line>`. Cite one as "M4 in
+  cdf890cd".
 - Record what the index cannot see: `terms seen <word>` for a word that came up in
   the conversation, `terms check <file>` for a document outside the project. `terms
   alias <N> -w <word> @ <file:line>` adds a new word for a known idea.
