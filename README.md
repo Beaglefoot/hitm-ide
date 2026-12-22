@@ -123,6 +123,13 @@ tokens; Claude reads it with your next message. `/dec sync`, `/dec promote N`,
 discussion never edits files. Other slash commands go to
 Claude as typed.
 
+Select a word or a short phrase (up to six words) in any message, in any panel, and
+**Propose term** shows beside **Discuss** when no entry has the word yet. It asks
+the idea the word names, in one sentence, then the term to recommend: the selected
+word, or another you type, which becomes a word of the entry too. It files the
+entry with `terms propose`, which notes the panel's newest message as its origin,
+and Claude hears of it with your next message.
+
 A tool call shows as one line, red if it failed. Click it to see the whole call and
 what it returned: for a command, Claude's description, the command and its output;
 for an edit or a write, a diff (a new file as its code), with the lines it added and
@@ -316,8 +323,11 @@ skills (`tools/`) for the terms and the ledger; that is P108.
 - `src/core/snapshot.ts` reads and watches the term list and the ledger.
 - `src/core/documents.ts` reads a Markdown file into its document references
   (headings, numbered items, a decision file as one item) and resolves what a reference
-  names, in the extension and the page. `src/core/documentStore.ts` finds the project's Markdown files, rereads the
-  ones that changed and watches the folder; `src/documents.ts` holds the items for the
+  names, in the extension and the page. `src/core/documentStore.ts` finds the project's Markdown files,
+  however many, rereads the ones that changed and watches the folder; it keeps each
+  file's items in `.claude/hitm/documents.json` (which git is told to leave out), so a
+  window opening again reads only the files changed since, and after a change only
+  the files the watcher names; `src/documents.ts` holds the items for the
   window, tells the panels when they change, and runs `dec index` when the decision
   files do.
 - `src/termIndex.ts` runs `places index` when the panel opens a project and when its

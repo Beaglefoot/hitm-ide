@@ -50,7 +50,11 @@ export class Documents {
     this.store = new DocumentStore(cwd);
     this.current = [];
     this.indexed = "";
-    this.stopWatching = watchMarkdown(cwd, () => this.refresh());
+    const store = this.store;
+    this.stopWatching = watchMarkdown(cwd, (files) => {
+      store.changed(files);
+      this.refresh();
+    });
     this.refresh();
   }
 

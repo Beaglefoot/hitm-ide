@@ -522,23 +522,40 @@ details.side-merged, details.attached {
 }
 details.side-merged > summary, details.attached > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 details.side-merged .entry { margin: 8px 0; max-width: none; }
-#discuss {
+#selection-actions {
   position: fixed;
   z-index: 11;
+  display: flex;
+  gap: 6px;
+}
+#selection-actions[hidden] { display: none; }
+#selection-actions button {
   padding: 3px 10px;
   font-size: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+#selection-actions button[hidden] { display: none; }
+#discuss {
   /* Theme button colors can be translucent; lay them over the editor background. */
   background:
     linear-gradient(var(--vscode-button-background, #0e639c), var(--vscode-button-background, #0e639c)),
     var(--vscode-editor-background, #1e1e1e);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 #discuss:hover {
   background:
     linear-gradient(var(--vscode-button-hoverBackground, #1177bb), var(--vscode-button-hoverBackground, #1177bb)),
     var(--vscode-editor-background, #1e1e1e);
 }
-#discuss[hidden] { display: none; }
+#propose {
+  background:
+    linear-gradient(var(--vscode-button-secondaryBackground, #3a3d41), var(--vscode-button-secondaryBackground, #3a3d41)),
+    var(--vscode-editor-background, #1e1e1e);
+}
+#propose:hover {
+  background:
+    linear-gradient(var(--vscode-button-secondaryHoverBackground, #45494e), var(--vscode-button-secondaryHoverBackground, #45494e)),
+    var(--vscode-editor-background, #1e1e1e);
+}
 #sidebar { padding: 8px 16px; border-bottom: 1px solid var(--border); }
 #sidebar[hidden] { display: none; }
 .side-quote { margin: 0 0 8px; max-height: 8em; overflow-y: auto; white-space: pre-wrap; }

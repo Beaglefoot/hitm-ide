@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DocumentIndex, itemPrefixes, mergeItems, parseMarkdown, slug, splitNeeds } from "../src/core/documents.ts";
 import { documentCard } from "../webview/cards.ts";
-import { DocumentStore, markdownFiles } from "../src/core/documentStore.ts";
+import { CACHE_FILE, DocumentStore, markdownFiles } from "../src/core/documentStore.ts";
 
 const items = (file: string, text: string) => parseMarkdown(file, `/p/${file}`, text);
 const keys = (file: string, text: string) => items(file, text).map((i) => i.key);
@@ -165,7 +166,8 @@ test("the store reads a project's Markdown files, skipping what git ignores, and
 });
 
 test("this repo's own PLAN.md and DESIGN.md read cleanly", async () => {
-  const index = new DocumentIndex(await new DocumentStore(process.cwd()).read());
+  // In memory only: a test leaves the checkout as it was.
+  const index = new DocumentIndex(await new DocumentStore(process.cwd(), false).read());
   const p1 = index.get("P1");
   assert.equal(p1?.file, "PLAN.md");
   assert.ok(p1?.done);
@@ -175,4 +177,65 @@ test("this repo's own PLAN.md and DESIGN.md read cleanly", async () => {
   const plan = index.items.filter((i) => i.file === "PLAN.md").map((i) => i.text).join("\n");
   const linked = [...plan.matchAll(/\(DESIGN\.md#([\w-]+)\)/g)].map((m) => `DESIGN.md#${m[1]}`);
   assert.deepEqual(linked.filter((k) => !index.get(k)), []);
+});
+
+/** Writes FILE in DIR with TEXT, changed at one fixed time, so only its content and size can say it changed. */
+function rewriteKeepingTime(dir: string, file: string, text: string): void {
+  writeFileSync(join(dir, file), text);
+  utimesSync(join(dir, file), 1_767_225_600, 1_767_225_600);
+}
+
+test("P77: the items are kept in .claude/hitm/documents.json, and a new store reads only what changed since", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitm-docs-"));
+  writeFileSync(join(dir, "PLAN.md"), "# Plan\n- P1: a\n- P2: b\n- P3: c\n");
+  rewriteKeepingTime(dir, "api.md", "# Auth\n");
+  await new DocumentStore(dir).read();
+  const cache = JSON.parse(readFileSync(join(dir, CACHE_FILE), "utf8"));
+  assert.deepEqual(Object.keys(cache.files).sort(), ["PLAN.md", "api.md"]);
+  // Same size and time, other words: a store that reads the cache does not read the file.
+  rewriteKeepingTime(dir, "api.md", "# Note\n");
+  const kept = await new DocumentStore(dir).read();
+  assert.ok(kept.some((i) => i.key === "api.md#auth"));
+  // In memory only, the file is read.
+  assert.ok((await new DocumentStore(dir, false).read()).some((i) => i.key === "api.md#note"));
+  // A cache written for another folder is not used.
+  writeFileSync(join(dir, CACHE_FILE), JSON.stringify({ ...cache, root: "/elsewhere" }));
+  assert.ok((await new DocumentStore(dir).read()).some((i) => i.key === "api.md#note"));
+});
+
+test("P77: after the watcher names what changed, a read looks at those files and new ones only", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hitm-docs-"));
+  rewriteKeepingTime(dir, "a.md", "# One\n");
+  rewriteKeepingTime(dir, "b.md", "# Two\n");
+  const store = new DocumentStore(dir, false);
+  await store.read();
+  rewriteKeepingTime(dir, "a.md", "# Uno\n");
+  rewriteKeepingTime(dir, "b.md", "# Dos\n");
+  writeFileSync(join(dir, "c.md"), "# Three\n");
+  store.changed(["b.md"]);
+  const keys = (await store.read()).map((i) => i.key);
+  // a.md was not named, so it is trusted; b.md was looked at, but its time and size held.
+  assert.deepEqual(keys, ["a.md#one", "b.md#two", "c.md#three"]);
+  writeFileSync(join(dir, "b.md"), "# Two again\n");
+  store.changed(["b.md"]);
+  assert.ok((await store.read()).some((i) => i.key === "b.md#two-again"));
+  // A change the watcher could not name: every file is looked at.
+  writeFileSync(join(dir, "a.md"), "# One, longer\n");
+  store.changed(undefined);
+  store.changed(["b.md"]);
+  assert.ok((await store.read()).some((i) => i.key === "a.md#one-longer"));
+  // A read nothing was said before looks at every file too.
+  writeFileSync(join(dir, "a.md"), "# One, longer still\n");
+  assert.ok((await store.read()).some((i) => i.key === "a.md#one-longer-still"));
+});
+
+test("P77: no cap on the number of files, and git is told to leave the cache out", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "hitm-docs-")));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  mkdirSync(join(dir, "notes"));
+  for (let i = 0; i < 2100; i++) writeFileSync(join(dir, "notes", `n${i}.md`), `# Note ${i}\n`);
+  const items = await new DocumentStore(dir).read();
+  assert.equal(items.length, 2100);
+  assert.match(readFileSync(join(dir, ".git", "info", "exclude"), "utf8"), /^\/\.claude\/hitm\/documents\.json$/m);
+  assert.equal(execFileSync("git", ["status", "--porcelain", "--", ".claude"], { cwd: dir, encoding: "utf8" }), "");
 });

@@ -5,6 +5,7 @@
 import mermaid from "mermaid";
 import { splitMarked } from "../src/core/diagram.ts";
 import { findPassage } from "../src/core/passage.ts";
+import { proposable } from "../src/core/proposeTerm.ts";
 import { sentTexts, step, type Recall } from "../src/core/recall.ts";
 import { stopsTurn } from "../src/core/stopKey.ts";
 import {
@@ -1080,18 +1081,24 @@ log.addEventListener("scroll", () => {
     hover.pinned = undefined;
     card.hidden = true;
   }
-  discussButton.hidden = true;
+  hideSelectionActions();
 });
 
-// --- side discussions from a selection -------------------------------------------
+// --- side discussions and terms from a selection -----------------------------------
 
+const selectionActions = $<HTMLDivElement>("selection-actions");
+const proposeButton = $<HTMLButtonElement>("propose");
 let selected: { entryId: string; quote: string } | undefined;
 
-function onSelection(): void {
+function hideSelectionActions(): void {
+  selectionActions.hidden = true;
   discussButton.hidden = true;
+  proposeButton.hidden = true;
+}
+
+function onSelection(): void {
+  hideSelectionActions();
   selected = undefined;
-  // Side discussions start from the main conversation, or fork a session open read-only (P42).
-  if (view.kind === "side") return;
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return;
   const range = sel.getRangeAt(0);
@@ -1100,16 +1107,23 @@ function onSelection(): void {
   const quote = sel.toString().trim();
   if (!entry?.dataset.id || quote.length < 2 || !log.contains(entry)) return;
   selected = { entryId: entry.dataset.id, quote };
+  // Side discussions start from the main conversation, or fork a session open read-only (P42).
+  if (view.kind !== "side") {
+    discussButton.textContent = `Discuss${costs.discuss ? ` · ${costs.discuss}` : ""}`;
+    discussButton.title =
+      view.kind === "session"
+        ? "Open a read-only side discussion about the selected text, forked from this session where its turn ends."
+        : "Open a read-only side discussion about the selected text. The main discussion stays where it is.";
+    discussButton.hidden = false;
+  }
+  // ADR 20261222-125326: a word or short phrase no entry has yet can be proposed as a term, in any panel.
+  proposeButton.hidden = !proposable(quote, snapshot.terms);
+  if (discussButton.hidden && proposeButton.hidden) return;
   const r = range.getBoundingClientRect();
-  discussButton.textContent = `Discuss${costs.discuss ? ` · ${costs.discuss}` : ""}`;
-  discussButton.title =
-    view.kind === "session"
-      ? "Open a read-only side discussion about the selected text, forked from this session where its turn ends."
-      : "Open a read-only side discussion about the selected text. The main discussion stays where it is.";
-  discussButton.hidden = false;
-  const width = discussButton.offsetWidth;
-  discussButton.style.left = `${Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))}px`;
-  discussButton.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 40)}px`;
+  selectionActions.hidden = false;
+  const width = selectionActions.offsetWidth;
+  selectionActions.style.left = `${Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))}px`;
+  selectionActions.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 40)}px`;
 }
 
 log.addEventListener("mouseup", () => setTimeout(onSelection, 0));
@@ -1117,15 +1131,22 @@ log.addEventListener("keyup", (e) => {
   if (e.shiftKey) onSelection();
 });
 document.addEventListener("selectionchange", () => {
-  if (window.getSelection()?.isCollapsed) discussButton.hidden = true;
+  if (window.getSelection()?.isCollapsed) hideSelectionActions();
 });
-// Keep the selection when the button is pressed.
-discussButton.addEventListener("mousedown", (e) => e.preventDefault());
+// Keep the selection when a button is pressed.
+selectionActions.addEventListener("mousedown", (e) => e.preventDefault());
 discussButton.addEventListener("click", () => {
   if (!selected) return;
   vscode.postMessage({ type: "discuss", ...selected });
   window.getSelection()?.removeAllRanges();
-  discussButton.hidden = true;
+  hideSelectionActions();
+  selected = undefined;
+});
+proposeButton.addEventListener("click", () => {
+  if (!selected) return;
+  vscode.postMessage({ type: "proposeTerm", quote: selected.quote });
+  window.getSelection()?.removeAllRanges();
+  hideSelectionActions();
   selected = undefined;
 });
 

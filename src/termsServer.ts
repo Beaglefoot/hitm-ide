@@ -1245,7 +1245,8 @@ class DocRoot {
     this.dir = dir;
     this.files = new FileResolver(dir);
     this.store = new DocumentStore(dir);
-    this.stop = watchMarkdown(dir, () => {
+    this.stop = watchMarkdown(dir, (files) => {
+      this.store.changed(files);
       this.items = undefined;
       this.version++;
       // An item added or removed changes which references exist, and so their colours.

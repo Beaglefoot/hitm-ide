@@ -505,6 +505,8 @@ export type FromWebview =
   | { type: "listCommands" }
   /** Start a side discussion about text selected in an entry of the main one. */
   | { type: "discuss"; entryId: string; quote: string }
+  /** Propose a term from a word or short phrase selected in a message (P74). */
+  | { type: "proposeTerm"; quote: string }
   | { type: "openSide"; id: number }
   /** A click on [[M7]] or [[S1.M3]] that is not in this panel: the panel that has it shows it. */
   | { type: "openMessage"; key: string }

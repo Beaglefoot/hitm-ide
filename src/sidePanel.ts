@@ -22,6 +22,7 @@ import { commandsFor } from "./completion.ts";
 import { startModel } from "./core/models.ts";
 import { ModelPick, modelSetting } from "./modelPick.ts";
 import { askRenameTerm, codeNamesOfTerm, setCardLook, showRef, showTerm } from "./termsClient.ts";
+import { askProposeTerm, proposedNote } from "./proposeTerm.ts";
 import { editorThemes } from "./theme.ts";
 import { webviewHtml, webviewOptions } from "./webviewHtml.ts";
 
@@ -329,6 +330,11 @@ export class SidePanel {
       case "renameTerm":
         await askRenameTerm(this.main.cwd, m.id);
         return;
+      case "proposeTerm": {
+        const said = await askProposeTerm(this.main.cwd, this.side.sessionId, m.quote, this.main.snapshot.terms);
+        if (said) this.notes.push(proposedNote(said));
+        return;
+      }
       case "codeNames":
         this.post({ type: "codeNames", id: m.id, names: await codeNamesOfTerm(this.main.cwd, m.id) });
         return;

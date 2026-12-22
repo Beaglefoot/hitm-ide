@@ -31,6 +31,7 @@ import { activated, closed, lastActive, type Listed } from "./listed.ts";
 import { SidePanel, type SideOwner } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { askRenameTerm, codeNamesOfTerm, setCardLook, showRef, showTerm } from "./termsClient.ts";
+import { askProposeTerm, proposedNote } from "./proposeTerm.ts";
 import { editorThemes } from "./theme.ts";
 import { issueContextOf, tickets } from "./tickets.ts";
 import { documents } from "./documents.ts";
@@ -765,6 +766,11 @@ export class ConversationPanel implements SideOwner {
       case "discuss":
         await this.discuss(m.entryId, m.quote);
         return;
+      case "proposeTerm": {
+        const said = await askProposeTerm(this.cwd, this.session.id, m.quote, this.snapshot.terms);
+        if (said) this.notes.push(proposedNote(said));
+        return;
+      }
       case "openSide":
         this.openSide(m.id);
         return;

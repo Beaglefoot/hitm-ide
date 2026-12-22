@@ -27,6 +27,7 @@ import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
 import { readTranscript, toolCall } from "./toolCalls.ts";
 import { askRenameTerm, originAtCursor, setCardLook, showRef, showTerm, transcriptMessage } from "./termsClient.ts";
+import { askProposeTerm } from "./proposeTerm.ts";
 import { TRANSCRIPT_SCHEME } from "./core/indexPlaces.ts";
 import { editorThemes } from "./theme.ts";
 import { tickets } from "./tickets.ts";
@@ -589,6 +590,10 @@ class SessionView implements SideOwner {
       }
       case "discuss":
         await this.discuss(m.entryId, m.quote);
+        return;
+      case "proposeTerm":
+        // A session open read-only has no next message to tell Claude with.
+        await askProposeTerm(this.cwd, this.snapshot.sessionId, m.quote, this.snapshot.terms);
         return;
       case "fetchTicket":
         await tickets.fetch(m.key);

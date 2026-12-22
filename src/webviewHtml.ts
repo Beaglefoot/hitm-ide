@@ -50,7 +50,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, t
   </div>
   <div class="actions"><button type="submit" id="send">Send</button><button type="button" id="stop" title="Stop Claude (Ctrl+C, or Esc in the message box)" hidden>Stop</button></div>
 </form>
-<button type="button" id="discuss" hidden></button>
+<div id="selection-actions" hidden><button type="button" id="discuss" hidden></button><button type="button" id="propose" class="secondary" hidden title="Propose a term with the selected word: asks the idea it names and the term to recommend, then files it in the term list">Propose term</button></div>
 <div id="card" role="tooltip" hidden></div>
 <script type="module" nonce="${nonce}" src="${script}"></script>
 </body>

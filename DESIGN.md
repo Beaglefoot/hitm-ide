@@ -228,6 +228,7 @@ in one step; ADRs are left as they are.
 - ADR 20261217-102430: The `terms` folder came over whole: the tool, its tests, and the plugin around it
 - ADR 20261217-102448: Claude finds the bundled `terms` on PATH in the panel's sessions and VS Code's terminals, and nothing is linked into the home folder
 - ADR 20261217-192319: A term's origin is kept in its entry in the shared term list
+- ADR 20261222-125326: A term is proposed from a selection in the conversation panel only
 
 ## Decisions
 
