@@ -434,7 +434,7 @@ class SessionView implements SideOwner {
   }
 
   /**
-   * P42: Discuss forks this session at the end of the passage's turn, so Claude has
+   * ADR 20261216-144053 (amended): Discuss forks this session at the end of the passage's turn, so Claude has
    * read the session up to there; the side discussion is this session's, and records
    * its decisions in this session's ledger. A session Claude Code no longer keeps
    * cannot be forked: the side discussion starts from a digest, as a handoff does.

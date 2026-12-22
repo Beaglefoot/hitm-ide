@@ -793,7 +793,7 @@ function renderSidebar(): void {
   if (!side) return;
   const merged = side.status === "merged";
   const has = entries.some((e) => e.kind === "assistant");
-  // P42: a session open read-only takes no messages, so nothing is brought back to it until it is continued.
+  // ADR 20261216-144053 (amended): a session open read-only takes no messages, so nothing is brought back to it until it is continued.
   const of = view.kind === "side" ? view.of : undefined;
   sidebar.innerHTML =
     `<blockquote class="side-quote">${escapeHtml(side.quote)}</blockquote>` +
