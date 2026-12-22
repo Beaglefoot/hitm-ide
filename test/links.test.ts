@@ -1,13 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSessionLink, sessionLink } from "../src/core/links.ts";
+import { readFileSync } from "node:fs";
+import { EXTENSION_ID, parseSessionLink, sessionLink } from "../src/core/links.ts";
+
+test("the link's host is the extension's id, as package.json names it", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(EXTENSION_ID, `${manifest.publisher}.${manifest.name}`);
+});
 
 const S = "cdf890cd-73c5-42b0-89f7-9e559953339d";
 const M = "3f2a0000-1111-2222-3333-444455556666";
 
 test("a message's link names its session and its uuid, and reads back (ADR 20261216-144053)", () => {
   const link = sessionLink(S, M);
-  assert.equal(link, `vscode://local.hitm-ide/session/${S}?message=${M}`);
+  assert.equal(link, `vscode://beaglefoot.hitm-ide/session/${S}?message=${M}`);
   const uri = new URL(link);
   assert.deepEqual(parseSessionLink(uri.pathname, uri.search.slice(1)), { session: S, message: M });
 });

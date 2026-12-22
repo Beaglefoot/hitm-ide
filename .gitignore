@@ -9,3 +9,6 @@ __pycache__/
 .pytest_cache/
 tools/*/build/
 tools/*/*.egg-info/
+
+# Release packaging: staging folders and VSIXes
+/build/

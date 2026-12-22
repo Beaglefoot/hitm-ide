@@ -1,0 +1,48 @@
+# A release: on a `v…` tag, the extension's checks, then the VSIX, which serves every
+# platform, attached to a GitHub Release of the tag. The tag must name package.json's
+# version.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions pinned to their release's commit, as in tools.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.16"
+          python-version: "3.12"
+      - name: The tag names package.json's version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME, package.json $version"; exit 1; }
+      # The skills' shell steps are tested under zsh too, which the runner lacks.
+      - name: zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Package
+        run: npm run package
+      # The notes are the CHANGELOG's section for this version.
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v head="## $version" '$0 == head {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" build/vsix/*.vsix --title "HITM $version" --notes-file notes.md

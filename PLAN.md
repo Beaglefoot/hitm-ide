@@ -146,6 +146,16 @@ direct needs are listed; the list stays after the item is done.
 - [x] P52: The terms server and `src/core/` stay usable without VS Code, checked by tests: neither imports it, and the server answers a plain LSP client with no HITM options (hover, go to definition, diagnostics, quick fixes); the panel page is VS Code's (needs: P26) ([portability](DESIGN.md#portability))
 - [ ] P108: Zed: an extension that starts the terms server for Markdown, and a way to install the `hitm` plugin into Claude Code outside the panel, so Zed's agent panel gets the terms and the ledger (needs: P52)
 
+## [Release](DESIGN.md#release)
+
+- [x] P109: The manifest for a release: a publisher, a 128px icon, the repository, a CHANGELOG; the `hitm` plugin's author a person, not a team ([release](DESIGN.md#release))
+- [x] P110: One VSIX for every platform from `npm run package`: the Agent SDK under `dist/node_modules`, and no other `node_modules`; the panel runs the Claude Code installed on the machine (`hitm.claudePath`, else `PATH`), and says what to do when there is none, or its version is older than the SDK's or of another major version (needs: P109) ([release](DESIGN.md#release))
+- [x] P111: `THIRD-PARTY-NOTICES.md` in the VSIX, written by the build from the bundles' metafiles, with the SDK, Pygments and the stemmers' Python port, each with its source ([release](DESIGN.md#release))
+- [x] P112: README.md for the extension's users, which is also its page in VS Code; how to build, run, check and release it in DEVELOPMENT.md ([release](DESIGN.md#release))
+- [ ] P113: Release on a `v…` tag: the checks, the VSIX, and a GitHub Release with the CHANGELOG's notes, in `.github/workflows/release.yml`; done once a tag has run it (needs: P110, P111) ([release](DESIGN.md#release))
+- [ ] P114: Windows: launchers for `terms`, `dec` and `places`, which run by their `#!` line today, and Python found as `python` or `py` too (needs: P110)
+- [x] P115: An icon designed for HITM: a hover card over a word in the term colour, as the extension's own and, as a glyph, in the activity bar (needs: P109)
+
 ## [Development](DESIGN.md#development)
 
 - [x] P95: `/manual-test`: Claude checks what it can, makes the test files, and starts the development window with the files and sessions to test open (`.claude/manual-test.json`, reloaded when it changes, closed when the test is over); the guide leaves the user only looking and clicking ([development](DESIGN.md#development))

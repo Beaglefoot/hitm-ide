@@ -1,8 +1,8 @@
 // ADR 20261216-144053: a message's address outside the panel, a `vscode://` link
-// any app can open: vscode://local.hitm-ide/session/<id>?message=<uuid>.
+// any app can open: vscode://beaglefoot.hitm-ide/session/<id>?message=<uuid>.
 
 /** The extension's id, publisher and name from package.json: the link's host. */
-export const EXTENSION_ID = "local.hitm-ide";
+export const EXTENSION_ID = "beaglefoot.hitm-ide";
 
 const SESSION = /^\/session\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 /** A transcript message's uuid, or an entry id of the panel's own, which is one too. */

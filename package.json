@@ -3,7 +3,12 @@
   "displayName": "HITM",
   "description": "A conversation panel for working with Claude: replies with hover cards for terms, decisions, tickets and files, and diagrams.",
   "version": "0.1.0",
-  "publisher": "local",
+  "publisher": "beaglefoot",
+  "icon": "media/hitm.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Beaglefoot/hitm-ide.git"
+  },
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -80,6 +85,11 @@
     "configuration": {
       "title": "HITM",
       "properties": {
+        "hitm.claudePath": {
+          "type": "string",
+          "default": "",
+          "description": "The claude executable HITM runs, when it is not on PATH. Empty finds the installed Claude Code on PATH."
+        },
         "hitm.model": {
           "type": "string",
           "default": "",
@@ -209,6 +219,7 @@
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "typecheck": "tsc --noEmit -p . && uvx ruff@0.17.6 check tools",
+    "package": "npm run build && node release/package.mjs",
     "test": "node --test test/*.test.ts && uvx pytest@9.2.0 tools/places/scripts tools/terms/scripts tools/dec/scripts -q"
   },
   "dependencies": {
@@ -224,6 +235,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/vscode": "^1.100.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }

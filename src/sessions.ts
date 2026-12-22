@@ -85,12 +85,12 @@ export function registerSessions(ctx: vscode.ExtensionContext): void {
   context = ctx;
   ctx.subscriptions.push(
     vscode.commands.registerCommand("hitm.openSession", () => pickSession()),
-    // ADR 20261216-144053: vscode://local.hitm-ide/session/<id>?message=<uuid> opens the session at the message.
+    // ADR 20261216-144053: vscode://beaglefoot.hitm-ide/session/<id>?message=<uuid> opens the session at the message.
     vscode.window.registerUriHandler({
       handleUri(uri) {
         const link = parseSessionLink(uri.path, uri.query);
         if (link) return openSession(link.session, link.message);
-        void vscode.window.showWarningMessage(`HITM cannot open ${uri.toString(true)}: a link names a session, as vscode://local.hitm-ide/session/<id>?message=<uuid>.`);
+        void vscode.window.showWarningMessage(`HITM cannot open ${uri.toString(true)}: a link names a session, as vscode://beaglefoot.hitm-ide/session/<id>?message=<uuid>.`);
       },
     }),
     vscode.commands.registerCommand(HOVER_COMMANDS.origin, (origin?: Origin) => goToOrigin(origin)),

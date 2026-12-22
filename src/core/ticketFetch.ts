@@ -6,7 +6,7 @@
 // Both answer in one JSON shape, whatever the tracker. Free of VS Code.
 
 import type { CanUseTool, Options } from "@anthropic-ai/claude-agent-sdk";
-import { loadSdk } from "./session.ts";
+import { sdkQuery } from "./session.ts";
 import { MAX_CHILDREN, type ChildrenFacts, type TicketFacts } from "./tickets.ts";
 
 const LINK = {
@@ -96,7 +96,7 @@ async function ask(
   options: Options,
   schema: Record<string, unknown>,
 ): Promise<{ output: unknown; tokens: number; answers: number }> {
-  const { query } = await loadSdk();
+  const query = await sdkQuery();
   const q = query({ prompt, options: { ...options, persistSession: false, outputFormat: { type: "json_schema", schema } } });
   const seen: Array<{ type: string; message?: { content?: unknown } }> = [];
   for await (const m of q) {

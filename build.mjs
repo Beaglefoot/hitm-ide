@@ -1,6 +1,7 @@
 // Builds the extension host bundle (CommonJS, Node) and the webview bundle (browser).
 import * as esbuild from "esbuild";
 import { chmod, copyFile, cp, mkdir, rm } from "node:fs/promises";
+import { writeNotices } from "./release/notices.mjs";
 
 const watch = process.argv.includes("--watch");
 
@@ -78,6 +79,8 @@ if (watch) {
   for (const options of [host, termsServer, page, conversation]) await (await esbuild.context(options)).watch();
   console.log("watching");
 } else {
-  await Promise.all([esbuild.build(host), esbuild.build(termsServer), esbuild.build(page), esbuild.build(conversation)]);
+  const results = await Promise.all([host, termsServer, page, conversation].map((options) => esbuild.build({ ...options, metafile: true })));
+  // The licenses of what the bundles took code from, and of what ships beside them.
+  writeNotices(results.map((result) => result.metafile), "dist/THIRD-PARTY-NOTICES.md");
   console.log("built dist/");
 }

@@ -16,9 +16,14 @@ import { registerTermsServer } from "./termsClient.ts";
 import { registerManualTest } from "./manualTest.ts";
 import { editorThemes } from "./theme.ts";
 import { registerBundledTools } from "./bundledTools.ts";
+import { setClaudePath } from "./core/claudeCode.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   registerBundledTools(context, log);
+  // The panel runs the Claude Code installed on the machine; hitm.claudePath names one off PATH.
+  const claudePath = () => setClaudePath(vscode.workspace.getConfiguration("hitm").get<string>("claudePath"));
+  claudePath();
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("hitm.claudePath") && claudePath()));
   tickets.init(context, log);
   documents.init(log);
   termIndex.init(log);

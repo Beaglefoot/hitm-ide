@@ -435,6 +435,18 @@ page kept neutral would have nowhere to show.
 - ADR 20261222-093543: VS Code first, and what carries to another editor is the tools and the terms server, not the panel
 - ADR 20261208-160151: The terms language server is TypeScript in this repository, and editor-neutral
 
+## Release
+
+HITM is released as one VSIX for every platform, attached to a GitHub Release of a
+`v…` tag, and installed with **Install from VSIX…**. The panel runs the Claude Code
+installed on the user's machine, so the VSIX carries the Agent SDK without a binary;
+when there is none, or its version does not suit the SDK, the panel says what to do
+instead of starting. The bundles in `dist/` hold every other dependency, and
+`THIRD-PARTY-NOTICES.md` lists their licenses.
+
+**Open**
+- Windows: the tools run by their `#!` line, which Windows does not read.
+
 ## Development
 
 Building HITM, some checks need a person: a card, a colour, a panel drawn again.

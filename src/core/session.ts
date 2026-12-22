@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Activity, Entry, ToolDetail } from "./types.ts";
 import { Activities, toolSummary } from "./activity.ts";
 import { bundledPlugin, pathWithBundled } from "./commands.ts";
+import { claudeCode } from "./claudeCode.ts";
 import { markupPrompt } from "./prompt.ts";
 import { ReplyStream } from "./stream.ts";
 import { describeCall, resultText, rowCounts, withResult } from "./toolCall.ts";
@@ -101,6 +102,16 @@ let sdk: Promise<Sdk> | undefined;
 export const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
 
 /**
+ * The SDK's query, run on the Claude Code installed on the user's machine. Throws, with
+ * what to do, when there is none or its version does not suit the SDK.
+ */
+export async function sdkQuery(): Promise<Sdk["query"]> {
+  const [{ query }, claude] = await Promise.all([loadSdk(), claudeCode()]);
+  if ("error" in claude) throw new Error(claude.error);
+  return (params) => query({ ...params, options: { ...params.options, pathToClaudeCodeExecutable: claude.path } });
+}
+
+/**
  * Copies a session's transcript into a new session and returns its id. With
  * upTo, the copy stops at that message (inclusive), such as the last finished
  * reply of a session that is still working.
@@ -127,7 +138,7 @@ export interface Offered {
  * cost no tokens.
  */
 export async function offered(cwd: string): Promise<Offered> {
-  const { query } = await loadSdk();
+  const query = await sdkQuery();
   const never: AsyncIterable<SDKUserMessage> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
   const q = query({ prompt: never, options: { cwd, persistSession: false, settings: { disableAllHooks: true } } });
   try {
@@ -140,7 +151,7 @@ export async function offered(cwd: string): Promise<Offered> {
 
 /** One answer to one prompt, with no tools, hooks or saved transcript. */
 export async function ask(prompt: string, cwd: string, model?: string): Promise<string> {
-  const { query } = await loadSdk();
+  const query = await sdkQuery();
   const q = query({
     prompt,
     options: { cwd, tools: [], settingSources: [], persistSession: false, maxTurns: 1, ...(model ? { model } : {}) },
@@ -259,7 +270,7 @@ export class ClaudeSession {
   }
 
   private async start(): Promise<void> {
-    const { query } = await loadSdk();
+    const query = await sdkQuery();
     const o = this.options;
     const inbox = new Inbox();
     const markup = markupPrompt(o.documentPrefixes?.(), o.hasDecisions?.());

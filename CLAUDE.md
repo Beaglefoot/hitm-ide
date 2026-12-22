@@ -11,7 +11,9 @@ decisions, tickets, messages and files become symbols with hover cards and links
   **Decided**; ask the user about anything under **Open** or not covered.
 - [docs/decisions/](docs/decisions/INDEX.md): the ADRs, one decision each, with the
   reasons. The index below lists them.
-- [README.md](README.md): how to run it, how the code fits together, and the checks.
+- [README.md](README.md): what the extension does, for its users.
+- [DEVELOPMENT.md](DEVELOPMENT.md): how to run it, how the code fits together, the checks, and
+  how a release is made.
 - `tools/`: the command-line tools HITM is built on, one folder each with its own
   README ([tools/places](tools/places/README.md), [tools/terms](tools/terms/README.md),
   [tools/dec](tools/dec/README.md)); `tools/` is also the one `hitm` plugin, which only
@@ -41,4 +43,4 @@ decisions, tickets, messages and files become symbols with hover cards and links
 ## Checks
 
 `npm run typecheck`, `npm test` and `npm run build` must pass. To try a change, the
-user runs the dev window with F5 (see README).
+user runs the dev window with F5 (see DEVELOPMENT.md).
