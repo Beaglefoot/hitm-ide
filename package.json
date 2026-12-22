@@ -42,6 +42,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "hitm.searchConversations",
+        "title": "Search conversations…",
+        "category": "HITM",
+        "icon": "$(search)"
+      },
+      {
         "command": "hitm.goToOrigin",
         "title": "Go to origin",
         "category": "HITM"
@@ -187,6 +193,11 @@
       "editor/title": [
         {
           "command": "hitm.openSession",
+          "when": "activeWebviewPanelId == 'hitm.conversation'",
+          "group": "navigation"
+        },
+        {
+          "command": "hitm.searchConversations",
           "when": "activeWebviewPanelId == 'hitm.conversation'",
           "group": "navigation"
         }

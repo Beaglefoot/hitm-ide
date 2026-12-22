@@ -27,6 +27,12 @@ It is developed and released here, in hitm-ide, and ships bundled with `terms` a
   holds, each provider's places in files and in conversations; `places where KEY`
   lists every place a provider recorded for KEY (a word of the term list, say), files
   first, then conversations as `aaaa1111 M4 (you): pop-up (terms): <the line>`.
+  `places search TEXT` lists the messages of the project's conversations that hold
+  TEXT, in any case, the session changed last first, one a line as
+  `aaaa1111 M4 (you): <the line that matched>`; `--json` gives each as a JSON line
+  (session, message id, label, who, line, column, text, when the transcript changed),
+  printed as it is found, which the editor's **Search conversations** reads. It reads
+  the transcripts each time and keeps nothing: there is no index of their text.
   `places view SESSION…` writes each session's transcript as one text, a block per
   message headed by its label (`## M7 (you)`), as JSON with each message's first
   line, so a place's line and column land on the text the index read: the editor
@@ -66,7 +72,7 @@ reader for the project, or None when it has nothing to find there. A reader has:
 runs the cases in `scripts/references_cases.json`, which `test/citedPlaces.test.ts`
 runs too against the panel's rules, so the two read references alike. The indexer's
 own tests run with two providers of the tests' own: each provider's part, what a run
-reads again and for which provider, transcripts, `places where`, the old index's
+reads again and for which provider, transcripts, `places where`, `places search`, the old index's
 removal, and the Pygments pin.
 `npm run typecheck` runs ruff over `tools/` with `tools/ruff.toml`.
 

@@ -5,6 +5,7 @@ import { ConversationPanel, log, VIEW_TYPE, workspaceDir } from "./panel.ts";
 import { startOriginArchive } from "./originArchive.ts";
 import { registerOutline } from "./outlineView.ts";
 import { registerSessions } from "./sessions.ts";
+import { registerConversationSearch } from "./conversationSearch.ts";
 import { registerSidebar } from "./sidebarView.ts";
 import { SIDE_VIEW_TYPE } from "./sidePanel.ts";
 import { tickets } from "./tickets.ts";
@@ -25,6 +26,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerSidebar(context);
   registerOutline(context);
   registerSessions(context);
+  registerConversationSearch(context);
   registerGlossaryConflicts(context);
   registerTermsServer(context);
   registerManualTest(context);

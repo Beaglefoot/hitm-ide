@@ -17,6 +17,11 @@ usage: places [-d DIR] COMMAND
   places index              bring the index up to date and say what it holds
   places where KEY...       every place a provider recorded for KEY (a word of the
                             term list, ...), in files, then in conversations
+  places search [--json] TEXT...
+                            the messages of this project's conversations that hold
+                            TEXT, any case, newest session first: a line each, or
+                            with --json a JSON object a line {"session", "message",
+                            "label", "who", "line", "column", "text", "modified"}
   places view SESSION...    each session's transcript as the text a place in it is
                             shown in, as JSON: {SESSION: {"text", "messages"}},
                             MESSAGES each message's [id, first line], lines from 0
@@ -849,6 +854,62 @@ def transcript_view(path: str) -> dict:
     return {"text": "\n".join(out), "messages": messages}
 
 
+# ADR 20261218-170603: searching reads the transcripts as it searches, and keeps nothing.
+def search_transcript(path: str, needle: str):
+    """The messages of the transcript at PATH whose text holds NEEDLE, any case, in the
+    order they were said, as the index reads and numbers them: the user's own messages
+    and Claude's text, never tool calls. A fork's copy of its parent's history counts
+    in the numbering but is not searched, as the index lists no places in it. Each is
+    (message id, label, who, line, column, the line clipped around the match), for the
+    first line of the message that matches, lines from 1."""
+    needle = needle.casefold()
+    part = {"number": 0}
+    with open(path, "rb") as f:
+        for raw in f:
+            try:
+                item = json.loads(raw)
+            except ValueError:
+                continue
+            message = indexed_message(item)
+            if message is None or not isinstance(item.get("uuid"), str):
+                continue
+            copied = bool(item.get("forkedFrom"))
+            n = numbered(part, message, copied)
+            if copied or needle not in message.text.casefold():
+                continue
+            for line, text in enumerate(message.text.splitlines(), 1):
+                col = text.casefold().find(needle)
+                if col >= 0:
+                    # ADR 20261218-170554: its session, number, who wrote it, and its line.
+                    yield (item["uuid"], message_label(part.get("side"), n, message.who), message.who,
+                           line, col, around(text, col))
+                    break
+
+
+def search(root: str, needle: str):
+    """Every message of ROOT's conversations whose text holds NEEDLE, as it is found,
+    from the transcripts Claude Code keeps for ROOT, the one changed last first: a dict
+    each, as `places search --json` prints it."""
+    folder = transcripts_dir(root)
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".jsonl")]
+    except OSError:
+        return
+    dated = []
+    for name in names:
+        try:
+            dated.append((os.stat(os.path.join(folder, name)).st_mtime, name))
+        except OSError:
+            continue
+    for modified, name in sorted(dated, reverse=True):
+        try:
+            for uuid, label, who, line, col, text in search_transcript(os.path.join(folder, name), needle):
+                yield {"session": name[:-len(".jsonl")], "message": uuid, "label": label, "who": who,
+                       "line": line, "column": col, "text": text, "modified": int(modified * 1000)}
+        except OSError:
+            continue
+
+
 def index_transcripts(root: str, providers: list[Provider], old: dict) -> tuple[dict, dict]:
     """The sessions' part of the index, brought up to date with the transcripts Claude
     Code keeps for ROOT, those it has deleted dropped; and what the run says of them."""
@@ -991,6 +1052,23 @@ def main(argv: list[str]) -> None:
             sys.exit("places: where needs a key, such as a word of the term list")
         index, _ = update(root)
         print(where_text(index, " ".join(rest)))
+        return
+    if cmd == "search":
+        as_json = "--json" in rest
+        needle = " ".join(a for a in rest if a != "--json").strip()
+        if not needle:
+            sys.exit("places: search needs the text to look for")
+        found = False
+        try:
+            for hit in search(root, needle):
+                found = True
+                print(json.dumps(hit, ensure_ascii=False) if as_json
+                      else f"{hit['session'][:8]} {hit['label']}: {hit['text']}", flush=True)
+        except BrokenPipeError:  # the reader has what it wanted (`| head`, or the editor stopped it)
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            return
+        if not found and not as_json:
+            print(f"no message in this project's conversations holds '{needle}'")
         return
     if cmd == "view":
         if not rest:

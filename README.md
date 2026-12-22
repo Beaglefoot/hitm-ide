@@ -251,6 +251,12 @@ discussions are left out; they open from their main conversation.
 - The conversation it replaces, like one **New conversation** replaces, is kept for the
   picker (the last 100 per project) with its numbers, side discussions and outline labels.
 
+**HITM: Search conversations…** (also the search icon on the conversation panel) finds
+the messages that hold some text, yours and Claude's, in the project's sessions,
+newest session first, as `cdf890cd M4 (you)` with the line that matched; picking one
+opens its session at that message, as Open session does. It reads the transcripts as
+you type (`places search`) and keeps nothing.
+
 ## Run it
 
 ```bash
@@ -404,7 +410,9 @@ starts a fresh session with its own ledger.
 - `src/core/transcript.ts` turns a session's transcript, as the Agent SDK reads it
   back, into the panel's entries, and maps each message to the entry that shows it.
 - `src/sessions.ts` is **Open session**: the picker, the read-only panel, Continue, and
-  opening a session at a message. `src/conversations.ts` keeps the main conversation
+  opening a session at a message. `src/conversationSearch.ts` is **Search
+  conversations**, a quick pick over `places search --json`, whose lines
+  `src/core/conversationSearch.ts` reads. `src/conversations.ts` keeps the main conversation
   and the ones it replaced in global state.
 - `src/core/originArchive.ts` is the origin archive: which sessions the term list, the
   ledgers, the ADRs and the ticket records name as origins, the copy of their

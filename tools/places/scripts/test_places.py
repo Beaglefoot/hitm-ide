@@ -167,6 +167,60 @@ def test_view_writes_a_transcript_as_the_text_its_places_land_on(places, project
     assert text[starts["u3"] - 2] == "## M2 (you)"
 
 
+def write_session(tmp_path, project, sid, items, mtime):
+    """A transcript of raw entries for session SID, last changed at MTIME."""
+    folder = tmp_path / "claude-home" / "projects" / re.sub(r"[^a-zA-Z0-9]", "-", os.path.realpath(project))
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{sid}.jsonl"
+    path.write_text("".join(json.dumps(i) + "\n" for i in items))
+    os.utime(path, (mtime, mtime))
+
+
+def said(uuid, text, who="user", **more):
+    content = [{"type": "text", "text": text}] if who == "assistant" else text
+    return {"type": who, "uuid": uuid, "message": {"role": who, "content": content}, **more}
+
+
+def test_search_finds_messages_by_their_text_newest_session_first(places, project, tmp_path):
+    write_session(tmp_path, project, "old11111-0000", [said("o1", "An Apple a day")], 1000)
+    write_session(tmp_path, project, "new22222-0000", [
+        said("n1", "[M1] first"),
+        said("n2", "Here is\nthe APPLE you asked for", "assistant"),
+        said("n3", "a tool result", "user", isMeta=True),
+        said("n4", "[M2] no fruit here"),
+        said("n5", "[M3] apple again, apple twice"),
+    ], 2000)
+    result = places("search", "apple")
+    assert result.returncode == 0, result.stderr
+    # Any case, one line per message, Claude's replies too, numbered as the panel numbers them.
+    assert result.stdout.splitlines() == [
+        "new22222 M1 (Claude): the APPLE you asked for",
+        "new22222 M3 (you): apple again, apple twice",
+        "old11111 M1 (you): An Apple a day",
+    ]
+    hits = [json.loads(line) for line in places("search", "--json", "apple").stdout.splitlines()]
+    assert hits[0] == {"session": "new22222-0000", "message": "n2", "label": "M1 (Claude)", "who": "assistant",
+                       "line": 2, "column": 4, "text": "the APPLE you asked for", "modified": 2000000}
+    assert [h["message"] for h in hits] == ["n2", "n5", "o1"]
+    # Nothing is kept for it.
+    assert not (project / ".claude" / "hitm" / "index.json").exists()
+
+
+def test_search_numbers_a_side_discussion_and_skips_a_fork_s_copy(places, project, tmp_path):
+    write_session(tmp_path, project, "side3333-0000", [
+        said("c1", "[M1] a pear from the parent", forkedFrom={"sessionId": "x"}),
+        said("s1", "[Side discussion S2] The user selected this passage to discuss:\n\n> text\n\nwhy a pear?"),
+        said("s2", "[S2.M2] another pear"),
+    ], 1000)
+    assert places("search", "pear").stdout.splitlines() == [
+        "side3333 S2.M1 (you): why a pear?",
+        "side3333 S2.M2 (you): another pear",
+    ]
+    assert places("search", "plum").stdout == "no message in this project's conversations holds 'plum'\n"
+    assert places("search", "--json", "plum").stdout == ""
+    assert places("search").returncode == 1
+
+
 def test_the_index_is_local_and_the_one_terms_kept_before_is_removed(places, project):
     old = project / ".claude" / "terms.index.json"
     old.parent.mkdir()
