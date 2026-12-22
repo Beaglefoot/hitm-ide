@@ -64,7 +64,6 @@ direct needs are listed; the list stays after the item is done.
 
 ## [Terms](DESIGN.md#terms)
 
-- [ ] P24: Optional, for teams that already run Vale: a Vale style exported from the term list (`terms export vale`); nothing else needs it
 - [x] P25: Your sent messages: underline retired words, hint near matches, with the terms server's matcher; open entries' words marked too; Retire it too from a hint's card ([terms](DESIGN.md#terms))
 - [x] P82: An inflected word (`hover cards`) gets its word's hover card and colour, with stemming in `terms` too, so `terms where` agrees ([terms](DESIGN.md#terms))
 - [x] P83: The panel colours term words as the editor does: teal terms, amber retired words, purple open words, from the same settings; hints with a dotted underline across the match, in the editor too; a term's status in the same colours on cards, in the sidebar and the outline; term words found by spelling in replies too; inline code left as code; cards worded as the editor's hover, with the place count ([terms](DESIGN.md#terms))

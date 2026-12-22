@@ -18,8 +18,7 @@ same way, without hints.
 
 ## Why
 Vale's rules cannot see not-here marks, and a second matcher would have to be kept in
-step; one matcher means the checks agree. A team that already runs Vale may later get
-a style exported from the term list, as an option nothing else depends on.
+step; one matcher means the checks agree.
 
 ## Amended 2026-12-16
 
@@ -42,3 +41,19 @@ none of them. One reading, in one place, keeps them agreeing as the rules change
 
 Written from DESIGN.md, where it was settled in commit 5e71c45 (the terms server) and
 commit edc4e9b (P91, code comments in the index).
+
+## Amended 2026-12-22
+
+origin: session b2174389-d4a5-4ecd-a8e4-7575e758f3fe message 33032724-dc36-44dc-a3fe-93324660f073
+
+**No Vale style is exported from the term list**
+
+HITM offers no Vale style made from the term list. A team that runs Vale checks
+terms by adding `terms check` to CI, which installs with pip on its own.
+
+## Why
+An exported style would flag the places a not-here mark covers, and would miss
+inflections, the words of a code name and `>` quotes, so its counts would disagree
+with `terms check`, which is what one matcher is for. `terms check` already runs in
+any CI, nothing depended on the export, and every change to the matcher would have
+to be made in the exporter too.
