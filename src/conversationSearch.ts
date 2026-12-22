@@ -5,10 +5,10 @@
 import * as vscode from "vscode";
 import { spawn, type ChildProcess } from "node:child_process";
 import { binary } from "./core/commands.ts";
-import { hitPlace, lineSplitter, parseHit, type SearchHit } from "./core/conversationSearch.ts";
+import { hitPlace, lineSplitter, parseHit, sideOfHit, type SearchHit } from "./core/conversationSearch.ts";
 import { ago } from "./core/history.ts";
 import { log, projectDir } from "./panel.ts";
-import { openSession } from "./sessions.ts";
+import { openSession, openSideMessage } from "./sessions.ts";
 
 const DEBOUNCE_MS = 250;
 const MIN_LENGTH = 2;
@@ -95,12 +95,22 @@ function searchConversations(): void {
     const hit = pick.selectedItems[0]?.hit;
     if (!hit) return;
     pick.hide();
-    // ADR 20261216-144052: the one entry point that opens a session at a message.
-    void openSession(hit.session, hit.message);
+    void openHit(hit);
   });
   pick.onDidHide(() => {
     stop();
     pick.dispose();
   });
   pick.show();
+}
+
+/**
+ * Opens the panel at a hit's message (ADR 20261216-144052: the one entry point); a
+ * side discussion's message in its side panel (ADR 20261218-170606), else, when no
+ * conversation here has that side discussion, its session read-only.
+ */
+async function openHit(hit: SearchHit): Promise<void> {
+  const side = sideOfHit(hit);
+  if (side && (await openSideMessage(hit.session, side.n))) return;
+  await openSession(hit.session, hit.message);
 }

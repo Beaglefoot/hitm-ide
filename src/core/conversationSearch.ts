@@ -44,5 +44,11 @@ export function lineSplitter(onLine: (line: string) => void): { push(chunk: stri
   };
 }
 
+/** The side discussion and message number of a hit in one, from its label: `S1.M2 (you)`. */
+export function sideOfHit(h: SearchHit): { side: number; n: number } | undefined {
+  const m = h.label.match(/^S(\d+)\.M(\d+)\b/);
+  return m ? { side: Number(m[1]), n: Number(m[2]) } : undefined;
+}
+
 /** ADR 20261218-170554: where a hit is, as a place in a conversation shows it: `cdf890cd M4 (you)`. */
 export const hitPlace = (h: SearchHit): string => `${h.session.slice(0, 8)} ${h.label}`;

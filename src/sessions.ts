@@ -240,6 +240,25 @@ export async function openSession(sessionId: string, messageId?: string, revived
   if (messageId || note) view.reveal(messageId, undefined, note);
 }
 
+/**
+ * ADR 20261218-170606: a message of a side discussion opens in its side panel, at
+ * S1.MN, from the conversation it belongs to, which opens too when it is not the
+ * main one. False when no conversation here has that side discussion.
+ */
+export async function openSideMessage(sideSession: string, n: number): Promise<boolean> {
+  const found = new Conversations(globalState(), projectDir()).ownerOfSide(sideSession);
+  if (!found) return false;
+  const main = ConversationPanel.current;
+  if (main?.mainSessionId === found.owner || (!main && new Conversations(globalState(), projectDir()).main()?.sessionId === found.owner)) {
+    ConversationPanel.show(context).openSideAt(found.id, n);
+    return true;
+  }
+  if (!SessionView.views.has(found.owner)) await openSession(found.owner);
+  const view = SessionView.views.get(found.owner);
+  view?.openSideAt(found.id, n);
+  return Boolean(view);
+}
+
 /** Brings back, after a restart, a side panel of a session open read-only: the session opens too, as it holds the side's state. */
 export async function reviveSide(sessionId: string, sideId: number, panel: vscode.WebviewPanel): Promise<void> {
   if (!SessionView.views.has(sessionId)) await openSession(sessionId);

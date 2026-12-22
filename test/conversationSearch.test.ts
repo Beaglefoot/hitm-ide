@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hitPlace, lineSplitter, parseHit } from "../src/core/conversationSearch.ts";
+import { hitPlace, lineSplitter, parseHit, sideOfHit } from "../src/core/conversationSearch.ts";
 
 const hit = { session: "cdf890cd-1111", message: "u1", label: "S1.M2 (you)", who: "user", line: 2, column: 4, text: "the apple", modified: 5 };
 
@@ -22,4 +22,11 @@ test("output arriving in chunks is read a whole line at a time", () => {
   split.push(":3}");
   split.end();
   assert.deepEqual(lines, ['{"a":1}', '{"b":2}', '{"c":3}']);
+});
+
+test("a hit in a side discussion names its side and number, so it opens in the side panel (ADR 20261218-170606)", () => {
+  assert.deepEqual(sideOfHit(hit), { side: 1, n: 2 });
+  assert.equal(sideOfHit({ ...hit, label: "M3 (Claude)" }), undefined);
+  assert.deepEqual(sideOfHit({ ...hit, label: "S2.M3 (you)" }), { side: 2, n: 3 });
+  assert.equal(sideOfHit({ ...hit, label: "S2 (you)" }), undefined);
 });

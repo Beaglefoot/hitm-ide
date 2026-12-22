@@ -83,6 +83,20 @@ export class Conversations {
     return this.state.update(sidesKey(this.project), all);
   }
 
+  /** The conversation a side discussion's session belongs to, and its number there: the main one, a kept one, or a session open read-only. */
+  ownerOfSide(sideSession: string): { owner: string; id: number } | undefined {
+    const kept = [this.main(), ...this.index().filter((a) => a.sides.includes(sideSession)).map((a) => this.archived(a.sessionId))];
+    for (const saved of kept) {
+      const side = saved?.sides?.find((s) => s.sessionId === sideSession);
+      if (saved && side) return { owner: saved.sessionId, id: side.id };
+    }
+    for (const [owner, sides] of Object.entries(this.allSides())) {
+      const side = sides.find((s) => s.sessionId === sideSession);
+      if (side) return { owner, id: side.id };
+    }
+    return undefined;
+  }
+
   /** Takes a conversation out of the archive, as it becomes the main one. */
   async take(sessionId: string): Promise<void> {
     await this.state.update(archivedKey(this.project, sessionId), undefined);
