@@ -154,7 +154,8 @@ what each of the user's messages brought in.
 ## Side discussions
 
 Select text in the main discussion, press **Discuss**, and talk about it in a second
-panel. The main discussion does not move and does not see the side one.
+panel. The main discussion does not move and does not see the side one. In a session
+open read-only, Discuss forks that session, and the side discussion is that session's.
 
 **Decided**
 - ADR 20261216-144044: A side discussion opens in a panel beside the main one, and its passage stays highlighted in the main discussion

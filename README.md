@@ -250,6 +250,13 @@ discussions are left out; they open from their main conversation.
   its ledger instead, and says so in the conversation.
 - The conversation it replaces, like one **New conversation** replaces, is kept for the
   picker (the last 100 per project) with its numbers, side discussions and outline labels.
+- **Discuss** works in a session open read-only too: the side discussion forks that
+  session where the passage's turn ends, records its decisions in that session's
+  ledger, and stays with it. Bring back and Merge wait until the session is continued,
+  and its side discussions go with it then.
+- Each of your messages has a link button beside its copy button: it copies
+  `vscode://local.hitm-ide/session/<id>?message=<uuid>`, which opens the session at
+  that message from any file, the terminal or a browser, as Open session does.
 
 **HITM: Search conversations…** (also the search icon on the conversation panel) finds
 the messages that hold some text, yours and Claude's, in the project's sessions,
@@ -396,7 +403,9 @@ starts a fresh session with its own ledger.
   selected in, so the page can highlight it.
 - `src/core/side.ts` holds what side discussions send: the first message, the handoff
   digest, transcripts for Bring back and Merge, token estimates, and the `dec` rewrite.
-- `src/sidePanel.ts` is a side discussion's panel and its read-only session.
+- `src/sidePanel.ts` is a side discussion's panel and its read-only session. The
+  conversation it belongs to, the main one or a session open read-only, is its
+  `SideOwner`.
 - `src/core/toolCall.ts` finds a tool call in full, with its result, in a transcript;
   `src/toolCalls.ts` answers the page when a row is expanded, from the running
   session's recent calls (`ClaudeSession.toolCall()`) or from the transcripts.
@@ -410,10 +419,12 @@ starts a fresh session with its own ledger.
 - `src/core/transcript.ts` turns a session's transcript, as the Agent SDK reads it
   back, into the panel's entries, and maps each message to the entry that shows it.
 - `src/sessions.ts` is **Open session**: the picker, the read-only panel, Continue, and
-  opening a session at a message. `src/conversationSearch.ts` is **Search
+  opening a session at a message, which the `vscode://` links do too
+  (`src/core/links.ts`). `src/conversationSearch.ts` is **Search
   conversations**, a quick pick over `places search --json`, whose lines
   `src/core/conversationSearch.ts` reads. `src/conversations.ts` keeps the main conversation
-  and the ones it replaced in global state.
+  and the ones it replaced in global state, and the side discussions of sessions open
+  read-only.
 - `src/core/originArchive.ts` is the origin archive: which sessions the term list, the
   ledgers, the ADRs and the ticket records name as origins, the copy of their
   transcripts, and reading a session from Claude Code's transcript or else the copy

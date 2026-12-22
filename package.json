@@ -15,6 +15,7 @@
     "onWebviewPanel:hitm.conversation",
     "onWebviewPanel:hitm.side",
     "onWebviewPanel:hitm.session",
+    "onUri",
     "onView:hitm.sidebar",
     "onView:hitm.outline",
     "onLanguage:markdown",

@@ -28,7 +28,7 @@ import { ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapsh
 import type { Activity, Attachment, Costs, Entry, FromWebview, MarkupSettings, MessageGist, SideInfo, SideMode, Snapshot, ToWebview } from "./core/types.ts";
 import { Conversations } from "./conversations.ts";
 import { activated, closed, lastActive, type Listed } from "./listed.ts";
-import { SidePanel } from "./sidePanel.ts";
+import { SidePanel, type SideOwner } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { askRenameTerm, codeNamesOfTerm, setCardLook, showRef, showTerm } from "./termsClient.ts";
 import { editorThemes } from "./theme.ts";
@@ -118,7 +118,19 @@ export function citeTickets(entry: Entry, sessionId: string, side?: number, fetc
 /** The conversation the sidebar and the outline show: the last active panel's, else the main one. */
 export const listedPanel = (): Listed | undefined => lastActive() ?? ConversationPanel.current;
 
-export class ConversationPanel implements Listed {
+/** Keeps a tracker read Claude made: the input must name exactly one ticket. */
+export function noteTicketRead(tool: string, input: Record<string, unknown>, text: string): void {
+  const s = citing();
+  const named = new Set<string>();
+  for (const v of Object.values(input)) {
+    if (typeof v === "string" && KEY.test(v.trim())) {
+      for (const key of findTickets(v.trim(), s)) named.add(key);
+    }
+  }
+  if (named.size === 1) void tickets.capture([...named][0], tool, text);
+}
+
+export class ConversationPanel implements SideOwner {
   static current: ConversationPanel | undefined;
   /** Fires when the open panel's decisions, terms, entries or side discussions change, or it opens or closes. */
   static readonly changed = new vscode.EventEmitter<void>();
@@ -234,6 +246,8 @@ export class ConversationPanel implements Listed {
     return this.session.id;
   }
 
+  readonly takesMessages = true;
+
   /** True while Claude works on a turn of the main conversation. */
   get isBusy(): boolean {
     return this.busy;
@@ -296,16 +310,8 @@ export class ConversationPanel implements Listed {
     this.panel.reveal();
   }
 
-  /** Keeps a tracker read Claude made: the input must name exactly one ticket. */
   noteToolResult(tool: string, input: Record<string, unknown>, text: string): void {
-    const s = citing();
-    const named = new Set<string>();
-    for (const v of Object.values(input)) {
-      if (typeof v === "string" && KEY.test(v.trim())) {
-        for (const key of findTickets(v.trim(), s)) named.add(key);
-      }
-    }
-    if (named.size === 1) void tickets.capture([...named][0], tool, text);
+    noteTicketRead(tool, input, text);
   }
 
   showTicketGraph(key: string): void {

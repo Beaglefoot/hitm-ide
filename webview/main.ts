@@ -16,6 +16,7 @@ import { messageGists, messageKey, parseMessageKey } from "../src/core/history.t
 import { createMarkup, missingSelector, recordOnlyKeys, unconfirmedSelector, type Known, type Markup } from "../src/core/markup.ts";
 import { createCodeHighlighter, type CodeHighlighter } from "../src/core/highlight.ts";
 import { fenceCode, replyTurns, turnMarkdown } from "../src/core/copy.ts";
+import { sessionLink } from "../src/core/links.ts";
 import { diffHtml, fileLanguage } from "../src/core/diff.ts";
 import { MEASURED } from "../src/core/hoverCard.ts";
 import type { EditorTheme } from "../src/core/theme.ts";
@@ -33,6 +34,9 @@ interface PageState {
   draft?: string;
   /** Set in a side panel, so VS Code can restore it after a restart. */
   sideId?: number;
+  /** And the session open read-only it forked from, which holds its state (P42). */
+  of?: string;
+  sessionId?: string;
 }
 
 declare function acquireVsCodeApi(): {
@@ -186,6 +190,7 @@ function saveState(): void {
   vscode.setState({
     draft: input.value,
     ...(thisSide() ? { sideId: thisSide()!.id } : {}),
+    ...(view.kind === "side" && view.of ? { of: view.of } : {}),
     ...(thisSession() ? { sessionId: thisSession()!.id } : {}),
   });
 }
@@ -301,6 +306,8 @@ function entryElement(entry: Entry, side?: number): HTMLElement {
     el.innerHTML = markup.render(entry.text, snapshot, { plain: entry.unmarked, hints: user });
   }
   if (entry.kind === "user") el.prepend(copyButton("copy", "message", "Copy this message as typed", entry.id));
+  // ADR 20261216-144053: a link that opens this message from anywhere; a side discussion's open from its own panel only.
+  if (entry.kind === "user" && !isSide()) el.prepend(copyButton("link", "link", "Copy a link to this message, which opens it from any app", entry.id));
   if (entry.n !== undefined) {
     const key = side ? messageKey(entry.n, side) : ownKey(entry.n);
     const badge = document.createElement("button");
@@ -501,6 +508,7 @@ function copy(button: HTMLElement): void {
   let text = "";
   if (button.dataset.copy === "fence") text = fenceCode(button.parentElement?.querySelector("code")?.textContent ?? "");
   else if (button.dataset.copy === "message") text = entryById(ids[0])?.text ?? "";
+  else if (button.dataset.copy === "link") text = sessionLink(thisSession()?.id ?? snapshot.sessionId, ids[0]);
   else if (button.dataset.copy === "markdown") text = turnMarkdown(ids.map(entryById).filter((e): e is Entry => !!e));
   else {
     const shown = Array.from(log.querySelectorAll<HTMLElement>("article.entry.assistant"));
@@ -748,7 +756,7 @@ function renderBar(): void {
   const side = thisSide();
   const opened = thisSession();
   const where = side
-    ? `<span class="project">S${side.id} · side discussion · read-only · ${side.mode}</span>`
+    ? `<span class="project">S${side.id} · side discussion${view.kind === "side" && view.of ? ` of session ${escapeHtml(view.of.slice(0, 8))}` : ""} · read-only · ${side.mode}</span>`
     : opened
       ? `<span class="project" title="Session ${escapeHtml(opened.id)}">session ${escapeHtml(opened.id.slice(0, 8))} · read-only · ${opened.source === "panel" ? "kept by the panel" : opened.source === "archive" ? "from its archived transcript" : "from its transcript"}</span>`
       : snapshot.noFolder
@@ -784,9 +792,13 @@ function renderSidebar(): void {
   if (!side) return;
   const merged = side.status === "merged";
   const has = entries.some((e) => e.kind === "assistant");
+  // P42: a session open read-only takes no messages, so nothing is brought back to it until it is continued.
+  const of = view.kind === "side" ? view.of : undefined;
   sidebar.innerHTML =
     `<blockquote class="side-quote">${escapeHtml(side.quote)}</blockquote>` +
-    (merged
+    (of
+      ? `<p class="muted">Forked from session ${escapeHtml(of.slice(0, 8))}, open read-only. To bring this side discussion back, Continue that session.</p>`
+      : merged
       ? `<p class="muted">Merged into the main discussion. This side discussion is closed.</p>`
       : `<div class="side-actions">` +
         `<button type="button" id="bring-back" ${has && !working ? "" : "disabled"} title="Claude writes a short summary, which you can edit before it goes out with your next main message. One extra request.">Bring back${costs.bringBack ? ` · ${escapeHtml(costs.bringBack)}` : ""}</button>` +
@@ -1077,8 +1089,8 @@ let selected: { entryId: string; quote: string } | undefined;
 function onSelection(): void {
   discussButton.hidden = true;
   selected = undefined;
-  // Side discussions start from the main conversation only.
-  if (view.kind !== "main") return;
+  // Side discussions start from the main conversation, or fork a session open read-only (P42).
+  if (view.kind === "side") return;
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return;
   const range = sel.getRangeAt(0);
@@ -1089,7 +1101,10 @@ function onSelection(): void {
   selected = { entryId: entry.dataset.id, quote };
   const r = range.getBoundingClientRect();
   discussButton.textContent = `Discuss${costs.discuss ? ` · ${costs.discuss}` : ""}`;
-  discussButton.title = "Open a read-only side discussion about the selected text. The main discussion stays where it is.";
+  discussButton.title =
+    view.kind === "session"
+      ? "Open a read-only side discussion about the selected text, forked from this session where its turn ends."
+      : "Open a read-only side discussion about the selected text. The main discussion stays where it is.";
   discussButton.hidden = false;
   const width = discussButton.offsetWidth;
   discussButton.style.left = `${Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))}px`;

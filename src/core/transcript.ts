@@ -169,3 +169,21 @@ export function settledAt(messages: TranscriptMessage[], n: number): string | un
   }
   return found;
 }
+
+/**
+ * Where a side discussion forked from a session open read-only starts, for a
+ * passage in ENTRY: the last message of the session's own thread before the
+ * user's next message, so Claude has read the whole turn the passage is in and
+ * nothing after it. Undefined means the whole session: no message of the user's
+ * follows, or the transcript has no message under that entry's id (history the
+ * panel kept from before it sent messages under their entries' ids).
+ */
+export function forkPointAfter(entries: Entry[], entryId: string, messages: TranscriptMessage[]): string | undefined {
+  const at = entries.findIndex((e) => e.id === entryId);
+  if (at < 0) return undefined;
+  const next = entries.slice(at + 1).find((e) => e.kind === "user");
+  if (!next) return undefined;
+  const j = messages.findIndex((m) => m.uuid === next.id);
+  for (let k = j - 1; k >= 0; k--) if (!messages[k].parent_tool_use_id) return messages[k].uuid;
+  return undefined;
+}

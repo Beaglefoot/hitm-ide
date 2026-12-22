@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settledAt, transcriptEntries, type TranscriptMessage } from "../src/core/transcript.ts";
+import { forkPointAfter, settledAt, transcriptEntries, type TranscriptMessage } from "../src/core/transcript.ts";
 
 const user = (uuid: string, content: unknown, extra: Partial<TranscriptMessage> = {}): TranscriptMessage => ({
   type: "user",
@@ -139,4 +139,24 @@ test("an old ADR's decision is found where Claude settled it: the user's message
   // Added already settled, or never settled: not found.
   assert.equal(settledAt(messages, 9), undefined);
   assert.equal(settledAt(messages, 1), undefined);
+});
+
+test("Discuss in a session open read-only forks it at the end of the passage's turn (P42)", () => {
+  const messages = [
+    user("u1", "Take a look at P14"),
+    assistant("a1", [{ type: "text", text: "Looking." }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: "PLAN.md" } }]),
+    user("r1", [{ type: "tool_result", tool_use_id: "t1", content: "P14" }]),
+    assistant("s1", [{ type: "text", text: "a subagent" }], { parent_tool_use_id: "t9" }),
+    assistant("a2", [{ type: "text", text: "P14 is in PLAN.md." }]),
+    user("u2", "Go ahead"),
+    assistant("a3", [{ type: "text", text: "Done." }]),
+  ];
+  const { entries } = transcriptEntries(messages);
+  // A passage in "Looking." forks after the turn's last message of the session's own, not mid-turn.
+  assert.equal(forkPointAfter(entries, "a1", messages), "a2");
+  assert.equal(forkPointAfter(entries, "u1", messages), "a2");
+  // In the last turn, the whole session.
+  assert.equal(forkPointAfter(entries, "a3", messages), undefined);
+  // History the panel kept whose ids the transcript does not have: the whole session.
+  assert.equal(forkPointAfter([{ id: "x", kind: "assistant", text: "" }, { id: "y", kind: "user", text: "" }], "x", messages), undefined);
 });

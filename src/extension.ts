@@ -4,7 +4,7 @@ import { locate } from "./core/snapshot.ts";
 import { ConversationPanel, log, VIEW_TYPE, workspaceDir } from "./panel.ts";
 import { startOriginArchive } from "./originArchive.ts";
 import { registerOutline } from "./outlineView.ts";
-import { registerSessions } from "./sessions.ts";
+import { registerSessions, reviveSide } from "./sessions.ts";
 import { registerConversationSearch } from "./conversationSearch.ts";
 import { registerSidebar } from "./sidebarView.ts";
 import { SIDE_VIEW_TYPE } from "./sidePanel.ts";
@@ -52,9 +52,10 @@ export function activate(context: vscode.ExtensionContext): void {
         ConversationPanel.revive(panel, context);
       },
     }),
-    // A side panel needs the main one, which holds its state.
+    // A side panel needs the conversation that holds its state: the main one, or a session open read-only (P42).
     vscode.window.registerWebviewPanelSerializer(SIDE_VIEW_TYPE, {
-      async deserializeWebviewPanel(panel, state: { sideId?: number } | undefined) {
+      async deserializeWebviewPanel(panel, state: { sideId?: number; of?: string } | undefined) {
+        if (state?.sideId && state.of) return reviveSide(state.of, state.sideId, panel);
         const main = ConversationPanel.current ?? ConversationPanel.show(context);
         if (state?.sideId) main.openSide(state.sideId, panel);
         else panel.dispose();

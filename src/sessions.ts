@@ -7,18 +7,21 @@ import { HOVER_COMMANDS } from "./core/hoverCard.ts";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { handleCommand, needsClaude, parseCommand } from "./core/commands.ts";
-import { sessionTitle, ago, mustFork, numberMessages, parseMessageKey, type Saved } from "./core/history.ts";
+import { sessionTitle, ago, messageGists, mustFork, numberMessages, parseMessageKey, type Saved } from "./core/history.ts";
 import { forkSession, loadSdk } from "./core/session.ts";
-import { sideInfo } from "./core/side.ts";
-import { copyLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
-import { settledAt, transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
+import { digest, formatTokens, sideInfo, tokens, type Side } from "./core/side.ts";
+import { copyLedger, ensureLedger, locate, readSnapshot, watchSnapshot } from "./core/snapshot.ts";
+import { forkPointAfter, settledAt, transcriptEntries, type TranscriptMessage } from "./core/transcript.ts";
+import { parseSessionLink } from "./core/links.ts";
 import { originNote } from "./core/origin.ts";
 import { archivedOnly, archiveStore, liveTranscript, restoreTranscript, sessionInfo, sessionMessages, WHOLE_ID } from "./core/originArchive.ts";
 import { FileResolver } from "./core/files.ts";
-import type { Entry, FromWebview, Origin, SessionHead, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Completion } from "./core/complete.ts";
+import type { Attachment, Costs, Entry, FromWebview, MessageGist, Origin, SessionHead, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
 import { Conversations } from "./conversations.ts";
-import { activated, closed, listedChanged, type Listed } from "./listed.ts";
-import { citeTickets, ConversationPanel, log, openProjectFile, projectDir, settings } from "./panel.ts";
+import { activated, closed, listedChanged } from "./listed.ts";
+import { citeTickets, ConversationPanel, log, noteTicketRead, openProjectFile, projectDir, settings } from "./panel.ts";
+import { SidePanel, type SideOwner } from "./sidePanel.ts";
 import { showTicketGraph } from "./ticketGraph.ts";
 import { documents } from "./documents.ts";
 import { termIndex } from "./termIndex.ts";
@@ -53,8 +56,9 @@ async function load(cwd: string, sessionId: string): Promise<Loaded | undefined>
   const messages = await readTranscript(sessionId, cwd);
   if (!messages.length) return undefined;
   const t = transcriptEntries(messages);
+  const sides = new Conversations(globalState(), cwd).sidesOf(sessionId);
   return {
-    saved: { sessionId, started: true, entries: t.entries, next: t.next },
+    saved: { sessionId, started: true, entries: t.entries, next: t.next, ...(sides ? { sides } : {}) },
     head: { id: sessionId, title, source: (await liveTranscript(sessionId, cwd)) ? "transcript" : "archive" },
     anchors: t.anchors,
   };
@@ -80,6 +84,14 @@ export function registerSessions(ctx: vscode.ExtensionContext): void {
   context = ctx;
   ctx.subscriptions.push(
     vscode.commands.registerCommand("hitm.openSession", () => pickSession()),
+    // ADR 20261216-144053: vscode://local.hitm-ide/session/<id>?message=<uuid> opens the session at the message.
+    vscode.window.registerUriHandler({
+      handleUri(uri) {
+        const link = parseSessionLink(uri.path, uri.query);
+        if (link) return openSession(link.session, link.message);
+        void vscode.window.showWarningMessage(`HITM cannot open ${uri.toString(true)}: a link names a session, as vscode://local.hitm-ide/session/<id>?message=<uuid>.`);
+      },
+    }),
     vscode.commands.registerCommand(HOVER_COMMANDS.origin, (origin?: Origin) => goToOrigin(origin)),
     vscode.window.onDidChangeActiveTextEditor((editor) => void openedView(editor)),
     vscode.window.registerWebviewPanelSerializer(SESSION_VIEW_TYPE, {
@@ -228,12 +240,24 @@ export async function openSession(sessionId: string, messageId?: string, revived
   if (messageId || note) view.reveal(messageId, undefined, note);
 }
 
-/** A session open read-only: what it said, its ledger's decisions, and Continue. */
-class SessionView implements Listed {
+/** Brings back, after a restart, a side panel of a session open read-only: the session opens too, as it holds the side's state. */
+export async function reviveSide(sessionId: string, sideId: number, panel: vscode.WebviewPanel): Promise<void> {
+  if (!SessionView.views.has(sessionId)) await openSession(sessionId);
+  const view = SessionView.views.get(sessionId);
+  if (view) view.openSide(sideId, panel);
+  else panel.dispose();
+}
+
+/** A session open read-only: what it said, its ledger's decisions, Continue, and side discussions forked from it (P42). */
+class SessionView implements SideOwner {
   static readonly views = new Map<string, SessionView>();
 
-  private readonly cwd: string;
+  readonly cwd: string;
+  /** Messages go to a session only once it is the main conversation: Continue. */
+  readonly takesMessages = false;
+  readonly contextUsage = undefined;
   private readonly loaded: Loaded;
+  private readonly sidePanels = new Map<number, SidePanel>();
   private readonly panel: vscode.WebviewPanel;
   private readonly files: FileResolver;
   private snapshotNow: Snapshot;
@@ -289,6 +313,73 @@ class SessionView implements Listed {
     return `Session ${short(this.loaded.head.id)}: ${this.loaded.head.title}`;
   }
 
+  // --- what its side panels read and do ------------------------------------------
+
+  get context(): vscode.ExtensionContext {
+    return context;
+  }
+
+  /** Side discussions record decisions in this session's ledger (ADR 20261208-160110). */
+  get mainSessionId(): string {
+    return this.loaded.head.id;
+  }
+
+  get messages(): MessageGist[] {
+    return messageGists(this.loaded.saved.entries);
+  }
+
+  showMessage(n: number): void {
+    const entry = this.loaded.saved.entries.find((e) => e.kind === "user" && e.n === n);
+    this.reveal(entry?.id);
+  }
+
+  sideChanged(): void {
+    void this.saveSides();
+    const sides = this.loaded.saved.sides ?? [];
+    this.post({ type: "sides", sides: sides.map((s) => sideInfo(s)), view: this.view() });
+    for (const p of this.sidePanels.values()) p.postSides(this.sides);
+    listedChanged.fire();
+  }
+
+  /** A kept conversation keeps its sides with it; a transcript's are kept apart, by its session. */
+  private saveSides(): Thenable<void> {
+    const conversations = new Conversations(globalState(), this.cwd);
+    const { saved, head } = this.loaded;
+    return head.source === "panel" ? conversations.update(saved) : conversations.saveSides(saved.sessionId, saved.sides);
+  }
+
+  noteToolResult(tool: string, input: Record<string, unknown>, text: string): void {
+    noteTicketRead(tool, input, text);
+  }
+
+  handoffContext(anchorId: string): string {
+    return digest(this.loaded.saved.entries, anchorId);
+  }
+
+  openFile(path: string, line?: number): Promise<void> {
+    return openProjectFile(this.cwd, path, line);
+  }
+
+  resolveFiles(names: string[]): Promise<Record<string, string | null>> {
+    return this.files.resolveAll(names.slice(0, 200));
+  }
+
+  completeFiles(query: string): Promise<Completion[]> {
+    return this.files.complete(query);
+  }
+
+  showTicketGraph(key: string): void {
+    showTicketGraph(context, key);
+  }
+
+  attach(_attachment: Attachment): void {
+    void vscode.window.showInformationMessage(`Continue session ${short(this.loaded.head.id)} to bring a side discussion back: it takes no messages while open read-only.`);
+  }
+
+  forgetSidePanel(id: number): void {
+    this.sidePanels.delete(id);
+  }
+
   run(text: string): Promise<void> {
     return this.answer(text.trim());
   }
@@ -297,8 +388,62 @@ class SessionView implements Listed {
     this.reveal(entryId, side, note);
   }
 
-  openSide(id: number): void {
-    void vscode.window.showInformationMessage(`Continue this session to open S${id}: side discussions open from the main conversation.`);
+  /** Opens a side panel for one of this session's side discussions, or brings its panel forward. */
+  openSide(id: number, panel?: vscode.WebviewPanel): void {
+    const side = this.loaded.saved.sides?.find((s) => s.id === id);
+    if (!side) {
+      panel?.dispose();
+      return;
+    }
+    const open = this.sidePanels.get(id);
+    if (open) {
+      open.reveal();
+      panel?.dispose();
+      return;
+    }
+    this.sidePanels.set(id, new SidePanel(this, side, panel));
+  }
+
+  openSideAt(id: number, n: number): void {
+    this.openSide(id);
+    this.sidePanels.get(id)?.showMessage(n);
+  }
+
+  /** The Discuss hint: a fork reads the session up to the passage's turn, mostly cached. */
+  private costs(): Costs {
+    return { discuss: `reads ${formatTokens(tokens(this.loaded.saved.entries.map((e) => e.text).join("\n")))} tokens or fewer` };
+  }
+
+  /**
+   * P42: Discuss forks this session at the end of the passage's turn, so Claude has
+   * read the session up to there; the side discussion is this session's, and records
+   * its decisions in this session's ledger. A session Claude Code no longer keeps
+   * cannot be forked: the side discussion starts from a digest, as a handoff does.
+   */
+  private async discuss(entryId: string, quote: string): Promise<void> {
+    const saved = this.loaded.saved;
+    const sides = (saved.sides ??= []);
+    const id = sides.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+    let mode: Side["mode"] = "fork";
+    let sessionId: string = randomUUID();
+    let started = false;
+    try {
+      const upTo = forkPointAfter(saved.entries, entryId, (await sessionMessages(saved.sessionId, this.cwd)) as unknown as TranscriptMessage[]);
+      sessionId = await forkSession(saved.sessionId, this.cwd, upTo);
+      started = true;
+    } catch (err) {
+      log(`fork of session ${saved.sessionId} failed, using a handoff: ${(err as Error).message}`);
+      mode = "handoff";
+    }
+    try {
+      ensureLedger((await locate(this.cwd, saved.sessionId)).decisions, saved.sessionId);
+    } catch (err) {
+      log(`could not create the ledger of session ${saved.sessionId}: ${(err as Error).message}`);
+    }
+    sides.push({ id, anchorId: entryId, quote: quote.slice(0, 2000), mode, status: "open", sessionId, started, entries: [] });
+    log(`side discussion S${id} of session ${saved.sessionId}: ${mode}, session ${sessionId}`);
+    this.sideChanged();
+    this.openSide(id);
   }
 
   /** Shows the view at an entry or a transcript message; NOTE, a band saying why, goes above it, or at the start. */
@@ -332,6 +477,7 @@ class SessionView implements Listed {
     const apply = (s: Snapshot) => {
       this.snapshotNow = s;
       this.post({ type: "snapshot", snapshot: s });
+      for (const p of this.sidePanels.values()) p.postSnapshot(s);
       listedChanged.fire();
     };
     apply(await readSnapshot(id, this.cwd, where));
@@ -354,7 +500,7 @@ class SessionView implements Listed {
       activity: [],
       sides: (saved.sides ?? []).map((s) => sideInfo(s)),
       attachments: [],
-      costs: {},
+      costs: this.costs(),
       documents: documents.items,
     });
     this.post({ type: "tickets", tickets: tickets.cards(), fetchCost: tickets.fetchCost() });
@@ -417,11 +563,14 @@ class SessionView implements Listed {
         this.openSide(m.id);
         return;
       case "openMessage": {
-        // The page scrolls to this session's own M7; a side discussion's message opens only from the main conversation.
-        const side = parseMessageKey(m.key)?.side;
-        if (side) this.openSide(side);
+        // The page scrolls to this session's own M7; S1.M3 opens its side discussion there.
+        const at = parseMessageKey(m.key);
+        if (at?.side) this.openSideAt(at.side, at.n);
         return;
       }
+      case "discuss":
+        await this.discuss(m.entryId, m.quote);
+        return;
       case "fetchTicket":
         await tickets.fetch(m.key);
         return;
@@ -494,6 +643,9 @@ class SessionView implements Listed {
     } else log(`continued session ${id}`);
     // A copy leaves the original as it was, kept or not.
     if (!forked) await conversations.take(id);
+    // Its side discussions go with it, kept from now on with the main conversation.
+    await conversations.saveSides(id, undefined);
+    for (const p of [...this.sidePanels.values()]) p.close();
     this.panel.dispose();
     await main.adopt(saved);
   }
@@ -501,6 +653,7 @@ class SessionView implements Listed {
   private dispose(): void {
     this.disposed = true;
     SessionView.views.delete(this.loaded.head.id);
+    for (const p of [...this.sidePanels.values()]) p.close();
     closed(this);
     this.stopWatching?.();
     for (const d of this.disposables) d.dispose();

@@ -319,7 +319,11 @@ export interface SessionHead {
   source: "panel" | "transcript" | "archive";
 }
 
-export type View = { kind: "main" } | { kind: "side"; side: SideInfo } | { kind: "session"; session: SessionHead };
+export type View =
+  | { kind: "main" }
+  /** OF: the session a side discussion forked from, when it is one open read-only rather than the main conversation (P42). */
+  | { kind: "side"; side: SideInfo; of?: string }
+  | { kind: "session"; session: SessionHead };
 
 export type ToWebview =
   /** The panel came to the front: the page puts the cursor in the composer, unless a click inside it did that. */

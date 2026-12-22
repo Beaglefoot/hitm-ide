@@ -9,13 +9,14 @@ import { handleCommand, isPromote, parseCommand } from "./core/commands.ts";
 import { expandTypedSkill } from "./core/skills.ts";
 import { toolSummary } from "./core/activity.ts";
 import { toolCall } from "./toolCalls.ts";
-import { ask, ClaudeSession } from "./core/session.ts";
+import { ask, ClaudeSession, type ContextUsage } from "./core/session.ts";
 import { firstMessage, formatTokens, pointDecAt, SUMMARY_PROMPT, sideInfo, sidePrompt, tokens, transcript, type Side } from "./core/side.ts";
-import type { Activity, Costs, Entry, FromWebview, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Activity, Attachment, Costs, Entry, FromWebview, MessageGist, SideInfo, Snapshot, ToWebview, View } from "./core/types.ts";
+import type { Completion } from "./core/complete.ts";
 import { messageKey, numberEntry, parseMessageKey, replaceEntry } from "./core/history.ts";
-import { askQuestions, citeTickets, log, settings, type ConversationPanel } from "./panel.ts";
+import { askQuestions, citeTickets, log, settings } from "./panel.ts";
 import { documents } from "./documents.ts";
-import { activated } from "./listed.ts";
+import { activated, type Listed } from "./listed.ts";
 import { tickets } from "./tickets.ts";
 import { commandsFor } from "./completion.ts";
 import { startModel } from "./core/models.ts";
@@ -36,8 +37,40 @@ const BOOKKEEPING = /^\s*(dec|terms)\s[^;&|`$<>]*$/;
 
 const title = (side: Side) => `S${side.id}: ${side.quote.replace(/\s+/g, " ").slice(0, 30)}${side.quote.length > 30 ? "…" : ""}`;
 
+/**
+ * The conversation a side discussion is about, which keeps its state: the main
+ * conversation, or a session open read-only (P42), which forks itself. "main"
+ * below is that conversation, whichever it is.
+ */
+export interface SideOwner extends Listed {
+  readonly context: vscode.ExtensionContext;
+  readonly cwd: string;
+  /** The session whose ledger the side discussion records decisions in. */
+  readonly mainSessionId: string;
+  /** False in a session open read-only: Bring back and Merge need a conversation that takes messages. */
+  readonly takesMessages: boolean;
+  readonly snapshot: Snapshot;
+  readonly sides: SideInfo[];
+  readonly messages: MessageGist[];
+  readonly contextUsage: ContextUsage | undefined;
+  sideChanged(): void;
+  noteToolResult(tool: string, input: Record<string, unknown>, text: string): void;
+  handoffContext(anchorId: string): string;
+  openFile(path: string, line?: number): Promise<void>;
+  resolveFiles(names: string[]): Promise<Record<string, string | null>>;
+  completeFiles(query: string): Promise<Completion[]>;
+  openSide(id: number, panel?: vscode.WebviewPanel): void;
+  openSideAt(id: number, n: number): void;
+  showMessage(n: number): void;
+  showTicketGraph(key: string): void;
+  reveal(): void;
+  run(text: string): Promise<void>;
+  attach(attachment: Attachment): void;
+  forgetSidePanel(id: number): void;
+}
+
 export class SidePanel {
-  private readonly main: ConversationPanel;
+  private readonly main: SideOwner;
   private readonly side: Side;
   private readonly panel: vscode.WebviewPanel;
   private readonly session: ClaudeSession;
@@ -57,7 +90,7 @@ export class SidePanel {
   /** The entry to show once the page is ready, for [[S1.M3]] clicked before this panel was open. */
   private revealOnInit: string | undefined;
 
-  constructor(main: ConversationPanel, side: Side, revived?: vscode.WebviewPanel) {
+  constructor(main: SideOwner, side: Side, revived?: vscode.WebviewPanel) {
     this.main = main;
     this.focusOnInit = !revived;
     this.side = side;
@@ -176,7 +209,7 @@ export class SidePanel {
   }
 
   private view(): View {
-    return { kind: "side", side: sideInfo(this.side, false) };
+    return { kind: "side", side: sideInfo(this.side, false), ...(this.main.takesMessages ? {} : { of: this.main.mainSessionId }) };
   }
 
   sendInit(): void {
@@ -378,6 +411,7 @@ export class SidePanel {
   }
 
   private async bringBack(): Promise<void> {
+    if (!this.main.takesMessages) return;
     const text = transcript(this.side.entries, this.side.id);
     if (!text) return;
     this.post({ type: "working", label: "Writing the summary…" });
@@ -394,6 +428,7 @@ export class SidePanel {
   }
 
   private async merge(): Promise<void> {
+    if (!this.main.takesMessages) return;
     const text = transcript(this.side.entries, this.side.id);
     if (!text) return;
     const cost = this.costs().merge;
